@@ -4,7 +4,7 @@ The repository uses two GitHub Actions workflows: `ci.yml` validates pull reques
 
 ## Quick path
 
-1. Run the same checks locally: `./gradlew resolveDependencies ktlintCheck detekt lint test assembleDebug`
+1. Ejecutar los [controles locales](#local-reproduction) con `ANDROID_HOME` definido.
 2. Open a pull request against `main` and wait for the `verify` check.
 3. Before any manual release, complete the [prerequisites](#prerequisites-and-permissions), then dispatch `Release (manual signed artifacts)` from `main` and approve the protected `release` environment when prompted.
 4. Download signed outputs from the workflow run artifacts. They are verification artifacts, not a distribution channel.
@@ -25,7 +25,7 @@ Both workflows run on `ubuntu-24.04` with JDK 21 (Temurin), Gradle wrapper 9.4.1
 - Verifies JDK 21, wrapper 9.4.1 (`gradle/wrapper/gradle-wrapper.properties`), SDK platform 37 (`platforms/android-37` or `platforms/android-37.0`), build-tools 36.0.0, and version metadata in `gradle.properties`:
   - `appVersionName` must appear once and match strict SemVer (baseline `0.1.0`).
   - `appVersionCode` must appear once and be a positive integer (baseline `1`).
-- Runs `./gradlew resolveDependencies ktlintCheck detekt lint test assembleDebug`.
+- Ejecuta Gradle con verificación estricta. `scripts/check-toolchain.sh` comparte los controles de JDK, URL y SHA-256 de Gradle, SDK y versiones con el flujo manual. Actualizar el hash de distribución solo tras contrastarlo con la publicación oficial.
 - Uploads `verification-reports` from root and module `build/reports/**` plus `**/build/test-results/**` even when checks fail, plus `debug-apk` when the build succeeds.
 - Uses the open-source basic Gradle cache; PR caches are read-only. Superseded pull-request runs cancel via concurrency, while `main` runs are not cancelled. Gradle cache saving is skipped on cancelled or read-only runs.
 
@@ -34,7 +34,7 @@ Both workflows run on `ubuntu-24.04` with JDK 21 (Temurin), Gradle wrapper 9.4.1
 - `verify` rejects non-`main` refs and non-`workflow_dispatch` events, runs the same CI quality gate command, and uploads reports as `release-verification-reports`.
 - `release` requires the protected `release` environment and main-branch guard. It runs:
   1. Toolchain, wrapper, SDK, and version metadata checks (same rules as CI) before any build or signing.
-  2. `./gradlew :app:assembleRelease :app:bundleRelease` with no signing configuration.
+  2. `./gradlew --dependency-verification strict :app:assembleRelease :app:bundleRelease` sin claves en Gradle.
   3. Unsigned-output check that fails if Gradle emitted a signed APK or AAB.
   4. External signing: `apksigner` for the APK and `jarsigner` for the AAB, using a keystore decoded from secrets into a private temporary directory.
   5. Signature verification: `apksigner verify`, `jarsigner -verify -certs`, and certificate checks against `ANDROID_SIGNING_CERT_SHA256`. Debug certificate subjects are rejected.
@@ -85,11 +85,10 @@ All third-party actions are pinned to verified commit SHAs. Versions were checke
 ## Local reproduction
 
 ```bash
-# Same checks as ci.yml and release.yml verify job
-./gradlew resolveDependencies ktlintCheck detekt lint test assembleDebug
-
-# Release build only (unsigned outputs; signing happens outside Gradle in the workflow)
-./gradlew :app:assembleRelease :app:bundleRelease
+sh scripts/check-delivery.sh
+bash scripts/check-toolchain.sh
+bash scripts/test-delivery.sh
+./gradlew --dependency-verification strict resolveDependencies ktlintCheck detekt lint test assembleDebug
 ```
 
 ## Repository templates

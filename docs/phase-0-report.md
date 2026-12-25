@@ -1,4 +1,65 @@
-# Phase 0 delivery report · 2026-12-25
+# Auditoría de Fase 0 · 2026-12-25
+
+**No cerrar todavía.** La [CI de main](https://github.com/joseslavkis/Adminstracion_agraria/actions/runs/51865059813)
+falló en `9d4f86e`. Falta comprobar la corrección local en Linux. No se
+publicó esta rama ni se ejecutó el flujo manual de firma.
+
+## Evidencia actual
+
+Con caché de Gradle vacía, `./gradlew --dependency-verification strict clean
+projects resolveDependencies ktlintCheck detekt lint test assembleDebug
+:core:domain:build --continue` terminó con código 0 en 50 s: 130 tareas
+ejecutadas, 10 actualizadas, 43 artefactos en `resolveDependencies`. La
+verificación pasó de 658 a 664 hashes sin sustituir los anteriores.
+
+Los cuatro módulos produjeron sus artefactos de scaffolding. Sin fuentes
+Kotlin/Java de aplicación ni pruebas ejecutadas (`NO-SOURCE`). Lint: cero
+errores, cinco avisos en `app` (cuatro de versiones disponibles y uno de
+icono), sin hallazgos en las bibliotecas Android. `apksigner verify` confirmó
+la firma de depuración del APK de 2 695 803 bytes. `aapt2 dump badging`
+confirmó `com.joseslavkis.agro.mobile.debug`, mínimo 34, compilación y destino
+37, sin permisos ni actividad de inicio. No implica una aplicación operativa.
+
+- JDK 21, Gradle 9.4.1, AGP 9.2.1 y Kotlin 2.4.20. Verificados los hashes
+  oficiales del JAR y ZIP del Wrapper. SDK local 37.0, Build Tools 36.0.0
+  y Platform-Tools 37.0.3 (instalado automáticamente por AGP).
+- `kspDebugKotlin` y `compileDebugKotlin` procesaron una referencia al SDK
+  en un proyecto temporal con KSP 2.3.12 y el procesador Room 2.8.5.
+  Sin entidades ni dependencias nuevas en Agro. Se conserva el mínimo
+  [Android 14](adr/0012-versions-signing-distribution.md) por el alcance
+  solicitado, no por una imposición del compilador. Sin pruebas en dispositivos.
+- La caché vacía reprodujo los cuatro hashes ausentes de CI. Se contrastaron
+  seis metadatos con Maven Central: Guava parent 33.3.1-jre, JUnit BOM 5.9.2,
+  5.10.2 y 5.11.0-M2, Coroutines BOM 1.6.4 y 1.8.0. La generación automática
+  por sí sola omitió tres del fallo inicial. Sin actualizar versiones ni
+  desactivar controles. Los hashes no prueban ausencia de vulnerabilidades.
+- CI y entrega comparten `scripts/check-toolchain.sh`. Antes el control local
+  aceptaba desactivar la verificación. Los nuevos casos negativos rechazan
+  esa modificación, escritura de hashes, versiones inválidas y ausencia del
+  checksum de distribución. Pasaron `actionlint`, ShellCheck y el análisis YAML.
+- Cuatro módulos sin ciclos: `app` consume los tres internos y solo `data`
+  depende además de `domain`. No se justifican más módulos, capas ni librerías.
+  El análisis de nombres y patrones no detectó secretos. `odd/`, credenciales,
+  `local.properties` y resultados de compilación están ignorados.
+- Se excluyeron los nueve dominios de almacenamiento de las copias de nube y
+  de la transferencia entre dispositivos: [Android advierte que `allowBackup=false`
+  puede no bloquear ambas](https://developer.android.com/identity/data/autobackup).
+  Esto no implementa copias portables ni demuestra restauración.
+
+## Riesgos actuales
+
+| Nivel | Estado y acción |
+|---|---|
+| P0 | Sin incidente crítico observado. No admitir datos reales sin demostrar recuperación. |
+| P1 | CI de `main` fallida. Exigir ejecución limpia de la corrección antes de cerrar; requiere autorización de publicación. |
+| P2 | `main` sin protección y entorno `release` ausente. No habilitar firma sin revisores, rama permitida y custodia. Actions tiene permisos de lectura por defecto, pero no exige SHA globalmente. |
+| P2 | Alertas de Dependabot desactivadas. Los trabajos de actualización se ejecutaron, pero fallaron las tres CI de PR de versiones. Revisar versiones y hashes juntos. |
+| P3 | Validar hardware, evaluar avisos de versiones y añadir el icono en la fase de interfaz. |
+
+## Registro histórico de la entrega inicial
+
+Lo siguiente describe el estado **anterior** a la creación del remoto y a esta
+auditoría. Los resultados y riesgos actuales son los indicados arriba.
 
 **Partial verification.** Independent engineering foundation, not an operational
 application. The local build graph, JVM scaffolding, formatting, static checks

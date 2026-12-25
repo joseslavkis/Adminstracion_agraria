@@ -9,3 +9,11 @@
 - **Benefits:** Clear device floor and toolchain; no accidental publication; signing identity protected; predictable upgrade path.
 - **Trade-offs:** Excludes devices below Android 14; SDK 37 may require newer tooling; manual delivery and keystore custody are operational work.
 - **Revisit triggers:** Need to support older Android; Play Store or another channel requires automation; signing key rotation or enterprise policy; a target SDK deadline arrives.
+
+**Revisión:** conservar API 34 por el alcance solicitado (Android 14 a 17),
+no por una limitación técnica del scaffolding. Room 2.8 parte de API 23;
+eso no demuestra compatibilidad de toda la aplicación. Sin un dispositivo
+anterior identificado no se amplía la matriz de soporte. Si se incorpora
+uno, evaluar bajar solo `minSdk` y validar en ese nivel las APIs y los
+flujos críticos sin reducir `compileSdk` ni `targetSdk`. La firma automática
+del APK de depuración no equivale a una firma de producción.

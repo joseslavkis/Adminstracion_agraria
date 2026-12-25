@@ -9,3 +9,9 @@
 - **Benefits:** Reproducible builds; explicit review of every new dependency; smaller artifact; fewer upgrade conflicts.
 - **Trade-offs:** Catalog and verification metadata need maintenance; every new library requires an explicit decision; fewer conveniences out of the box.
 - **Revisit triggers:** A needed capability arrives; toolchain or SDK versions change; verification or catalog overhead blocks delivery; dependency security policy changes.
+
+**Auditoría de Fase 0:** la biblioteca estándar incluye `org.jetbrains:annotations`
+de forma transitiva. Los metadatos de verificación deben cubrir también los POM
+padre y los BOM transitivos solicitados en una caché vacía. No aceptar variantes
+de hash alternativas sin procedencia comprobada. El catálogo no sustituye
+esta comprobación ni una auditoría de vulnerabilidades.

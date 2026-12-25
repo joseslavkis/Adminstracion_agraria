@@ -74,12 +74,16 @@ Verificar la integridad del Gradle Wrapper contra los [checksums oficiales](http
 
 ```sh
 shasum -a 256 gradle/wrapper/gradle-wrapper.jar
+export ANDROID_HOME="$HOME/Library/Android/sdk" # Ajustar según la instalación local.
 sh scripts/check-delivery.sh
+bash scripts/check-toolchain.sh
+bash scripts/test-delivery.sh
 ./gradlew projects resolveDependencies
 ./gradlew ktlintCheck detekt :core:domain:build
-./gradlew lint test assembleDebug
+./gradlew --dependency-verification strict lint test assembleDebug
 ```
 
+Los scripts comprueban `ANDROID_HOME`; Gradle también admite `local.properties`.
 `NO-SOURCE` indica que no hay fuentes para esa tarea; no demuestra que se
 hayan ejecutado pruebas. Un APK sin actividad de inicio no ofrece una interfaz.
 
