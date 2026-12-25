@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Check delivery boundaries
+        run: sh scripts/check-delivery.sh
+
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+          verify-signature: true
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.event_name == 'pull_request' }}
+          validate-wrappers: true
+
+      - name: Verify toolchain and version metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          java_version="$(java -version 2>&1)"
+          printf '%s\n' "$java_version"
+          if ! printf '%s\n' "$java_version" | grep -Eq 'version "21(\.|")'; then
+            echo "::error::JDK 21 is required, but java -version did not report Java 21"
+            exit 1
+          fi
+
+          wrapper_props="gradle/wrapper/gradle-wrapper.properties"
+          if [ ! -f "$wrapper_props" ]; then
+            echo "::error::Missing $wrapper_props"
+            exit 1
+          fi
+          wrapper_url="$(sed -n 's/^distributionUrl=//p' "$wrapper_props" | tail -n 1)"
+          case "$wrapper_url" in
+            *gradle-9.4.1-*.zip) ;;
+            *)
+              echo "::error::Expected Gradle wrapper 9.4.1 in $wrapper_props, found: ${wrapper_url:-<missing>}"
+              exit 1
+              ;;
+          esac
+
+          if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
+            echo "::error::ANDROID_HOME is not set to an existing Android SDK directory"
+            exit 1
+          fi
+          if [ ! -d "$ANDROID_HOME/build-tools/36.0.0" ]; then
+            echo "::error::Android build-tools 36.0.0 is not installed under $ANDROID_HOME"
+            exit 1
+          fi
+          if [ ! -d "$ANDROID_HOME/platforms/android-37" ] && [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
+            echo "::error::Android SDK platform 37 is not installed under $ANDROID_HOME/platforms"
+            exit 1
+          fi
+
+          props="gradle.properties"
+          if [ ! -f "$props" ]; then
+            echo "::error::Missing $props"
+            exit 1
+          fi
+          for key in appVersionName appVersionCode; do
+            count="$(grep -cE "^[[:space:]]*${key}[[:space:]]*=" "$props" || true)"
+            if [ "$count" -ne 1 ]; then
+              echo "::error::$props must define $key exactly once (found $count)"
+              exit 1
+            fi
+          done
+          version_name="$(sed -nE 's/^[[:space:]]*appVersionName[[:space:]]*=[[:space:]]*//p' "$props" | tail -n 1 | sed -E 's/[[:space:]]+$//')"
+          version_code="$(sed -nE 's/^[[:space:]]*appVersionCode[[:space:]]*=[[:space:]]*//p' "$props" | tail -n 1 | sed -E 's/[[:space:]]+$//')"
+          pre='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
+          semver_re="^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-${pre}(\.${pre})*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$"
+          if [[ ! "$version_name" =~ $semver_re ]]; then
+            echo "::error::appVersionName must be strict SemVer (for example 0.1.0), found '$version_name'"
+            exit 1
+          fi
+          if [[ ! "$version_code" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::appVersionCode must be a positive integer (for example 1), found '$version_code'"
+            exit 1
+          fi
+          echo "Verified Gradle 9.4.1, JDK 21, Android SDK platform 37, build-tools 36.0.0, appVersionName=$version_name, appVersionCode=$version_code"
+
+      - name: Run quality gates, tests, and debug build
+        run: ./gradlew resolveDependencies ktlintCheck detekt lint test assembleDebug
+
+      - name: Upload verification reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verification-reports
+          path: |
+            build/reports/**
+            **/build/reports/**
+            **/build/test-results/**
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload debug APK
+        if: success()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14

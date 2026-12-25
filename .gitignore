@@ -1,0 +1,50 @@
+# Local engineering notes and agent indexes
+/odd/
+/.codegraph/
+/.engram/
+
+# Build output and Android tooling (keep gradle/wrapper and Room schemas)
+.gradle/
+.kotlin/
+build/
+.android/
+.externalNativeBuild/
+.cxx/
+/app/debug/
+/app/release/
+local.properties
+captures/
+*.apk
+*.aab
+*.apks
+*.hprof
+*.log
+
+# Editor and OS state
+.idea/
+.vscode/
+*.iws
+*.ipr
+*.iml
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Local secrets, databases and recovery copies
+.env*
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+keystore.properties
+signing.properties
+secrets.properties
+*.db*
+*.sqlite*
+*.dump
+*.bak
+backups/

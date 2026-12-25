@@ -1,0 +1,16 @@
+[versions]
+agp = "9.2.1"
+kotlin = "2.4.20"
+compileSdk = "37"
+minSdk = "34"
+targetSdk = "37"
+jdk = "21"
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
+kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
+
+[libraries]
+detekt = "io.gitlab.arturbosch.detekt:detekt-cli:1.23.8"
+ktlint = "com.pinterest.ktlint:ktlint-cli:1.8.0"
