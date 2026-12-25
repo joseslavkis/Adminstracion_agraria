@@ -1,112 +1,57 @@
 # Agro Mobile
 
-Aplicación Android nativa para la gestión agropecuaria, diseñada para simplificar la administración diaria de establecimientos rurales.
+Aplicación Android nativa para la administración agropecuaria de uso individual. Debe funcionar sin conexión y conservar los datos del productor durante años.
 
-Agro busca centralizar la información productiva, económica y operativa en una aplicación liviana, intuitiva y capaz de funcionar sin conexión a Internet.
+**Estado: Fase 0 — Fundaciones de ingeniería.** El repositorio contiene la configuración de build, controles de calidad, documentación y estructura modular. Todavía no existen pantallas, actividad de inicio, base de datos ni funciones de negocio.
 
-**Fase 0:** el proyecto contiene la configuración y la documentación de ingeniería.
-Todavía no hay pantallas, actividad de inicio, base de datos ni funciones de negocio.
-El mínimo es Android 14 (API 34) y el objetivo es Android 17 (API 37).
-La compatibilidad en dispositivos está pendiente de validación.
+## Plataforma y stack
 
-## Características previstas
+- SDK mínimo 34 (Android 14); compilación y objetivo 37 (Android 17). El rango debe validarse en dispositivos reales.
+- Kotlin, Jetpack Compose, Material 3, SQLite con Room, Coroutines/Flow, WorkManager, Gradle Kotlin DSL y GitHub Actions.
+- JDK 21, Gradle 9.4.1, AGP 9.2.1, Kotlin 2.4.20, Android SDK Platform 37 y Build Tools 36.0.0.
+- La Fase 0 solo declara Kotlin stdlib como dependencia de ejecución. Las bibliotecas de UI, persistencia y testing se incorporan en fases posteriores.
 
-- Administración de campos y lotes.
-- Gestión de ganadería y agricultura.
-- Registro de precipitaciones e información meteorológica.
-- Control de ingresos, gastos y movimientos financieros.
-- Agenda, recordatorios y notificaciones locales.
-- Gestión de maquinaria y mantenimiento.
-- Documentación, estadísticas y reportes.
-- Backups y recuperación de información.
+## Módulos
 
-## Stack tecnológico
+```text
+:app ──▶ :core:domain
+  │ └──▶ :core:data ──▶ :core:domain
+  └────▶ :core:designsystem
+```
 
-La configuración actual incluye Gradle, Kotlin y controles de calidad. Las bibliotecas
-de interfaz, persistencia y tareas se incorporarán cuando exista un caso de uso.
-Consultar las [versiones y decisiones](docs/research/technology-selection.md).
-
-| Tecnología | Propósito |
-|---|---|
-| Kotlin | Lenguaje principal |
-| Jetpack Compose | Interfaz gráfica nativa |
-| Material 3 | Sistema de diseño |
-| SQLite + Room | Persistencia local |
-| Coroutines + Flow | Concurrencia y reactividad |
-| WorkManager | Trabajo diferido; evaluar AlarmManager solo si se requiere una alarma precisa |
-| Gradle Kotlin DSL | Build y gestión de dependencias |
-| GitHub Actions | CI/CD |
-| Detekt + ktlint | Calidad de código |
-
-## Arquitectura
-
-Agro adopta una arquitectura de monolito modular con enfoque offline-first, separación de responsabilidades e inversión de dependencias.
-
-El sistema funciona dentro de una única aplicación Android, sin servidores obligatorios ni infraestructura distribuida.
-
-La arquitectura prioriza simplicidad, extensibilidad, integridad de datos y bajo consumo de recursos.
-
-## Estructura
-
-- `app/` — Aplicación y composición de dependencias.
-- `core/domain/` — Dominio y contratos.
-- `core/data/` — Persistencia e infraestructura.
-- `core/designsystem/` — Sistema de diseño.
-- `docs/` — Documentación técnica y decisiones arquitectónicas.
-- `.github/` — Workflows y automatización.
+`:core:domain` es Kotlin puro; `:core:data` concentra persistencia e implementaciones; `:core:designsystem` es autónomo; `:app` es la composición de dependencias. Ver [arquitectura](docs/architecture.md).
 
 ## Desarrollo
 
-### Requisitos
+Requisitos: JDK 21 y Android SDK con Platform 37, Build Tools 36.0.0 y licencias aceptadas. Configurar `ANDROID_HOME` o `sdk.dir` en `local.properties` (no versionado).
 
-- JDK 21.
-- Android SDK Platform 37.
-- Android Build Tools 36.0.0.
-- Android Studio (recomendado).
-
-Configurar `ANDROID_HOME` o `sdk.dir` en `local.properties` con la ubicación
-del SDK y las licencias correspondientes. La primera resolución de dependencias
-requiere conexión; esto no implica que la aplicación deba depender de Internet.
-
-### Verificaciones
-
-Verificar la integridad del Gradle Wrapper contra los [checksums oficiales](https://gradle.org/release-checksums/) antes de ejecutarlo por primera vez.
+Verificar la integridad del Gradle Wrapper contra los [checksums oficiales](https://gradle.org/release-checksums/) antes de la primera ejecución. Comandos esenciales:
 
 ```sh
 shasum -a 256 gradle/wrapper/gradle-wrapper.jar
-export ANDROID_HOME="$HOME/Library/Android/sdk" # Ajustar según la instalación local.
+export ANDROID_HOME="$HOME/Library/Android/sdk" # ajustar a la instalación local
 sh scripts/check-delivery.sh
 bash scripts/check-toolchain.sh
 bash scripts/test-delivery.sh
-./gradlew projects resolveDependencies
-./gradlew ktlintCheck detekt :core:domain:build
-./gradlew --dependency-verification strict lint test assembleDebug
+./gradlew --dependency-verification strict resolveDependencies ktlintCheck detekt lint test assembleDebug
+./gradlew --dependency-verification strict :core:domain:build
 ```
 
-Los scripts comprueban `ANDROID_HOME`; Gradle también admite `local.properties`.
-`NO-SOURCE` indica que no hay fuentes para esa tarea; no demuestra que se
-hayan ejecutado pruebas. Un APK sin actividad de inicio no ofrece una interfaz.
+`NO-SOURCE` indica ausencia de fuentes para esa tarea; no demuestra pruebas ejecutadas. Un APK de depuración sin actividad de inicio no es una aplicación utilizable. Detalle de verificación, CI, firma y actualizaciones en [desarrollo](docs/development.md).
 
 ## Documentación
 
-- [Informe de Fase 0 y verificaciones pendientes](docs/phase-0-report.md)
-- [Análisis del sistema anterior](docs/research/legacy-system-analysis.md)
-- [Migraciones](docs/database/migration-strategy.md) y [recuperación](docs/operations/backup-and-recovery.md)
-- [CI/CD](docs/operations/ci-cd.md) y [actualizaciones](docs/operations/release-and-updates.md)
+- [Arquitectura](docs/architecture.md)
+- [Persistencia, migraciones y recuperación](docs/persistence.md)
+- [Desarrollo, testing, CI/CD y firma](docs/development.md)
+- [Diseño, accesibilidad y navegación](docs/design.md)
+- [Roadmap y dominios previstos](docs/roadmap.md)
+- [Decisiones arquitectónicas](docs/adr/)
 
-- [Arquitectura](docs/architecture/overview.md)
-- [Decisiones arquitectónicas — ADRs](docs/adr/)
-- [Dominios funcionales](docs/domains/contexts.md)
-- [Estrategia de testing](docs/testing/strategy.md)
-- [Roadmap](docs/roadmap/implementation-plan.md)
-- [Documentación técnica](docs/)
+## Contribución y seguridad
 
-## Contribuciones
+Leer [AGENTS.md](AGENTS.md) y [CONTRIBUTING.md](CONTRIBUTING.md) antes de cambiar el proyecto. Los incidentes y vulnerabilidades se informan según [SECURITY.md](SECURITY.md).
 
-Consultar [CONTRIBUTING.md](CONTRIBUTING.md) y [AGENTS.md](AGENTS.md) antes de introducir cambios.
+## Estado y alcance
 
-## Estado del proyecto
-
-**En desarrollo — Engineering Foundation.**
-
-Actualmente se están estableciendo los fundamentos arquitectónicos y técnicos. Las funcionalidades descritas forman parte del alcance previsto y todavía no están disponibles para uso productivo.
+No hay release productivo ni datos reales admitidos. Antes de habilitar datos del usuario debe demostrarse recuperación completa en otro dispositivo, incluyendo adjuntos. No avanzar a la Fase 1 sin autorización explícita.
