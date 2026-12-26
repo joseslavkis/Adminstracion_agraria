@@ -6,9 +6,9 @@ modificarlo, copiar datos ni reutilizar credenciales.
 
 ## Estado y alcance
 
-- `main` está en Fase 0: build modular, CI y servicios internos de actualización y verificación. Tinta, el shell y la
-  interfaz de actualización desde la app siguen fuera de `main`; el workflow de release solo publica con autorización
-  explícita y entorno protegido. Campos, Room, recuperación e instalación desde la UI no están integrados.
+- La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. El build modular, CI y los servicios
+  internos de actualización se conservan; la interfaz de actualizaciones, Campos, Room y recuperación siguen pendientes.
+  El workflow de release solo publica con autorización explícita y entorno protegido.
 - No avanzar de fase sin autorización explícita. Priorizar persistencia, recuperación y navegación accesible antes de habilitar
   datos reales o ampliar los dominios.
 
