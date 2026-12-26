@@ -4,8 +4,8 @@ Agro Mobile es una aplicación Android nativa, local-first y de uso individual; 
 conexión y conserva sus datos durante años. `joseslavkis/agro` es una referencia funcional de solo lectura: no
 modificarlo, copiar datos ni reutilizar credenciales.
 
-Estado actual: Fase 0; ver alcance y fases en [README.md](README.md) y [roadmap](docs/roadmap.md). No avanzar de fase
-sin autorización explícita.
+Consultar el [roadmap](docs/roadmap.md) para el estado integrado y las fases; no avanzar de fase sin autorización
+explícita.
 
 ## Código y principios de ingeniería
 
@@ -43,8 +43,7 @@ sin autorización explícita.
 - Proteger el estado mutable compartido, liberar recursos y delegar trabajo diferido a WorkManager.
 - Preferir APIs estándar y reutilizar dependencias; justificar cada nueva por mantenimiento, compatibilidad, seguridad,
   licencia y costo.
-- Versiones estables y explícitas en el Version Catalog; prohibir versiones dinámicas; las concretas están en
-  [README.md](README.md) y Gradle.
+- Usar versiones estables y explícitas en el catálogo de Gradle; prohibir versiones dinámicas.
 - Repositorios permitidos: Google Maven y Maven Central. Mantener Gradle Wrapper y metadatos SHA-256; contrastar cada
   hash nuevo con fuente oficial y caché vacía; nunca regenerar metadatos para ocultar fallos; CI no modifica
   verificaciones.
@@ -106,25 +105,26 @@ sin autorización explícita.
 ## Documentación, skills y validación
 
 - Escribir documentación técnica y funcional en español; identificadores y comandos en inglés.
-- Mantener la mínima documentación necesaria: pocos documentos cohesivos, actualizar los existentes antes de crear
-  nuevos y eliminar la redundante u obsoleta.
-- Una única fuente de verdad por decisión; no duplicar entre documentos. Validar enlaces y referencias antes de
-  entregar.
-- No documentar comportamientos evidentes, funcionalidades inexistentes ni planes temporales; no versionar informes ni
-  bitácoras temporales.
-- Reservar ADRs para decisiones arquitectónicas significativas y difíciles de revertir; agrupar relacionadas y conservar
-  trazabilidad al reemplazarlas.
-- Reglas de negocio, invariantes específicas, configuración de módulos, versiones, migraciones, contribución, seguridad
-  y fases viven en sus documentos; no duplicarlas aquí.
-- Referencias: [arquitectura](docs/architecture.md), [persistencia](docs/persistence.md),
-  [desarrollo](docs/development.md), [diseño](docs/design.md) y [roadmap](docs/roadmap.md).
+- Actualizar la documentación afectada en el mismo cambio que modifique arquitectura, funcionalidades, contratos,
+  dependencias, configuración o comportamiento documentado. La tarea no termina si queda documentación desactualizada.
+- Antes de crear Markdown, buscar dónde encaja la información. Crear un archivo solo por una necesidad permanente,
+  diferenciada y justificada. Mantener documentos pequeños y cohesivos: reemplazar o quitar lo obsoleto después de
+  verificar sus referencias; no acumular historial ni duplicar entre documentos o con el código. Enlazar la fuente de verdad.
+- No crear Markdown documental para planes de implementación, informes, auditorías, resultados de pruebas, resúmenes de
+  PRs, bitácoras, handoffs ni coordinación. Comunicarlo en la conversación; si hay que conservarlo, usar Engram o el
+  espacio local ignorado `odd/`. No documentar comportamientos evidentes ni planes temporales. Distinguir lo integrado
+  en `main` de lo que está en desarrollo o previsto.
+- Mantener CodeGraph, Engram, `odd/` y los demás recursos compartidos en la raíz del checkout canónico de `agro-mobile`
+  (el principal en `git worktree list`), incluso al trabajar en worktrees independientes. No crear copias por agente.
+- Registrar en ADRs las decisiones arquitectónicas significativas y difíciles de revertir; reservarlos para ellas,
+  agrupar las relacionadas y conservar trazabilidad al reemplazarlas.
 - Usar skills relevantes, especialmente diseño, UX/UI y accesibilidad en cambios visuales; reutilizar herramientas y
   verificar la procedencia de skills o herramientas externas; no instalar herramientas innecesarias.
 - Antes de implementar: leer este contrato, los ADRs, la documentación afectada y el código; reutilizar
   implementaciones; definir alcance, riesgos e invariantes.
 - Durante la implementación: respetar la arquitectura, mantener el cambio acotado, incorporar pruebas y evitar cambios
   ajenos.
-- Antes de entregar: revisar el diff completo, ejecutar las verificaciones aplicables, comprobar el límite del PR,
-  actualizar la documentación afectada y reportar resultados reales, bloqueos, riesgos y decisiones. Registrar
-  decisiones arquitectónicas relevantes en un ADR.
+- Antes de entregar: revisar el diff completo, validar enlaces y referencias, ejecutar las verificaciones aplicables,
+  comprobar el límite del PR y reportar resultados reales, bloqueos, riesgos y decisiones. Antes de entregar un PR,
+  confirmar que la documentación afectada refleje el estado resultante.
 - No inventar resultados de pruebas, compilaciones o verificaciones.
