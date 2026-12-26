@@ -34,7 +34,7 @@ Estrategia mínima y obligatoria cuando exista comportamiento:
 - **UI futura:** flujos, navegación, accesibilidad y mensajes de error solo cuando exista UI.
 - **Property-based y fixtures sintéticos:** historiales generados para probar conservación de stock, saldos no negativos en todo prefijo, transferencias atómicas, idempotencia y ausencia de deriva monetaria. Nada de datos personales o reales.
 
-Escenarios de resiliencia obligatorios: muerte de proceso durante escritura, migración o recuperación; reinicio o
+Escenarios de resiliencia obligatorios: muerte de proceso durante escritura, migración, copia o restauración; reinicio o
 corte de energía; modo avión; disco lleno; migración fallida; copia o restauración corrupta o interrumpida; escrituras
 concurrentes y datos inválidos. Cada prueba debe fallar si se quita la regla que cubre. En `main` no hay tests
 funcionales; `NO-SOURCE` significa que la tarea no ejecutó pruebas. El test de contraste de Tinta pertenece a la rama del shell.
@@ -67,7 +67,7 @@ Los workflows están en `.github/workflows/`:
   [Gradle](../gradle.properties); la versión del esquema Room es independiente.
 - Antes de publicar: probar actualizaciones desde las versiones soportadas, preservando datos y migraciones. Rechazar
   otra firma, builds debug, un `versionCode` no superior o un retroceso de esquema. Interrumpir instalación o migración
-  y comprobar recuperación; no asumir rollback automático. Generar notas y SHA-256.
+  y comprobar recuperación y rollback; no asumir rollback automático. Generar notas y SHA-256.
 - No hay actualizador integrado. La instalación futura debe conservar datos, verificar la identidad del APK y pedir
   confirmación al usuario. No incorporar credenciales de GitHub al APK para acceder a artefactos privados.
 
