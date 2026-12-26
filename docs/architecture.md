@@ -36,7 +36,7 @@ Decisiones relacionadas: [ADR 0004](adr/0004-modular-monolith.md) y [ADR 0010](a
 
 ## Integraciones y servicios futuros
 
-No hay integraciones en `main`. Incorporar capacidades externas o reemplazables con un caso de uso real, contratos
+No hay integraciones remotas ni interfaz de actualizaciones en `main`. El dominio define la selección y verificación de actualizaciones internas, y `:core:data` inspecciona APKs locales; el proveedor remoto, la descarga y la instalación se incorporan en cambios separados. Incorporar capacidades externas o reemplazables con un caso de uso real, contratos
 del dominio e implementaciones en datos/app:
 
 - Ejecución local y asíncrona cuando la capacidad lo permita (OCR, procesamiento de imágenes, reportes, exportación), con cancelación y errores explícitos.
