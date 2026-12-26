@@ -51,7 +51,9 @@ jobs:
         run: bash scripts/check-toolchain.sh
 
       - name: Test delivery guards
-        run: bash scripts/test-delivery.sh
+        run: |
+          bash scripts/test-delivery.sh
+          bash scripts/test-release-management.sh
 
       - name: Run quality gates, tests, and debug build
         run: ./gradlew --dependency-verification strict resolveDependencies ktlintCheck detekt lint test assembleDebug

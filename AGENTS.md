@@ -7,8 +7,8 @@ modificarlo, copiar datos ni reutilizar credenciales.
 ## Estado y alcance
 
 - `main` está en Fase 0: build modular, CI y servicios internos de actualización y verificación. Tinta, el shell y la
-  interfaz de actualización desde la app siguen fuera de `main`. Campos, Room, recuperación e instalación desde la UI
-  no están integrados.
+  interfaz de actualización desde la app siguen fuera de `main`; el workflow de release solo publica con autorización
+  explícita y entorno protegido. Campos, Room, recuperación e instalación desde la UI no están integrados.
 - No avanzar de fase sin autorización explícita. Priorizar persistencia, recuperación y navegación accesible antes de habilitar
   datos reales o ampliar los dominios.
 
@@ -111,9 +111,10 @@ modificarlo, copiar datos ni reutilizar credenciales.
 - Mantener CI/CD mínimo y reproducible: permisos de lectura, acciones fijadas por SHA verificado, sin
   `continue-on-error`, `pull_request_target` ni secretos en PR, y verificación estricta de dependencias. Exigir revisión
   explícita de cambios en seguridad y workflows.
-- El [workflow de release](.github/workflows/release.yml) genera artefactos manualmente desde `main`, no publica.
-  Antes de firmar, verificar en GitHub la protección de `main` y del entorno `release`; exigir autorización, revisores
-  y secretos del entorno. Conservar `applicationId` y clave; nunca usar firma debug en producción.
+- El [workflow de release](.github/workflows/release.yml) genera artefactos firmados manualmente desde `main`; solo
+  crea una GitHub Release con `publish=true`, commit autorizado, notas del dispatch y el entorno protegido habilitado.
+  Antes de firmar o publicar, verificar en GitHub la protección de `main` y del entorno `release`; exigir autorización,
+  revisores y secretos del entorno. Conservar `applicationId` y clave; nunca usar firma debug en producción.
 - Incrementar `versionCode`, usar SemVer y probar actualización preservando datos, rechazo de APK incompatible y
   rollback tras interrupción. Para instalar, verificar la identidad del APK y exigir confirmación del usuario.
   Generar SHA-256 y publicar notas por release; nunca incluir tokens en el APK.
