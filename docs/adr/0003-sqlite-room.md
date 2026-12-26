@@ -1,11 +1,7 @@
-# ADR 0003 — SQLite with Room as relational store
+# ADR 0003 — SQLite/Room, migraciones inmutables y backups portables
 
-- **Status:** Accepted (Phase 0, 2026-12-25); dependency not added yet
-- **Context:** Local-first app with related records (fields, animals, crops, stock movements, finances, agenda). Data must survive updates and be portable for backups. Phase 0 adds no Room dependency.
-- **Problem:** Which local persistence technology provides relational integrity, reliability and a safe migration path on Android?
-- **Alternatives:** Raw SQLite (`SQLiteOpenHelper`); Realm; ObjectBox; JSON or file-based storage; one file per record.
-- **Decision:** Use SQLite through Android Room when persistence is implemented; model relational data and schema migrations explicitly; do not add the dependency in Phase 0.
-- **Rationale:** SQLite is proven, in-platform and file-portable; Room gives compile-time query checks, migration support and structured DAOs; relational integrity fits stock and finance ledgers.
-- **Benefits:** Strong consistency and constraints; standard backup/export options (consistent snapshot); less custom persistence code; familiar tooling.
-- **Trade-offs:** Schema migrations need discipline (ADR 0007); Room/KSP must track Kotlin/AGP compatibility; copying an active `.db` file is unsafe and forbidden.
-- **Revisit triggers:** Room incompatibility with the Kotlin toolchain; need for full-text search, encryption or non-relational data that Room handles poorly; measurable SQLite limits.
+- **Estado:** Aceptado (Fase 0, 2026-12-25); sin dependencia Room, esquema ni backup implementados. Absorbe ADR 0007 y ADR 0008.
+- **Contexto:** Los datos de campo, stock, finanzas y adjuntos deben sobrevivir años y actualizaciones de la app; no existe servidor que pueda recuperarlos. Copiar una base activa o resetearla ante un error puede destruir información irremplazable.
+- **Decisión:** Usar SQLite con Room y modelo relacional normalizado cuando comience la Fase 1. Los esquemas exportados son append-only e inmutables; las migraciones son manuales, transaccionales, probadas desde cada versión soportada y fallan de forma segura sin fallback destructivo. Los backups son archivos portables desde un snapshot consistente (WAL/Online Backup/VACUUM INTO), con adjuntos, manifiesto, SHA-256 y cifrado autenticado por frase de recuperación; restauración validada, con rollback y confirmación humana.
+- **Motivo:** Integridad referencial y transacciones para stock/finanzas; migraciones reproducibles; recuperación sin servidor y sin depender de una clave no exportable del dispositivo.
+- **Consecuencias:** Disciplina de esquema y tests de migración; los archivos de backup y la custodia de la frase son responsabilidad del usuario; no hay merge automático entre dispositivos; detalles operativos en [persistencia](../persistence.md).

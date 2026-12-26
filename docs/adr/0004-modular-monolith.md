@@ -1,11 +1,7 @@
-# ADR 0004 — Pragmatic layered modular monolith
+# ADR 0004 — Monolito modular, dominio puro y composición manual
 
-- **Status:** Accepted (Phase 0, 2026-12-25)
-- **Context:** Phase 0 establishes four Gradle modules only: `:app`, `:core:domain`, `:core:data`, `:core:designsystem`. The product is one Android app owned by one team.
-- **Problem:** How should code be structured so boundaries are clear without the cost of distributed systems or premature feature modules?
-- **Alternatives:** Single unlayered app module; microservices or multi-repo; many feature modules from day one; a modular monolith with layers.
-- **Decision:** A pragmatic layered modular monolith with inward dependencies: `:app` (composition root) may see `:core:domain`, `:core:data` and `:core:designsystem`; `:core:data` may depend on `:core:domain`; `:core:domain` is pure JVM with no Android dependency; `:core:designsystem` is a standalone Android library. Application use cases live in `:core:domain`.
-- **Rationale:** Matches “Adoptar una arquitectura de monolito modular”; preserves fast builds and simple deployment while enforcing boundaries; keeps business rules testable on the JVM and UI decoupled.
-- **Benefits:** One build and one deploy; easy refactoring; dependency rules prevent spaghetti; a clear composition root; room to split later.
-- **Trade-offs:** Module rules need enforcement in build configuration; still a single deployment unit; boundaries can erode without review.
-- **Revisit triggers:** Module graph or build times grow beyond benefit; team splits ownership; new module fails split criteria; separate deployables are required.
+- **Estado:** Aceptado (Fase 0, 2026-12-25). Absorbe ADR 0005, ADR 0006, ADR 0009 y ADR 0013.
+- **Contexto:** Una sola app Android para un equipo pequeño; las reglas de negocio deben sobrevivir cambios de Android, base de datos y proveedores. Crear muchos módulos o frameworks de DI ahora agregaría costo sin necesidad real.
+- **Decisión:** Monolito modular con `:app` como raíz de composición, `:core:data` implementando contratos de `:core:domain` y `:core:designsystem` autónomo. El dominio es JVM puro con contratos propios; las implementaciones se ocultan donde corresponde. La inyección de dependencias es manual por constructores en `:app`; no Hilt ni framework equivalente. Un módulo se divide solo con responsabilidad acotada, contrato, consumidores/cambios independientes y beneficio medible; se fusiona si deja de pagar ese costo.
+- **Motivo:** Límites explícitos, pruebas de dominio sin Android, menos build/arranque y ausencia de abstracciones especulativas. Los contratos internos no prometen compatibilidad externa y pueden evolucionar en el mismo cambio.
+- **Consecuencias:** Reglas de visibilidad y revisión; mapeos dominio/persistencia; más cableado manual al crecer. Revisar si el grafo se vuelve complejo, el uso compartido exige API estable o la inyección manual se vuelve error prone; ver [arquitectura](../architecture.md).
