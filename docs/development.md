@@ -9,11 +9,11 @@ Guía técnica de la Fase 0: cómo construir, probar y entregar Agro Mobile sin 
 | JDK | 21 | Instalado en el entorno auditado; `compileOptions`/toolchain alineados |
 | Gradle Wrapper | 9.9.4 | `gradle/wrapper/gradle-wrapper.properties` fija URL y SHA-256; verificar el JAR contra gradle.org |
 | AGP | 9.5.3 | Soporta API 37 y el Gradle fijado |
-| Kotlin | 2.4.20 | Plugin Kotlin Android/JVM explícito; solo stdlib en runtime |
+| Kotlin | 2.5.0 | Plugin Kotlin Android/JVM explícito; solo stdlib en runtime |
 | Android SDK | Platform 37.0, Build Tools 36.0.0, Platform-Tools 37.0.3 | Requiere licencias aceptadas; `ANDROID_HOME` o `local.properties` local |
 | SDK de la app | `minSdk 34`, `compileSdk/targetSdk 37` | Android 14 mínimo por el dispositivo objetivo; sin validación física aún |
 
-Versiones candidatas para fases posteriores, **no incluidas todavía**: Room 2.8.5 con KSP 2.3.12, Compose Compiler 2.4.20/BOM 2026.06.01, Coroutines/Flow, Navigation Compose, DataStore para preferencias y WorkManager para trabajo diferido. La compatibilidad Room/KSP/Compose debe volver a comprobarse en una caché limpia y con pruebas reales antes de adoptarlas; KSP2 exige Kotlin ≥2.2.10 y Gradle ≥8.13.
+Versiones candidatas para fases posteriores, **no incluidas todavía**: Room 2.8.5 con KSP 2.3.12, Compose Compiler 2.5.0/BOM 2026.06.01, Coroutines/Flow, Navigation Compose, DataStore para preferencias y WorkManager para trabajo diferido. La compatibilidad Room/KSP/Compose debe volver a comprobarse en una caché limpia y con pruebas reales antes de adoptarlas; KSP2 exige Kotlin ≥2.2.10 y Gradle ≥8.13.
 
 No declarar versiones dinámicas, snapshots ni dependencias no necesarias. `minSdk` no se reduce sin un dispositivo anterior identificado y pruebas en ese nivel.
 
