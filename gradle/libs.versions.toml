@@ -1,6 +1,8 @@
 [versions]
 agp = "9.5.3"
 kotlin = "2.5.0"
+coroutines = "1.9.0"
+jsonTest = "20250517"
 compileSdk = "37"
 minSdk = "34"
 targetSdk = "37"
@@ -12,5 +14,7 @@ android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 
 [libraries]
+coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+json-test = { module = "org.json:json", version.ref = "jsonTest" }
 detekt = "io.gitlab.arturbosch.detekt:detekt-cli:1.23.8"
 ktlint = "com.pinterest.ktlint:ktlint-cli:1.8.0"

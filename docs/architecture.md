@@ -36,8 +36,9 @@ Decisiones relacionadas: [ADR 0004](adr/0004-modular-monolith.md) y [ADR 0010](a
 
 ## Integraciones y servicios futuros
 
-No hay integraciones remotas ni interfaz de actualizaciones en `main`. El dominio define la selección y verificación de actualizaciones internas, y `:core:data` inspecciona APKs locales; el proveedor remoto, la descarga y la instalación se incorporan en cambios separados. Incorporar capacidades externas o reemplazables con un caso de uso real, contratos
-del dominio e implementaciones en datos/app:
+La comprobación de actualizaciones usa contratos internos: el dominio selecciona y verifica artefactos, `:core:data` inspecciona APKs locales y consulta GitHub Releases públicamente con HTTPS, caché condicional y límites de consulta, sin tokens. La interfaz, la descarga y la instalación se incorporan en cambios separados; no hay backend ni servidor auxiliar.
+
+Incorporar capacidades externas o reemplazables con un caso de uso real, contratos del dominio e implementaciones en datos/app:
 
 - Ejecución local y asíncrona cuando la capacidad lo permita (OCR, procesamiento de imágenes, reportes, exportación), con cancelación y errores explícitos.
 - OCR debe separar reconocimiento, interpretación y confirmación humana; no persistir resultados de OCR como registros financieros sin revisión del usuario.

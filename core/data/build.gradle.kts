@@ -26,4 +26,7 @@ kotlin {
 
 dependencies {
     implementation(project(":core:domain"))
+    implementation(libs.coroutines.core)
+    testImplementation(kotlin("test-junit"))
+    testImplementation(libs.json.test)
 }
