@@ -1,7 +1,7 @@
 # Arquitectura
 
 Monolito modular Android, local-first y de uso individual ([ADR 0001](adr/0001-native-kotlin.md)).
-`main` declara la estructura y dependencias; el [roadmap](roadmap.md) indica qué está integrado.
+`main` declara la estructura y dependencias; ver [estado y alcance](../AGENTS.md#estado-y-alcance).
 
 ## Módulos y dependencias
 
@@ -30,7 +30,7 @@ Decisiones relacionadas: [ADR 0004](adr/0004-modular-monolith.md) y [ADR 0010](a
 ## Contrato offline-first
 
 - La futura base SQLite local será la fuente de verdad. El registro y la consulta de datos centrales deben funcionar sin conexión, cuenta ni servidor.
-- No inventar historial ni movimientos faltantes. Los traslados serán manuales mediante copias o exportaciones validadas según [persistencia](persistence.md), sin sincronización automática.
+- No inventar historial ni movimientos faltantes. Los traslados serán manuales, sin sincronización automática; ver [seguridad y persistencia](../AGENTS.md#seguridad-y-persistencia).
 - Datos remotos opcionales (clima, cotizaciones) son enriquecimiento: se cachean con timestamp UTC, fuente y versión; tienen TTL, timeout de lectura, reintentos acotados y estados explícitos `vigente`, `obsoleto` y `ausente`. Un fallo de red no bloquea tareas locales ni sobrescribe datos del usuario.
 - La interfaz futura debe mostrar la antigüedad del dato remoto y permitir reintento manual; no hacer polling ni trabajo de red en segundo plano no solicitado.
 

@@ -3,12 +3,12 @@
 Aplicación Android nativa para la administración agropecuaria de uso individual. Debe funcionar sin conexión y conservar los datos del productor durante años.
 
 **En `main`: Fase 0 — Fundaciones de ingeniería.** Hay build modular y controles de entrega, no pantallas ni
-funciones de negocio. Ver [roadmap](docs/roadmap.md) para el avance de Tinta y releases. No usar datos reales
-hasta validar la [recuperación](docs/persistence.md#backups-y-recuperación).
+funciones de negocio. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
+[compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
 
 ## Desarrollo
 
-Preparar el [entorno](docs/development.md#entorno-y-compatibilidad), con JDK, Android SDK y licencias aceptadas.
+Instalar [JDK y Android SDK según la configuración](AGENTS.md#concurrencia-y-dependencias) y aceptar las licencias.
 Configurar `ANDROID_HOME` o `sdk.dir` en `local.properties` (no versionado).
 
 Verificar la integridad del Gradle Wrapper contra los [checksums oficiales](https://gradle.org/release-checksums/) antes de la primera ejecución. Comandos esenciales:
@@ -26,13 +26,9 @@ bash scripts/test-delivery.sh
 ## Documentación
 
 - [Arquitectura](docs/architecture.md)
-- [Persistencia, migraciones y recuperación](docs/persistence.md)
-- [Desarrollo, testing, CI/CD y firma](docs/development.md)
 - [Diseño, accesibilidad y navegación](docs/design.md)
-- [Roadmap y dominios previstos](docs/roadmap.md)
 - [Decisiones arquitectónicas](docs/adr/)
 
 ## Contribución y seguridad
 
-Leer [AGENTS.md](AGENTS.md) y [CONTRIBUTING.md](CONTRIBUTING.md) antes de cambiar el proyecto. Los incidentes y
-vulnerabilidades se informan según [SECURITY.md](SECURITY.md); los cambios de versión se registran en [CHANGELOG.md](CHANGELOG.md).
+Leer [AGENTS.md](AGENTS.md) antes de cambiar el proyecto. Informar incidentes y vulnerabilidades según [SECURITY.md](SECURITY.md).

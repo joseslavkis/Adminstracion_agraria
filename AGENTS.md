@@ -4,8 +4,12 @@ Agro Mobile es una aplicación Android nativa, local-first y de uso individual; 
 conexión y conserva sus datos durante años. `joseslavkis/agro` es una referencia funcional de solo lectura: no
 modificarlo, copiar datos ni reutilizar credenciales.
 
-Consultar el [roadmap](docs/roadmap.md) para el estado integrado y las fases; no avanzar de fase sin autorización
-explícita.
+## Estado y alcance
+
+- `main` está en Fase 0: build modular y CI. Tinta, el shell y la automatización de publicación y detección de
+  actualizaciones siguen fuera de `main`. Campos, Room, recuperación e instalación desde la app no están integrados.
+- No avanzar de fase sin autorización explícita. Priorizar persistencia, recuperación y navegación accesible antes de habilitar
+  datos reales o ampliar los dominios.
 
 ## Código y principios de ingeniería
 
@@ -43,24 +47,21 @@ explícita.
 - Proteger el estado mutable compartido, liberar recursos y delegar trabajo diferido a WorkManager.
 - Preferir APIs estándar y reutilizar dependencias; justificar cada nueva por mantenimiento, compatibilidad, seguridad,
   licencia y costo.
-- Usar versiones estables y explícitas en el catálogo de Gradle; prohibir versiones dinámicas.
-- Repositorios permitidos: Google Maven y Maven Central. Mantener Gradle Wrapper y metadatos SHA-256; contrastar cada
-  hash nuevo con fuente oficial y caché vacía; nunca regenerar metadatos para ocultar fallos; CI no modifica
-  verificaciones.
+- Usar versiones estables y explícitas; tomar JDK, Kotlin y niveles de SDK del [catálogo](gradle/libs.versions.toml),
+  Gradle del [Wrapper](gradle/wrapper/gradle-wrapper.properties) y paquetes del SDK de [CI](.github/workflows/ci.yml).
+- Solo Google Maven y Maven Central. Verificar hashes nuevos con fuente oficial y caché vacía; mantener Wrapper y
+  metadatos SHA-256 versionados. No usar versiones dinámicas ni regenerar metadatos para ocultar fallos o desde CI.
 - Eliminar dependencias sin uso; evitar frameworks redundantes e infraestructura desproporcionada.
 
 ## Testing
 
-- Cubrir casos normales, borde, entradas inválidas y escenarios de error. Incorporar pruebas unitarias, de integración y
-  E2E según la responsabilidad evaluada; ver [desarrollo](docs/development.md#testing).
-- Reproducir cada bug con una prueba de regresión antes de corregirlo.
-- Agrupar pruebas relacionadas y parametrizar escenarios equivalentes.
-- Evitar pruebas redundantes, triviales o acopladas a la implementación; minimizar mocks y preferir implementaciones
-  reales; sin coverage artificial.
+- Cubrir casos normales, borde y error con pruebas unitarias, de integración y E2E según corresponda, sin datos reales.
+  Reproducir cada bug con una prueba de regresión antes de corregirlo; agrupar casos y evitar coverage artificial.
+- Probar muerte de proceso durante escritura, migración, copia o restauración; simular cortes, modo avión, disco lleno,
+  concurrencia, corrupción e intentos inválidos cuando afecten al cambio.
 - Mantener pruebas deterministas: sin sleeps arbitrarios, red real ni dependencia del orden de ejecución.
 - No eliminar ni debilitar pruebas para aprobar CI. `NO-SOURCE` no cuenta como prueba superada.
-- Ejecutar las verificaciones del [README](README.md#desarrollo) y documentar exactamente las que no se pudieron
-  ejecutar.
+- Ejecutar las verificaciones del [README](README.md#desarrollo) e informar exactamente las que no se pudieron ejecutar.
 
 ## Frontend y accesibilidad
 
@@ -73,34 +74,48 @@ explícita.
 
 ## Seguridad y persistencia
 
-- Preservar los datos del usuario; operaciones críticas transaccionales e idempotentes; respetar las invariantes de
-  [persistencia](docs/persistence.md).
-- Las migraciones publicadas son inmutables y append-only: versionar y exportar esquemas en `core/data/schemas`, probar
-  todas las rutas soportadas y prohibir `fallbackToDestructiveMigration`, borrado o recreación automática de bases. Ante
-  fallo, preservar datos y explicar la recuperación.
-- Backups portables, consistentes con WAL, autenticados y cifrados; nunca copiar una base activa. No habilitar datos
-  reales ni importaciones hasta demostrar restauración completa y rollback en otro dispositivo.
+- SQLite/Room local es la fuente de verdad prevista. Exigir restricciones relacionales, transacciones e idempotencia.
+  Stock sin saldos negativos en ningún prefijo y transferencias atómicas; finanzas sin doble contabilización.
+  Stock, finanzas y auditoría son inmutables; corregir con asientos compensatorios enlazados.
+  Guardar importes exactos por moneda, cantidades con unidad y fecha efectiva separada del registro.
+- Exportar y versionar esquemas Room en `core/data/schemas`; probar migraciones explícitas desde todas las versiones
+  soportadas. Lo publicado es inmutable; rechazar esquemas desconocidos o posteriores. Ante fallos, preservar datos
+  y explicar la recuperación, sin destruir ni bajar el esquema; verificar una copia previa a migraciones sensibles e importaciones.
+- Copias portables, autenticadas, cifradas y consistentes con WAL, con adjuntos, comprobación de integridad y
+  recuperación independiente de Keystore. Nunca copiar una base activa ni borrar la última copia verificable.
+- Restaurar en staging, verificar base y adjuntos y activar de forma atómica conservando la generación anterior.
+  Probar restauración y rollback en otro dispositivo con Keystore limpio, incluyendo frase incorrecta, copia corrupta o
+  truncada e interrupción, antes de admitir datos reales o importar. Importar solo exportaciones aprobadas, en staging,
+  sin descartar filas silenciosamente y con conciliación, trazabilidad, reversibilidad e idempotencia.
 - Aplicar mínimo privilegio: no versionar secretos, credenciales, claves ni datos reales; no registrar información
   sensible; no agregar permisos, componentes exportados ni almacenamiento compartido sin necesidad. Tratar entradas y
   archivos externos como no confiables.
-- Seguir [SECURITY.md](SECURITY.md) y la seguridad de [desarrollo](docs/development.md#seguridad-y-privacidad).
+- Usar almacenamiento privado y seguir [SECURITY.md](SECURITY.md) para incidentes.
 - No desactivar ni debilitar controles ni verificaciones; las excepciones de análisis estático deben ser localizadas,
   justificadas y documentadas.
 
 ## Git, Pull Requests y CI
 
-- Usar Conventional Commits en inglés, atómicos y de un propósito; flujo de ramas en [CONTRIBUTING.md](CONTRIBUTING.md).
+- Partir de `main` actualizado en una rama corta; aislar trabajo ajeno en otro worktree. Usar Conventional Commits
+  en inglés, atómicos y de un propósito.
 - Cada PR tiene un único objetivo principal, es pequeño, cohesivo e integrable; no mezclar refactors independientes con
   funcionalidades ni con formato masivo.
 - Máximo de 500 líneas productivas modificadas por PR (adiciones y eliminaciones); tests, documentación y generados
   quedan excluidos y los tests no tienen límite. No manipular código ni formato para evadir el límite.
 - Títulos y descripciones de PR en español; descripción de hasta cuatro párrafos explicativos: contexto, cambios,
   impacto y validación.
-- No abrir PRs con checks obligatorios fallidos; no hacer pushes, merges, force pushes, releases ni cambios remotos sin
-  autorización explícita.
+- No abrir PRs con checks obligatorios fallidos. Para mergear: compilación, pruebas relevantes, checks verdes,
+  conversaciones resueltas, aprobación independiente y autorización explícita. No hacer pushes, force pushes, releases
+  ni otros cambios remotos sin autorización explícita.
 - Mantener CI/CD mínimo y reproducible: permisos de lectura, acciones fijadas por SHA verificado, sin
-  `continue-on-error`, `pull_request_target` ni secretos en PR, y verificación estricta de dependencias.
-- Firmar releases solo en el entorno protegido y con autorización; nunca usar una firma debug como productiva.
+  `continue-on-error`, `pull_request_target` ni secretos en PR, y verificación estricta de dependencias. Exigir revisión
+  explícita de cambios en seguridad y workflows.
+- El [workflow de release](.github/workflows/release.yml) genera artefactos manualmente desde `main`, no publica.
+  Antes de firmar, verificar en GitHub la protección de `main` y del entorno `release`; exigir autorización, revisores
+  y secretos del entorno. Conservar `applicationId` y clave; nunca usar firma debug en producción.
+- Incrementar `versionCode`, usar SemVer y probar actualización preservando datos, rechazo de APK incompatible y
+  rollback tras interrupción. Para instalar, verificar la identidad del APK y exigir confirmación del usuario.
+  Generar SHA-256 y publicar notas por release; nunca incluir tokens en el APK.
 
 ## Documentación, skills y validación
 

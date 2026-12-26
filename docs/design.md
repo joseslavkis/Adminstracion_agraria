@@ -21,7 +21,7 @@ otros flujos de negocio. Los tokens y componentes viven en el módulo autónomo 
 
 Validar con el productor antes de agregar destinos. El mapa futuro contempla `Inicio`, `Campos`, `Ganadería` y
 `Otras`. `Inicio` expone tareas frecuentes; `Otras` agrupa tareas menos frecuentes, con `Copias y recuperación`
-visible. Para los dominios y su alcance, ver el [roadmap](roadmap.md).
+visible.
 
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación
