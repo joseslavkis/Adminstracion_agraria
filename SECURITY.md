@@ -13,3 +13,7 @@ Ante una posible exposición de credenciales o claves de firma: suspender la dis
 ## Controles y documentación
 
 Ver [seguridad y persistencia](AGENTS.md#seguridad-y-persistencia) y [controles de entrega](AGENTS.md#git-pull-requests-y-ci).
+
+## Actualizaciones
+
+La app declara solo `INTERNET` y `REQUEST_INSTALL_PACKAGES` para comprobar, descargar y solicitar la instalación de actualizaciones verificadas. La descarga usa HTTPS, caché privada y verifica tamaño y SHA-256; antes de instalar se relee el archivo, se inspecciona con `PackageManager` y se exige package, versión creciente, compatibilidad, ausencia de debug, firma verificada y un único certificado coincidente con el instalado. La instalación usa `PackageInstaller.Session` con confirmación obligatoria del usuario y permiso de fuentes desconocidas; no desinstala la app ni borra datos. La interfaz de actualizaciones y la prueba E2E siguen pendientes.

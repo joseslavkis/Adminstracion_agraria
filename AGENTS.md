@@ -6,8 +6,9 @@ modificarlo, copiar datos ni reutilizar credenciales.
 
 ## Estado y alcance
 
-- `main` está en Fase 0: build modular y CI. Tinta, el shell y la automatización de publicación y detección de
-  actualizaciones siguen fuera de `main`. Campos, Room, recuperación e instalación desde la app no están integrados.
+- `main` está en Fase 0: build modular, CI y servicios internos de actualización y verificación. Tinta, el shell y la
+  interfaz de actualización desde la app siguen fuera de `main`. Campos, Room, recuperación e instalación desde la UI
+  no están integrados.
 - No avanzar de fase sin autorización explícita. Priorizar persistencia, recuperación y navegación accesible antes de habilitar
   datos reales o ampliar los dominios.
 
