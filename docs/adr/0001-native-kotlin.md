@@ -1,11 +1,7 @@
-# ADR 0001 — Native Kotlin for Android
+# ADR 0001 — Android nativo con Kotlin y operación local-first
 
-- **Status:** Accepted (Phase 0, 2026-12-25)
-- **Context:** New isolated Android repository for AGRO MOBILE; the original repository stays untouched. Toolchain baseline: Kotlin 2.4.20, Gradle 9.4.1, AGP 9.2.1, JDK 21, min SDK 34, target/compile SDK 37. Phase 0 adds only Kotlin stdlib as a runtime dependency.
-- **Problem:** Which implementation platform and language should the mobile app use for a long-lived, offline-first field app maintained by a small team?
-- **Alternatives:** Flutter; React Native; Kotlin Multiplatform; native Android with Java.
-- **Decision:** Native Android written in Kotlin, with a pure-JVM `:core:domain` module and Android libraries for data and design system.
-- **Rationale:** Single Android target today; first-class platform APIs for storage, accessibility, background limits and future local OCR; Kotlin's JVM domain keeps business rules framework-free and unit-testable; avoids a cross-platform runtime and its plugin complexity.
-- **Benefits:** Direct access to Android performance and accessibility tooling; smaller APK than bundled cross-platform runtimes; one language across modules; simple toolchain.
-- **Trade-offs:** No iOS or desktop reuse; tied to the Android toolchain (AGP/Kotlin) upgrade cadence; native UI and platform behavior must be maintained.
-- **Revisit triggers:** Requirement for iOS or desktop; team skills shift; cross-platform sharing becomes a dominant cost; a Kotlin toolchain upgrade blocks progress.
+- **Estado:** Aceptado (Fase 0, 2026-12-25). Absorbe ADR 0002.
+- **Contexto:** Aplicación local para un productor agropecuario con conectividad intermitente. No hay backend propio; el dispositivo es la única fuente de datos.
+- **Decisión:** Implementar una única app Android nativa en Kotlin, con `:core:domain` en JVM puro y bibliotecas Android para datos/diseño. La base local es la fuente de verdad; tareas centrales funcionan sin conexión, sin autenticación, servidor ni sincronización. Datos remotos opcionales se cachean con timestamp, TTL, timeout, reintentos acotados y estados explícitos obsoleto/ausente.
+- **Motivo:** Acceso directo a APIs Android de almacenamiento, accesibilidad, trabajo en segundo plano y futura OCR local; reglas de negocio fuera de frameworks y bajo consumo para hardware modesto.
+- **Consecuencias:** Sin reutilización iOS/escritorio; transferencia entre dispositivos solo manual vía backup/exportación; datos opcionales pueden estar obsoletos; revisar si aparecen requisitos de sincronización, cuentas o multiplataforma.

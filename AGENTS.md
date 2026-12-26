@@ -1,260 +1,130 @@
 # AGENTS.md
 
-Agro Mobile es una aplicación agropecuaria nativa para Android 14 en adelante.
-El productor debe poder registrar operaciones sin conexión y conservar los datos
-durante años. En la Fase 0 solo se admite infraestructura de ingeniería y
-documentación. No iniciar otra [fase](docs/roadmap/implementation-plan.md)
-sin autorización. El repositorio anterior es una referencia de solo lectura.
+Agro Mobile es una aplicación Android nativa, local-first y de uso individual; el productor registra operaciones sin
+conexión y conserva sus datos durante años. `joseslavkis/agro` es una referencia funcional de solo lectura: no
+modificarlo, copiar datos ni reutilizar credenciales.
 
-## Contrato específico de Agro
+Estado actual: Fase 0; ver alcance y fases en [README.md](README.md) y [roadmap](docs/roadmap.md). No avanzar de fase
+sin autorización explícita.
 
-- `:app` depende de los tres módulos `:core`. Solo la raíz de composición
-  conoce adaptadores concretos. La presentación futura utilizará Compose,
-  Material 3, MVVM, StateFlow y flujo unidireccional.
-- `:core:domain` contiene reglas, contratos y casos de uso en Kotlin puro,
-  sin Android. `:core:data` solo depende internamente de `:core:domain` e
-  implementará persistencia con Room y SQLite. `:core:designsystem` no
-  depende de otros módulos. No acceder a DAOs desde la presentación.
-- Aplicar [offline-first](docs/architecture/offline-first.md): una caída de
-  servicios externos no debe bloquear registros locales. No agregar servidores
-  internos, autenticación remota obligatoria ni sincronización.
-- Respetar las [invariantes](docs/database/modeling.md): stock histórico no
-  negativo, traslados atómicos, correcciones trazables, importes exactos y
-  operaciones idempotentes sin doble contabilización.
-- Ante cambios de esquema, exportar y versionar `core/data/schemas`, conservar
-  el historial y probar todas las rutas soportadas. Nunca borrar datos para
-  reparar una migración. Exigir una copia verificada antes de cambios sensibles.
-- No habilitar datos reales sin demostrar [restauración](docs/operations/backup-and-recovery.md)
-  en otro dispositivo, incluidos los adjuntos. No copiar la base abierta.
-- Para cerrar un cambio, ejecutar los [controles locales](README.md#verificaciones)
-  y comprobar, según corresponda, integridad, operación sin conexión, errores,
-  accesibilidad, migraciones, seguridad, rendimiento, documentación y CI.
-  Informar decisiones arquitectónicas mediante ADR y registrar toda excepción.
+## Código y principios de ingeniería
 
-## 1. Principios de ingeniería
+- Preferir pocos archivos cohesivos y agrupar clases, funciones y tipos relacionados.
+- Minimizar el código; implementar solo lo necesario, sin funcionalidades especulativas ni deuda técnica deliberada.
+- Priorizar correctitud, legibilidad, reutilización y mantenibilidad.
+- Reutilizar implementaciones existentes, centralizar lógica repetida y eliminar código muerto o duplicado.
+- Evitar wrappers triviales, capas que solo deleguen y abstracciones innecesarias.
+- Utilizar Kotlin idiomático, composición sobre herencia e inmutabilidad.
+- No silenciar excepciones ni usar `!!` para resolver nulabilidad.
+- No dejar código comentado, placeholders ni implementaciones ficticias; comentar solo decisiones no evidentes.
+- No modificar código fuera del alcance ni optimizar sin medir.
 
-- Aplicar KISS, YAGNI, DRY y SOLID.
-- Priorizar correctitud, simplicidad, legibilidad y mantenibilidad.
-- Implementar exclusivamente lo necesario para resolver la tarea.
-- Eliminar código muerto, redundante e innecesario.
-- No introducir funcionalidades especulativas.
-- No introducir deuda técnica deliberadamente.
-- No realizar optimizaciones prematuras.
-- No modificar código fuera del alcance de la tarea.
-- Considerar que el proyecto es una aplicación local de uso individual.
+## Arquitectura y patrones de diseño
 
-## 2. Código y organización
+- Mantener un monolito modular, local-first y de uso individual: servicios internos en el mismo proceso, sin backend,
+  autenticación remota, sincronización ni infraestructura distribuida; integraciones remotas opcionales, cacheadas y con
+  degradación explícita.
+- Respetar los límites de [arquitectura](docs/architecture.md): `:app` compone los módulos; `:core:data` depende de
+  `:core:domain`; `:core:domain` es Kotlin puro sin Android, Room ni Compose; `:core:designsystem` es autónomo; sin
+  ciclos.
+- El dominio posee reglas, casos de uso y contratos; la infraestructura los implementa; la presentación consume casos de
+  uso y StateFlow, nunca DAOs ni Room.
+- Inyectar dependencias por constructores e interfaces explícitas en `:app`; no incorporar Hilt ni otro framework sin
+  necesidad medida.
+- Crear módulos solo con responsabilidad acotada, contrato explícito y beneficio medible; si no, fusionarlos.
+- Promover Strategy, Factory, Builder, Adapter, Decorator, Facade y State cuando resuelvan un problema concreto o exista
+  extensión razonablemente previsible.
+- No aplicar patrones mecánicamente ni extensibilidad especulativa; sin mínimos de clases, métodos o implementaciones.
 
-- Preferir pocos archivos cohesivos antes que numerosos archivos pequeños.
-- Agrupar funciones, clases, interfaces y tipos relacionados.
-- No crear un archivo por cada clase o interfaz.
-- Escribir la menor cantidad de código necesaria.
-- Priorizar código expresivo y fácil de comprender.
-- Reutilizar código existente antes de crear nuevas implementaciones.
-- Centralizar lógica repetida.
-- Evitar wrappers triviales y delegaciones innecesarias.
-- Evitar abstracciones que no aporten valor.
-- Evitar anidaciones profundas.
-- Preferir retornos tempranos.
-- Utilizar nombres descriptivos y consistentes.
-- Preferir composición sobre herencia.
-- Preferir inmutabilidad.
-- Utilizar las características idiomáticas de Kotlin.
-- No silenciar excepciones.
-- No utilizar `!!` como solución a problemas de nulabilidad.
-- No dejar código comentado, placeholders ni implementaciones ficticias.
-- Escribir comentarios únicamente para explicar decisiones o comportamientos no evidentes.
+## Concurrencia y dependencias
 
-## 3. Arquitectura y modularización
+- Usar Coroutines y Flow con cancelación estructurada; no bloquear el hilo principal ni usar `GlobalScope`, hilos
+  manuales, polling o workers permanentes.
+- Proteger el estado mutable compartido, liberar recursos y delegar trabajo diferido a WorkManager.
+- Preferir APIs estándar y reutilizar dependencias; justificar cada nueva por mantenimiento, compatibilidad, seguridad,
+  licencia y costo.
+- Versiones estables y explícitas en el Version Catalog; prohibir versiones dinámicas; las concretas están en
+  [README.md](README.md) y Gradle.
+- Repositorios permitidos: Google Maven y Maven Central. Mantener Gradle Wrapper y metadatos SHA-256; contrastar cada
+  hash nuevo con fuente oficial y caché vacía; nunca regenerar metadatos para ocultar fallos; CI no modifica
+  verificaciones.
+- Eliminar dependencias sin uso; evitar frameworks redundantes e infraestructura desproporcionada.
 
-- Mantener una arquitectura de monolito modular.
-- Organizar el código por dominios y responsabilidades.
-- Respetar los límites arquitectónicos existentes.
-- Mantener alta cohesión y bajo acoplamiento.
-- Separar presentación, aplicación, dominio e infraestructura.
-- Mantener el dominio independiente de frameworks.
-- Prohibir dependencias circulares.
-- Prohibir el acceso directo a persistencia desde la interfaz gráfica.
-- Centralizar la composición de dependencias.
-- Utilizar inyección de dependencias mediante constructores.
-- Hacer explícitas las dependencias de cada componente.
-- Crear módulos físicos únicamente cuando exista una necesidad concreta de aislamiento.
-- No introducir capas arquitectónicas que únicamente deleguen operaciones.
-- No duplicar infraestructura entre módulos.
-- Consultar los ADRs y documentos técnicos antes de modificar decisiones arquitectónicas.
-- Mantener los servicios internos dentro del proceso de la aplicación.
+## Testing
 
-## 4. Patrones de diseño
+- Cubrir casos normales, borde, entradas inválidas y escenarios de error. Incorporar pruebas unitarias, de integración y
+  E2E según la responsabilidad evaluada; ver [desarrollo](docs/development.md#testing).
+- Reproducir cada bug con una prueba de regresión antes de corregirlo.
+- Agrupar pruebas relacionadas y parametrizar escenarios equivalentes.
+- Evitar pruebas redundantes, triviales o acopladas a la implementación; minimizar mocks y preferir implementaciones
+  reales; sin coverage artificial.
+- Mantener pruebas deterministas: sin sleeps arbitrarios, red real ni dependencia del orden de ejecución.
+- No eliminar ni debilitar pruebas para aprobar CI. `NO-SOURCE` no cuenta como prueba superada.
+- Ejecutar las verificaciones del [README](README.md#desarrollo) y documentar exactamente las que no se pudieron
+  ejecutar.
 
-- Utilizar patrones de diseño cuando resuelvan problemas concretos o puntos de extensión previsibles.
-- Priorizar patrones que reduzcan acoplamiento, duplicación y complejidad.
-- Utilizar Strategy para familias de comportamientos intercambiables con potencial de extensión.
-- Utilizar Factory para encapsular procesos de construcción y selección de implementaciones.
-- Utilizar Builder para construcciones complejas de objetos.
-- Utilizar Adapter para integrar implementaciones externas con contratos internos.
-- Utilizar Decorator para incorporar comportamientos adicionales de manera compositiva.
-- Utilizar Facade para simplificar el acceso a subsistemas complejos.
-- Utilizar State para comportamientos dependientes de estados y transiciones.
-- Utilizar otros patrones cuando exista una justificación técnica.
-- No aplicar patrones únicamente para reemplazar una implementación sencilla y legible.
-- No crear extensibilidad especulativa.
-- Justificar los patrones incorporados mediante el problema que resuelven.
+## Frontend y accesibilidad
 
-## 5. Concurrencia y recursos
-
-- Utilizar Kotlin Coroutines y Structured Concurrency.
-- No utilizar `GlobalScope`.
-- No bloquear el hilo principal.
-- No crear threads manualmente.
-- No mantener workers permanentes.
-- No implementar polling constante.
-- Gestionar la cancelación de operaciones asíncronas.
-- Proteger el estado mutable compartido.
-- Delegar tareas programadas al sistema operativo.
-- Liberar los recursos adquiridos.
-- Evitar procesamiento, almacenamiento y dependencias innecesarias.
-- Medir antes de introducir optimizaciones complejas.
-
-## 6. Dependencias
-
-- Preferir APIs nativas y bibliotecas estándar.
-- Reutilizar las dependencias existentes.
-- Justificar cada dependencia nueva.
-- Verificar mantenimiento, compatibilidad, seguridad y licencia.
-- Utilizar versiones estables y explícitas.
-- Centralizar las versiones mediante Gradle Version Catalog.
-- No incorporar frameworks redundantes.
-- Eliminar dependencias que dejen de utilizarse.
-- No incorporar infraestructura desproporcionada para el alcance del proyecto.
-
-## 7. Testing
-
-- Toda funcionalidad nueva debe incluir pruebas relevantes.
-- Toda corrección de un bug debe incluir una prueba de regresión.
-- Probar casos normales, casos borde y entradas inválidas.
-- Probar escenarios de error y recuperación.
-- Utilizar tests unitarios para lógica aislada.
-- Utilizar tests de integración para verificar interacciones entre componentes.
-- Utilizar tests E2E para los flujos funcionales críticos.
-- Agrupar pruebas relacionadas dentro del mismo archivo o suite.
-- Utilizar tests parametrizados para escenarios equivalentes.
-- No forzar agrupaciones entre responsabilidades independientes.
-- No duplicar escenarios de prueba.
-- No testear detalles internos de implementación.
-- No escribir tests triviales para aumentar coverage.
-- Minimizar el uso de mocks.
-- Preferir implementaciones reales cuando sean económicas y deterministas.
-- Mantener los tests independientes del orden de ejecución.
-- No utilizar sleeps arbitrarios.
-- No depender de servicios externos reales en tests ordinarios.
-- No eliminar ni debilitar pruebas para conseguir resultados exitosos.
-- Reproducir los bugs antes de corregirlos.
-- Ejecutar las pruebas afectadas antes de entregar un cambio.
-
-## 8. Frontend y diseño
-
-- Reutilizar el sistema de diseño existente.
-- Centralizar componentes visuales, colores, tipografías y dimensiones.
-- Mantener consistencia visual y de navegación.
-- Separar presentación de lógica de negocio.
-- Mantener el estado de interfaz explícito.
-- Priorizar claridad, accesibilidad y facilidad de uso.
-- Evitar elementos decorativos sin utilidad.
-- Evitar duplicación de componentes visuales.
+- Reutilizar el sistema de diseño (`:core:designsystem`) y centralizar componentes, colores, tipografías y dimensiones;
+  evitar duplicación visual.
+- Priorizar claridad, accesibilidad y consistencia visual según [diseño](docs/design.md).
+- Separar presentación de lógica de negocio y mantener el estado de interfaz explícito.
 - Validar visualmente los cambios de interfaz.
-- Diseñar considerando el perfil del usuario objetivo.
+- Evitar elementos decorativos sin utilidad y diseñar para el perfil del productor.
 
-## 9. Seguridad y persistencia
+## Seguridad y persistencia
 
-- Aplicar el principio de mínimo privilegio.
-- No almacenar credenciales ni secretos en Git.
-- No exponer información sensible mediante logs.
-- Validar entradas externas.
-- No utilizar datos reales de producción en tests.
-- Preservar la integridad y consistencia de los datos.
-- Utilizar transacciones para operaciones atómicas.
-- Versionar las modificaciones del esquema de persistencia.
-- No modificar migraciones previamente publicadas.
-- Prohibir migraciones destructivas automáticas.
-- Verificar la compatibilidad de las actualizaciones.
-- Respetar las políticas de seguridad, persistencia y recuperación documentadas.
+- Preservar los datos del usuario; operaciones críticas transaccionales e idempotentes; respetar las invariantes de
+  [persistencia](docs/persistence.md).
+- Las migraciones publicadas son inmutables y append-only: versionar y exportar esquemas en `core/data/schemas`, probar
+  todas las rutas soportadas y prohibir `fallbackToDestructiveMigration`, borrado o recreación automática de bases. Ante
+  fallo, preservar datos y explicar la recuperación.
+- Backups portables, consistentes con WAL, autenticados y cifrados; nunca copiar una base activa. No habilitar datos
+  reales ni importaciones hasta demostrar restauración completa y rollback en otro dispositivo.
+- Aplicar mínimo privilegio: no versionar secretos, credenciales, claves ni datos reales; no registrar información
+  sensible; no agregar permisos, componentes exportados ni almacenamiento compartido sin necesidad. Tratar entradas y
+  archivos externos como no confiables.
+- Seguir [SECURITY.md](SECURITY.md) y la seguridad de [desarrollo](docs/development.md#seguridad-y-privacidad).
+- No desactivar ni debilitar controles ni verificaciones; las excepciones de análisis estático deben ser localizadas,
+  justificadas y documentadas.
 
-## 10. Git y Pull Requests
+## Git, Pull Requests y CI
 
-- Utilizar Conventional Commits.
-- Mantener commits atómicos.
-- Cada PR debe tener un único objetivo principal.
-- Cada PR puede contener un máximo de 500 líneas modificadas de código productivo, contando adiciones y eliminaciones.
-- Los tests, la documentación y los archivos generados automáticamente quedan excluidos de este límite.
-- No limitar la cantidad de código de testing.
-- Dividir cambios grandes en PRs pequeños, coherentes e integrables.
-- No manipular el código ni su formato para evadir el límite.
-- No mezclar refactors independientes con funcionalidades.
-- No incorporar cambios de formato masivos junto con cambios funcionales.
-- Escribir títulos y descripciones de PRs en español.
-- Limitar las descripciones a un máximo de cuatro párrafos explicativos.
-- Explicar qué cambió, por qué, su impacto y cómo se verificó.
-- Informar riesgos e incompatibilidades relevantes.
-- No abrir PRs con verificaciones obligatorias fallidas.
-- No realizar merges sin autorización.
-- No realizar force pushes.
+- Usar Conventional Commits en inglés, atómicos y de un propósito; flujo de ramas en [CONTRIBUTING.md](CONTRIBUTING.md).
+- Cada PR tiene un único objetivo principal, es pequeño, cohesivo e integrable; no mezclar refactors independientes con
+  funcionalidades ni con formato masivo.
+- Máximo de 500 líneas productivas modificadas por PR (adiciones y eliminaciones); tests, documentación y generados
+  quedan excluidos y los tests no tienen límite. No manipular código ni formato para evadir el límite.
+- Títulos y descripciones de PR en español; descripción de hasta cuatro párrafos explicativos: contexto, cambios,
+  impacto y validación.
+- No abrir PRs con checks obligatorios fallidos; no hacer pushes, merges, force pushes, releases ni cambios remotos sin
+  autorización explícita.
+- Mantener CI/CD mínimo y reproducible: permisos de lectura, acciones fijadas por SHA verificado, sin
+  `continue-on-error`, `pull_request_target` ni secretos en PR, y verificación estricta de dependencias.
+- Firmar releases solo en el entorno protegido y con autorización; nunca usar una firma debug como productiva.
 
-## 11. CI/CD
+## Documentación, skills y validación
 
-- Mantener las verificaciones obligatorias en verde.
-- Automatizar compilación, formato, análisis estático y testing.
-- No desactivar controles para conseguir builds exitosos.
-- No utilizar `continue-on-error` en verificaciones críticas.
-- Mantener builds reproducibles.
-- Utilizar permisos mínimos en los workflows.
-- Fijar acciones de terceros mediante commit SHA verificado.
-- Mantener trazabilidad entre commits y artefactos.
-- No publicar releases sin autorización.
-
-## 12. Documentación
-
-- Escribir documentación técnica y funcional en español.
-- Utilizar inglés para identificadores de código.
-- Mantener la documentación sincronizada con la implementación.
-- Actualizar documentos existentes antes de crear nuevos.
-- No duplicar información entre documentos.
-- No documentar comportamientos evidentes.
-- Registrar decisiones arquitectónicas relevantes mediante ADRs.
-- Mantener las reglas de negocio en sus correspondientes documentos de dominio.
-- Mantener las especificaciones técnicas fuera de AGENTS.md.
-
-## 13. Skills y herramientas
-
-- Utilizar las skills disponibles que resulten relevantes para la tarea.
-- Priorizar skills especializadas en diseño, UX/UI y accesibilidad para cambios visuales.
-- Aprovechar herramientas existentes antes de incorporar nuevas.
-- Verificar la procedencia de herramientas y skills externas.
-- No instalar herramientas innecesarias.
-
-## 14. Procedimiento de trabajo
-
-### Antes de implementar
-
-- Leer las instrucciones y documentación aplicables.
-- Inspeccionar el código existente.
-- Identificar implementaciones reutilizables.
-- Definir el alcance mínimo del cambio.
-- Identificar riesgos, dependencias y casos borde.
-
-### Durante la implementación
-
-- Respetar la arquitectura.
-- Mantener el cambio acotado.
-- Incorporar las pruebas correspondientes.
-- Eliminar redundancias introducidas.
-- Evitar modificaciones ajenas a la tarea.
-
-### Antes de entregar
-
-- Revisar el diff completo.
-- Buscar errores, regresiones y código innecesario.
-- Ejecutar las verificaciones correspondientes.
-- Comprobar el límite de tamaño del PR.
-- Actualizar la documentación afectada.
-- Informar bloqueos, limitaciones y resultados reales.
-- Nunca inventar resultados de compilaciones, pruebas o verificaciones.
+- Escribir documentación técnica y funcional en español; identificadores y comandos en inglés.
+- Mantener la mínima documentación necesaria: pocos documentos cohesivos, actualizar los existentes antes de crear
+  nuevos y eliminar la redundante u obsoleta.
+- Una única fuente de verdad por decisión; no duplicar entre documentos. Validar enlaces y referencias antes de
+  entregar.
+- No documentar comportamientos evidentes, funcionalidades inexistentes ni planes temporales; no versionar informes ni
+  bitácoras temporales.
+- Reservar ADRs para decisiones arquitectónicas significativas y difíciles de revertir; agrupar relacionadas y conservar
+  trazabilidad al reemplazarlas.
+- Reglas de negocio, invariantes específicas, configuración de módulos, versiones, migraciones, contribución, seguridad
+  y fases viven en sus documentos; no duplicarlas aquí.
+- Referencias: [arquitectura](docs/architecture.md), [persistencia](docs/persistence.md),
+  [desarrollo](docs/development.md), [diseño](docs/design.md) y [roadmap](docs/roadmap.md).
+- Usar skills relevantes, especialmente diseño, UX/UI y accesibilidad en cambios visuales; reutilizar herramientas y
+  verificar la procedencia de skills o herramientas externas; no instalar herramientas innecesarias.
+- Antes de implementar: leer este contrato, los ADRs, la documentación afectada y el código; reutilizar
+  implementaciones; definir alcance, riesgos e invariantes.
+- Durante la implementación: respetar la arquitectura, mantener el cambio acotado, incorporar pruebas y evitar cambios
+  ajenos.
+- Antes de entregar: revisar el diff completo, ejecutar las verificaciones aplicables, comprobar el límite del PR,
+  actualizar la documentación afectada y reportar resultados reales, bloqueos, riesgos y decisiones. Registrar
+  decisiones arquitectónicas relevantes en un ADR.
+- No inventar resultados de pruebas, compilaciones o verificaciones.

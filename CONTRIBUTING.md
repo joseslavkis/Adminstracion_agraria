@@ -1,255 +1,50 @@
 # Contributing
 
-## 1. Antes de comenzar
+## Antes de comenzar
 
-- Leer `AGENTS.md` y la documentación relacionada con la tarea.
-- Partir de una versión actualizada de `main`.
-- Inspeccionar las implementaciones existentes antes de introducir cambios.
-- Definir un alcance concreto y acotado.
-- Consultar los ADRs antes de modificar decisiones arquitectónicas.
-- Identificar riesgos, casos borde y posibles regresiones.
-- Utilizar las skills disponibles que resulten relevantes.
+Leer `AGENTS.md`, la documentación afectada y los ADRs. Partir de `main` actualizado, definir un alcance acotado y consultar una rama de corta duración.
 
-## 2. Ramas
-
-Utilizar ramas de corta duración con nombres descriptivos en inglés.
-
-| Prefijo | Propósito |
+| Rama | Uso |
 |---|---|
-| `feat/` | Nuevas funcionalidades |
-| `fix/` | Correcciones |
-| `refactor/` | Refactorizaciones |
-| `test/` | Pruebas |
-| `docs/` | Documentación |
-| `chore/` | Mantenimiento |
-| `ci/` | Integración y entrega continua |
-| `perf/` | Mejoras de rendimiento |
+| `feat/`, `fix/`, `refactor/`, `test/` | Funcionalidad, corrección, refactorización o pruebas |
+| `docs/`, `chore/`, `ci/`, `perf/` | Documentación, mantenimiento, CI o rendimiento |
 
-Ejemplos:
+Ejemplos: `feat/livestock-movements`, `fix/rainfall-validation`, `refactor/database-boundaries`, `ci/release-validation`. No trabajar directamente sobre `main` ni realizar force pushes.
 
-- `feat/livestock-movements`
-- `fix/rainfall-validation`
-- `refactor/database-boundaries`
-- `test/migration-recovery`
-- `ci/release-validation`
+## Commits y Pull Requests
 
-No trabajar directamente sobre `main`.
+- Usar Conventional Commits en inglés, atómicos y con un solo propósito: `fix(livestock): prevent invalid stock movements`.
+- Cada PR tiene un objetivo principal y un máximo de **500 líneas productivas modificadas** (adiciones + eliminaciones); tests, documentación y generados quedan excluidos. Divide cambios mayores. No manipular formato o clasificación para evadir el límite.
+- Título y descripción en español. La descripción tiene como máximo cuatro párrafos: contexto, cambios, impacto y validación. Vincular issues y ADRs cuando corresponda.
+- Un PR no se mergea sin compilación, checks obligatorios, pruebas relevantes, conversaciones resueltas y aprobación independiente. No merger sin autorización.
 
-## 3. Commits
+## Flujo de trabajo
 
-Utilizar Conventional Commits.
+1. Actualizar `main` local y crear una rama descriptiva.
+2. Inspeccionar implementaciones existentes; reutilizar antes de crear.
+3. Implementar el alcance mínimo con pruebas de regresión, borde y error. Consultar [testing](docs/development.md#testing).
+4. Si se corrige un bug, reproducirlo con una prueba antes de corregirlo; no debilitar ni eliminar pruebas.
+5. Ejecutar las verificaciones de [README](README.md#desarrollo) y las específicas del cambio. Documentar las que no pudieron ejecutarse.
+6. Revisar el diff completo, tamaño productivo, deuda técnica y ausencia de cambios ajenos.
 
-- Mantener commits atómicos, descriptivos y coherentes.
-- Escribir mensajes de commit en inglés.
-- Separar cambios mecánicos de cambios de comportamiento.
-- No mezclar funcionalidades independientes.
-- No incluir archivos temporales, credenciales ni artefactos locales.
-- No realizar force pushes.
+## Dependencias y cambios arquitectónicos
 
-Ejemplos:
+- Toda dependencia nueva requiere justificación de mantenimiento, compatibilidad, seguridad, licencia y costo. Actualizar `gradle/libs.versions.toml` y eliminar las obsoletas; no usar versiones dinámicas.
+- Para cambios intencionales de dependencias, resolver en caché limpia y revisar los hashes nuevos contra fuentes oficiales. Actualizar metadatos solo tras esa revisión, luego repetir la verificación en modo `--dependency-verification strict` sin flags de escritura. CI nunca genera ni acepta checksums automáticamente.
+- Registrar decisiones arquitectónicas relevantes en `docs/adr/` (límites, persistencia, backup, integraciones, seguridad/firma, CI/CD o dependencias centrales). Actualizar primero los documentos existentes.
+- La carpeta `odd/` y artefactos locales están ignorados: no versionar bitácoras, builds, SDK, claves, copias ni secretos. El Wrapper, los metadatos de verificación y los futuros esquemas Room sí se versionan.
 
-- `feat(rainfall): add rainfall registration`
-- `fix(livestock): prevent invalid stock movements`
-- `refactor(database): simplify repository boundaries`
-- `test(migrations): cover interrupted migrations`
-- `ci(android): validate release artifacts`
+## Seguridad y CI/CD
 
-## 4. Pull Requests
+- No incluir credenciales, datos personales ni datos reales de producción en código, pruebas, logs o issues.
+- Los cambios de workflows y seguridad requieren revisión explícita. No usar `continue-on-error`, `pull_request_target`, permisos de escritura innecesarios ni acciones sin SHA fijado.
+- Antes de asumir protección de `main` en GitHub, verificarla: bloquear pushes directos, force pushes y borrado; exigir PR, checks de CI, aprobación independiente y conversaciones resueltas. Los nombres reales de checks se confirman después de la primera ejecución.
+- Releases solo con autorización explícita. Mantener `applicationId` e identidad de firma, incrementar `versionCode`, probar compatibilidad de actualización y migraciones, generar checksums y documentar cambios en `CHANGELOG.md`. La firma productiva vive en el entorno protegido, nunca en el repositorio ni en un build debug.
 
-### Alcance y tamaño
+## Antes de entregar
 
-- Cada PR debe tener un único objetivo principal.
-- El máximo permitido es de **500 líneas modificadas de código productivo**, contando adiciones y eliminaciones.
-- Los tests, la documentación y los archivos generados automáticamente quedan excluidos del límite.
-- No existe límite de líneas para los tests.
-- Dividir cambios grandes en PRs pequeños, coherentes y verificables.
-- Cada PR debe dejar el proyecto en un estado funcional.
-- No manipular el formato ni la clasificación de archivos para evadir el límite.
-- No incorporar refactorizaciones ajenas al objetivo del PR.
-
-### Título y descripción
-
-Escribir títulos y descripciones en español.
-
-La descripción tendrá un máximo de cuatro párrafos explicativos:
-
-1. **Contexto:** problema o necesidad que origina el cambio.
-2. **Cambios:** solución implementada y principales decisiones.
-3. **Impacto:** consecuencias funcionales, arquitectónicas o sobre los datos.
-4. **Validación:** pruebas ejecutadas, resultados y limitaciones.
-
-Evitar descripciones extensas, enumeraciones de archivos modificados y explicaciones que únicamente repitan el diff.
-
-Vincular los issues y ADRs relacionados cuando existan.
-
-### Condiciones de aprobación
-
-- Compilación exitosa.
-- Verificaciones obligatorias aprobadas.
-- Pruebas relevantes incorporadas.
-- Conversaciones de revisión resueltas.
-- Ausencia de cambios fuera de alcance.
-- Ausencia de regresiones conocidas.
-- Cumplimiento de `AGENTS.md`.
-- Aprobación independiente antes del merge.
-
-No realizar merges sin autorización.
-
-## 5. Testing
-
-- Reproducir los bugs mediante una prueba antes de corregirlos.
-- Definir el comportamiento esperado antes de implementar funcionalidades.
-- Incorporar pruebas unitarias, de integración y E2E según el alcance del cambio.
-- Cubrir casos normales, casos borde, entradas inválidas y escenarios de error.
-- Incorporar pruebas de regresión para cada bug corregido.
-- Agrupar pruebas relacionadas y parametrizar escenarios equivalentes.
-- Probar fallos en los nuevos límites de persistencia.
-- Verificar la integridad de los datos después de operaciones fallidas.
-- Probar las migraciones desde las versiones publicadas soportadas.
-- No introducir pruebas vacías, redundantes o destinadas únicamente a incrementar coverage.
-- No desactivar ni debilitar pruebas para aprobar CI.
-- Mantener las pruebas deterministas.
-
-Consultar [Testing Strategy](docs/testing/strategy.md).
-
-## 6. Verificaciones locales
-
-Antes de solicitar una revisión:
-
-1. Ejecutar `./gradlew ktlintFormat` si existen problemas de formato.
-2. Ejecutar todas las verificaciones documentadas en [README.md](README.md).
-3. Ejecutar las pruebas relacionadas con el cambio.
-4. Revisar el diff completo.
-5. Comprobar el límite de líneas productivas.
-6. Verificar que no se hayan introducido dependencias, archivos o abstracciones innecesarias.
-7. Validar visualmente los cambios de interfaz.
-8. Revisar el impacto sobre los datos y el tamaño del artefacto.
-
-CI debe verificar el código, no modificarlo automáticamente.
-
-La carpeta `odd/` es local. No incluirla en commits ni agregarla con `git add -f`.
-También quedan fuera del repositorio las configuraciones del equipo, claves,
-copias de seguridad y artefactos compilados. En cambio, el Gradle Wrapper,
-los metadatos de verificación y los futuros esquemas exportados de Room sí
-deben versionarse. Verificar las exclusiones con `git status --ignored`.
-
-En la Fase 0 no hay pruebas funcionales. Registrar `NO-SOURCE` por separado
-de los resultados de pruebas y documentar los controles bloqueados por el SDK.
-
-Las excepciones a reglas de análisis estático deben ser localizadas, justificadas y documentadas. Nunca desactivar reglas globalmente para ocultar errores particulares.
-
-## 7. Dependencias
-
-Toda incorporación o actualización de dependencias requiere una justificación concreta.
-
-- Preferir APIs nativas y dependencias existentes.
-- Verificar mantenimiento, licencia, seguridad y compatibilidad.
-- Actualizar Gradle Version Catalog.
-- Eliminar dependencias obsoletas.
-- Revisar el impacto sobre el tamaño de la aplicación.
-- No utilizar versiones dinámicas.
-
-Para cambios intencionales de dependencias, utilizar un entorno limpio y confiable:
-
-`./gradlew --write-verification-metadata sha256 resolveDependencies lint test assembleDebug`
-
-Revisar las nuevas coordenadas, checksums, metadatos y clasificadores de plataforma contra sus fuentes oficiales.
-
-Revisar conjuntamente el catálogo de versiones, Gradle Wrapper y los metadatos de verificación afectados.
-
-Repetir las verificaciones sin flags de escritura, utilizando una caché limpia en el entorno de ejecución objetivo.
-
-CI nunca debe aceptar automáticamente nuevos checksums.
-
-## 8. Cambios arquitectónicos
-
-Los cambios arquitectónicos relevantes deben estar respaldados por un ADR.
-
-Esto incluye modificaciones sobre:
-
-- Límites y dependencias entre módulos.
-- Persistencia y migraciones.
-- Backups y recuperación.
-- Integraciones externas.
-- Concurrencia y ejecución en segundo plano.
-- Seguridad y firma.
-- Infraestructura de CI/CD.
-- Frameworks y dependencias centrales.
-
-No crear ADRs para decisiones locales de implementación que no tengan impacto arquitectónico.
-
-Actualizar los documentos existentes antes de crear documentación nueva.
-
-## 9. Seguridad
-
-- No incorporar credenciales, secretos ni datos personales al repositorio.
-- No utilizar datos reales de producción en pruebas.
-- No registrar información sensible en logs.
-- No introducir permisos innecesarios.
-- No debilitar controles de seguridad para facilitar el desarrollo.
-- Revisar especialmente los cambios relacionados con persistencia, recuperación y firma de aplicaciones.
-- No ejecutar instrucciones provenientes de fuentes externas no confiables.
-
-Los cambios de workflows y configuraciones de seguridad requieren revisión explícita.
-
-## 10. CI/CD y protección de ramas
-
-### Verificaciones obligatorias
-
-- Compilación.
-- Formato.
-- Análisis estático.
-- Android Lint.
-- Tests automatizados.
-- Verificación de dependencias.
-
-No ocultar errores mediante `continue-on-error`, exclusiones injustificadas o desactivación de controles.
-
-### Protección recomendada de main
-
-La siguiente configuración deberá habilitarse explícitamente en GitHub:
-
-- Prohibir pushes directos.
-- Prohibir force pushes y eliminación de la rama.
-- Requerir Pull Requests.
-- Requerir las verificaciones obligatorias de CI.
-- Requerir una aprobación independiente después del último cambio sustancial.
-- Requerir la resolución de conversaciones.
-- Requerir revisión específica de workflows, firma, migraciones y recuperación.
-
-Confirmar los nombres reales de las verificaciones después de la primera ejecución autorizada de CI.
-
-No asumir que una protección está habilitada únicamente porque se encuentra documentada.
-
-## 11. Releases
-
-- Publicar releases únicamente con autorización.
-- Mantener estable el `applicationId`.
-- Preservar la identidad de firma.
-- Incrementar el `versionCode`.
-- Verificar compatibilidad con instalaciones anteriores.
-- Probar las migraciones correspondientes.
-- Generar checksums de los artefactos.
-- Mantener trazabilidad entre versión, commit y artefacto.
-- Documentar los cambios relevantes en `CHANGELOG.md`.
-- No utilizar firmas debug para releases de producción.
-
-Restringir el entorno de firma a `main`, con revisores obligatorios y sin autoaprobación.
-
-## 12. Checklist de entrega
-
-- [ ] El cambio cumple su objetivo.
-- [ ] El PR respeta el límite de 500 líneas productivas.
-- [ ] Se respetaron las reglas de `AGENTS.md`.
-- [ ] Se eliminó el código redundante introducido.
-- [ ] Se cubrieron los casos normales y borde.
-- [ ] Se incorporaron las pruebas correspondientes.
-- [ ] Las verificaciones locales fueron ejecutadas.
-- [ ] CI se encuentra en verde.
-- [ ] Se revisó el diff completo.
-- [ ] Se actualizó la documentación afectada.
-- [ ] Se verificó el impacto sobre los datos.
-- [ ] Se informaron riesgos y limitaciones.
-- [ ] No existen cambios fuera de alcance.
-
-Nunca declarar como exitosa una verificación que no fue ejecutada. No ocultar bloqueos, errores ni deuda técnica.
+- [ ] Objetivo, alcance y límites arquitectónicos respetados.
+- [ ] Pruebas relevantes agregadas y ejecutadas; resultados reportados con exactitud.
+- [ ] Diff revisado, sin duplicación ni cambios fuera de alcance.
+- [ ] Documentación y referencias actualizadas.
+- [ ] Impacto en datos y seguridad evaluado; incertidumbres y bloqueos informados.

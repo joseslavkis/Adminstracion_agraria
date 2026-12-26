@@ -48,72 +48,13 @@ jobs:
           validate-wrappers: true
 
       - name: Verify toolchain and version metadata
-        shell: bash
-        run: |
-          set -euo pipefail
+        run: bash scripts/check-toolchain.sh
 
-          java_version="$(java -version 2>&1)"
-          printf '%s\n' "$java_version"
-          if ! printf '%s\n' "$java_version" | grep -Eq 'version "21(\.|")'; then
-            echo "::error::JDK 21 is required, but java -version did not report Java 21"
-            exit 1
-          fi
-
-          wrapper_props="gradle/wrapper/gradle-wrapper.properties"
-          if [ ! -f "$wrapper_props" ]; then
-            echo "::error::Missing $wrapper_props"
-            exit 1
-          fi
-          wrapper_url="$(sed -n 's/^distributionUrl=//p' "$wrapper_props" | tail -n 1)"
-          case "$wrapper_url" in
-            *gradle-9.4.1-*.zip) ;;
-            *)
-              echo "::error::Expected Gradle wrapper 9.4.1 in $wrapper_props, found: ${wrapper_url:-<missing>}"
-              exit 1
-              ;;
-          esac
-
-          if [ -z "${ANDROID_HOME:-}" ] || [ ! -d "$ANDROID_HOME" ]; then
-            echo "::error::ANDROID_HOME is not set to an existing Android SDK directory"
-            exit 1
-          fi
-          if [ ! -d "$ANDROID_HOME/build-tools/36.0.0" ]; then
-            echo "::error::Android build-tools 36.0.0 is not installed under $ANDROID_HOME"
-            exit 1
-          fi
-          if [ ! -d "$ANDROID_HOME/platforms/android-37" ] && [ ! -d "$ANDROID_HOME/platforms/android-37.0" ]; then
-            echo "::error::Android SDK platform 37 is not installed under $ANDROID_HOME/platforms"
-            exit 1
-          fi
-
-          props="gradle.properties"
-          if [ ! -f "$props" ]; then
-            echo "::error::Missing $props"
-            exit 1
-          fi
-          for key in appVersionName appVersionCode; do
-            count="$(grep -cE "^[[:space:]]*${key}[[:space:]]*=" "$props" || true)"
-            if [ "$count" -ne 1 ]; then
-              echo "::error::$props must define $key exactly once (found $count)"
-              exit 1
-            fi
-          done
-          version_name="$(sed -nE 's/^[[:space:]]*appVersionName[[:space:]]*=[[:space:]]*//p' "$props" | tail -n 1 | sed -E 's/[[:space:]]+$//')"
-          version_code="$(sed -nE 's/^[[:space:]]*appVersionCode[[:space:]]*=[[:space:]]*//p' "$props" | tail -n 1 | sed -E 's/[[:space:]]+$//')"
-          pre='(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)'
-          semver_re="^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-${pre}(\.${pre})*)?(\+[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$"
-          if [[ ! "$version_name" =~ $semver_re ]]; then
-            echo "::error::appVersionName must be strict SemVer (for example 0.1.0), found '$version_name'"
-            exit 1
-          fi
-          if [[ ! "$version_code" =~ ^[1-9][0-9]*$ ]]; then
-            echo "::error::appVersionCode must be a positive integer (for example 1), found '$version_code'"
-            exit 1
-          fi
-          echo "Verified Gradle 9.4.1, JDK 21, Android SDK platform 37, build-tools 36.0.0, appVersionName=$version_name, appVersionCode=$version_code"
+      - name: Test delivery guards
+        run: bash scripts/test-delivery.sh
 
       - name: Run quality gates, tests, and debug build
-        run: ./gradlew resolveDependencies ktlintCheck detekt lint test assembleDebug
+        run: ./gradlew --dependency-verification strict resolveDependencies ktlintCheck detekt lint test assembleDebug
 
       - name: Upload verification reports
         if: always()
