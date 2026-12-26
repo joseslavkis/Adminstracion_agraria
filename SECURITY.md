@@ -1,6 +1,6 @@
 # Seguridad
 
-La seguridad, privacidad e integridad de los datos son requisitos centrales de Agro Mobile. El proyecto está en Fase 0 y no tiene releases productivas soportadas.
+Agro Mobile todavía no ofrece releases productivas soportadas.
 
 ## Reporte de vulnerabilidades
 
@@ -12,4 +12,4 @@ Ante una posible exposición de credenciales o claves de firma: suspender la dis
 
 ## Controles y documentación
 
-Las reglas obligatorias de mínimo privilegio, almacenamiento privado, logs, dependencias y firma están en [AGENTS.md](AGENTS.md) y [docs/development.md](docs/development.md#seguridad-y-privacidad). Las políticas de migración, backups y recuperación están en [docs/persistence.md](docs/persistence.md).
+Ver [seguridad y persistencia](AGENTS.md#seguridad-y-persistencia) y [controles de entrega](AGENTS.md#git-pull-requests-y-ci).

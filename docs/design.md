@@ -1,13 +1,15 @@
 # Diseño, accesibilidad y navegación
 
-La Fase 0 no implementa pantallas ni componentes. `:core:designsystem` será una biblioteca Android autónoma con tokens, componentes reutilizables y primitivas de accesibilidad; no dependerá de `:core:domain` ni `:core:data` y recibirá props/estado simples. El tooling de UI (Compose/Material 3) se incorpora con el primer caso de uso visual.
+`main` no incluye pantallas ni componentes. Tinta y el shell Android con Compose y Material 3 están implementados en
+una rama de trabajo, no integrados. Ese shell permite abrir `Inicio` y muestra un estado vacío; no incluye Campos ni
+otros flujos de negocio. Los tokens y componentes viven en el módulo autónomo `:core:designsystem`.
 
-## Tokens y sistema visual
+## Identidad Tinta
 
-- Colores semánticos (`surface`, `text`, `primary`, `warning`, `success`, `danger`) y tipografía legible con escala; no usar grises de bajo contraste ni colores crudos en features.
-- Espaciado base de 4 dp, formas/elevación restringidas y un solo lenguaje de iconos; el icono nunca es la única señal de estado.
-- Soportar escalado de fuente del sistema hasta 200 % sin recortes ni contenedores de altura fija; probar en luz solar directa y con alto contraste.
-- La interfaz debe priorizar tareas concretas del productor (mayor) sobre metáforas de ERP.
+- Tema claro de papel y tinta, sin color dinámico. Títulos con serif, controles con sans serif y cifras tabulares
+  para comparar cantidades. Usar los tokens del tema, no valores crudos en cada pantalla.
+- Espaciado regular, bordes discretos y sin sombras decorativas. No usar el icono ni el color como única señal de estado.
+- Priorizar tareas concretas del productor. Validar contraste a plena luz y texto al 200 % sin recortes ni alturas fijas.
 
 ## Accesibilidad
 
@@ -17,8 +19,10 @@ La Fase 0 no implementa pantallas ni componentes. `:core:designsystem` será una
 
 ## Navegación propuesta
 
-Validar el mapa con el productor antes de construir la primera pantalla. Cuatro destinos persistentes: `Inicio`, `Campos`, `Ganadería`, `Otras`. Desde `Inicio` se accede en un paso a `Agricultura`, `Finanzas`, `Lluvias y clima` y `Agenda`; `Otras` agrupa `Maquinaria`, `Documentos`, `Reportes` y `Ajustes`, con `Copias y recuperación` visible. `Campos` → campo seleccionado → lotes/historial del campo.
+Validar con el productor antes de agregar destinos. El mapa futuro contempla `Inicio`, `Campos`, `Ganadería` y
+`Otras`. `Inicio` expone tareas frecuentes; `Otras` agrupa tareas menos frecuentes, con `Copias y recuperación`
+visible.
 
-Acciones rápidas en `Inicio`: “Registrar lluvia”, “Registrar nacimiento”, “Registrar venta”, “Consultar stock”, “Registrar gasto” y “Consultar vencimientos”. Son atajos a flujos accesibles también desde su dominio; guardan localmente y vuelven al contexto.
-
-Reglas: destinos mapeados a tareas, no a módulos; flujos profundos jerárquicos (lista → detalle → edición) con títulos claros; confirmación visible y cancelable en OCR, importación y restauración; datos opcionales muestran caché/obsoleto/ausente sin bloquear; nada se persiste desde una interpretación automática sin confirmación humana. Ver [arquitectura](architecture.md) y [roadmap](roadmap.md).
+Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
+edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación
+y restauración. No persistir interpretaciones automáticas sin confirmación humana.
