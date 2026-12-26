@@ -1,7 +1,20 @@
-name: Release (manual signed artifacts)
+name: Release (manual signing and optional publication)
 
 on:
   workflow_dispatch:
+    inputs:
+      publish:
+        description: Publicar una GitHub Release después de las aprobaciones
+        type: boolean
+        default: false
+      authorized_commit:
+        description: SHA completo de main autorizado para publicar
+        type: string
+        required: false
+      release_notes:
+        description: Notas breves en español para esta versión
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -17,10 +30,17 @@ jobs:
     steps:
       - name: Require manual dispatch from main
         shell: bash
+        env:
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
+          AUTHORIZED_COMMIT: ${{ inputs.authorized_commit }}
         run: |
           set -euo pipefail
           if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${GITHUB_REF}" != "refs/heads/main" ]; then
             echo "::error::Release workflow requires workflow_dispatch on refs/heads/main (got ${GITHUB_EVENT_NAME} on ${GITHUB_REF})"
+            exit 1
+          fi
+          if [[ "$PUBLISH_REQUESTED" == true && "$AUTHORIZED_COMMIT" != "$GITHUB_SHA" ]]; then
+            echo "::error::Publication requires the exact authorized main commit"
             exit 1
           fi
 
@@ -51,6 +71,8 @@ jobs:
         run: |
           sh scripts/check-delivery.sh
           bash scripts/check-toolchain.sh
+          bash scripts/test-delivery.sh
+          bash scripts/test-release-management.sh
 
       - name: Run quality gates, tests, and debug build
         run: ./gradlew --dependency-verification strict resolveDependencies ktlintCheck detekt lint test assembleDebug
@@ -72,6 +94,9 @@ jobs:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    outputs:
+      version_name: ${{ steps.metadata.outputs.version_name }}
+      version_code: ${{ steps.metadata.outputs.version_code }}
     environment:
       name: release
     steps:
@@ -287,7 +312,7 @@ jobs:
           unset ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD
           echo "Signed APK and AAB verified against expected certificate"
 
-      - name: Write release notes and checksums
+      - name: Write workflow artifact notes and checksums
         shell: bash
         env:
           VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
@@ -295,15 +320,12 @@ jobs:
         run: |
           set -euo pipefail
           artifacts_dir="${RUNNER_TEMP}/release-artifacts"
-          signed_apk="$artifacts_dir/app-release-signed.apk"
-          signed_aab="$artifacts_dir/app-release-signed.aab"
-          for file in "$signed_apk" "$signed_aab" "$artifacts_dir/signing-cert.sha256"; do
-            if [ ! -s "$file" ]; then
-              echo "::error::Missing signed release output $file"
+          for file in app-release-signed.apk app-release-signed.aab signing-cert.sha256; do
+            if [ ! -s "$artifacts_dir/$file" ]; then
+              echo "::error::Missing signed release output $artifacts_dir/$file"
               exit 1
             fi
           done
-
           head_sha="$(git rev-parse HEAD)"
           if [ "$head_sha" != "${GITHUB_SHA}" ]; then
             echo "::error::Checked out commit $head_sha does not match GITHUB_SHA ${GITHUB_SHA}"
@@ -311,7 +333,6 @@ jobs:
           fi
           wrapper_url="$(sed -n 's/^distributionUrl=//p' gradle/wrapper/gradle-wrapper.properties | tail -n 1)"
           cert_sha256="$(tr -d '[:space:]' < "$artifacts_dir/signing-cert.sha256")"
-
           (
             cd "$artifacts_dir"
             sha256sum app-release-signed.apk app-release-signed.aab > SHA256SUMS.txt
@@ -340,6 +361,14 @@ jobs:
           These files are workflow run artifacts only. No GitHub Release, registry upload, store upload, or other publication is performed.
           EOF
 
+      - name: Prepare GitHub Release assets from the verified APK
+        if: inputs.publish
+        env:
+          VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
+          VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+        run: python3 scripts/release-metadata.py "$RUNNER_TEMP/release-artifacts"
+
       - name: Upload signed release artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -347,3 +376,36 @@ jobs:
           path: ${{ runner.temp }}/release-artifacts/
           if-no-files-found: error
           retention-days: 30
+
+  publish:
+    needs: release
+    if: inputs.publish && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: write
+    environment:
+      name: release
+    steps:
+      - name: Checkout authorized commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Create and publish the immutable-ready release
+        env:
+          AUTHORIZED_COMMIT: ${{ inputs.authorized_commit }}
+          PUBLICATION_ENABLED: ${{ vars.ANDROID_RELEASE_PUBLICATION_ENABLED }}
+          VERSION_NAME: ${{ needs.release.outputs.version_name }}
+          VERSION_CODE: ${{ needs.release.outputs.version_code }}
+          RELEASE_NOTES: ${{ inputs.release_notes }}
+          EXPECTED_CERT: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          artifacts="$RUNNER_TEMP/release-artifacts"
+          gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name release-artifacts --dir "$artifacts"
+          bash scripts/publish-release.sh "$artifacts"
