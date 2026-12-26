@@ -1,6 +1,15 @@
 # Roadmap y dominios previstos
 
-La Fase 0 es la única autorizada. Cada fase siguiente requiere autorización explícita, dependencias satisfechas y revisión de salida. No usar datos reales hasta superar la compuerta de recuperación de [persistencia](persistence.md#backups-y-recuperación).
+## Estado
+
+| Estado | Alcance |
+|---|---|
+| Integrado en `main` | Fase 0: estructura modular, build, verificación y workflow manual para generar artefactos de release. |
+| En desarrollo, fuera de `main` | Identidad Tinta y shell con `Inicio`; automatización de publicación y detección de actualizaciones. No equivalen a fases completas ni a un canal productivo. |
+| Previsto | Campos, persistencia Room, recuperación e instalación de actualizaciones desde la app. No hay esquemas ni operaciones de negocio integradas. |
+
+Cada fase requiere autorización, dependencias satisfechas y revisión de salida. Para datos reales, primero superar la
+[compuerta de recuperación](persistence.md#backups-y-recuperación).
 
 ## Fases
 
@@ -20,7 +29,7 @@ La Fase 0 es la única autorizada. Cada fase siguiente requiere autorización ex
 
 ## Dominios funcionales previstos
 
-No implementados en Fase 0; los límites son orientativos hasta que cada fase los valide con reglas extraídas del sistema anterior.
+Ninguno está implementado en `main`. Los límites son orientativos hasta validarlos con el productor y las reglas del sistema anterior.
 
 | Dominio | Responsabilidad y datos | Límites e integraciones |
 |---|---|---|

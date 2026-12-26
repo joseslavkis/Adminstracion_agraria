@@ -1,21 +1,21 @@
 # Desarrollo, verificación y entrega
 
-Guía técnica de la Fase 0: cómo construir, probar y entregar Agro Mobile sin debilitar la integridad. Los comandos locales esenciales están en [README](../README.md#desarrollo). Las decisiones de arquitectura están en [docs/adr](adr/).
+Para empezar, usar los [comandos locales](../README.md#desarrollo).
 
 ## Entorno y compatibilidad
 
-| Componente | Fijado en Fase 0 | Nota |
-|---|---|---|
-| JDK | 21 | Instalado en el entorno auditado; `compileOptions`/toolchain alineados |
-| Gradle Wrapper | 9.9.4 | `gradle/wrapper/gradle-wrapper.properties` fija URL y SHA-256; verificar el JAR contra gradle.org |
-| AGP | 9.5.3 | Soporta API 37 y el Gradle fijado |
-| Kotlin | 2.5.0 | Plugin Kotlin Android/JVM explícito; solo stdlib en runtime |
-| Android SDK | Platform 37.0, Build Tools 36.0.0, Platform-Tools 37.0.3 | Requiere licencias aceptadas; `ANDROID_HOME` o `local.properties` local |
-| SDK de la app | `minSdk 34`, `compileSdk/targetSdk 37` | Android 14 mínimo por el dispositivo objetivo; sin validación física aún |
+| Qué instalar o comprobar | Fuente de las versiones vigentes |
+|---|---|
+| JDK, AGP, Kotlin y niveles de API Android | [Catálogo de Gradle](../gradle/libs.versions.toml) |
+| Distribución y SHA-256 de Gradle | [Configuración del Wrapper](../gradle/wrapper/gradle-wrapper.properties) |
+| Paquetes del SDK y Build Tools para CI | [Workflow de verificación](../.github/workflows/ci.yml), paso de instalación del SDK |
 
-Versiones candidatas para fases posteriores, **no incluidas todavía**: Room 2.8.5 con KSP 2.3.12, Compose Compiler 2.5.0/BOM 2026.06.01, Coroutines/Flow, Navigation Compose, DataStore para preferencias y WorkManager para trabajo diferido. La compatibilidad Room/KSP/Compose debe volver a comprobarse en una caché limpia y con pruebas reales antes de adoptarlas; KSP2 exige Kotlin ≥2.2.10 y Gradle ≥8.13.
+Aceptar las licencias de los paquetes requeridos. No reducir `minSdk` sin identificar un dispositivo anterior que lo
+requiera y probar ese nivel. El nivel declarado no sustituye la validación en hardware.
 
-No declarar versiones dinámicas, snapshots ni dependencias no necesarias. `minSdk` no se reduce sin un dispositivo anterior identificado y pruebas en ese nivel.
+En `main` están la biblioteca estándar de Kotlin, los módulos del proyecto y las herramientas de calidad. Compose,
+Room, KSP, Coroutines/Flow, DataStore y WorkManager no están integrados. Revalidar compatibilidad con una caché limpia
+y pruebas al adoptar una dependencia; no declarar versiones dinámicas, snapshots ni dependencias sin uso.
 
 ## Dependencias y verificación
 
@@ -34,7 +34,10 @@ Estrategia mínima y obligatoria cuando exista comportamiento:
 - **UI futura:** flujos, navegación, accesibilidad y mensajes de error solo cuando exista UI.
 - **Property-based y fixtures sintéticos:** historiales generados para probar conservación de stock, saldos no negativos en todo prefijo, transferencias atómicas, idempotencia y ausencia de deriva monetaria. Nada de datos personales o reales.
 
-Escenarios de resiliencia obligatorios: muerte de proceso durante escritura/migración/backup/restore, reinicio o corte de energía, modo avión, disco lleno, migración fallida, backup/restore corrupto o interrumpido, escrituras concurrentes y datos inválidos. Cada prueba debe fallar si se quita la regla que dice cubrir; sin mocks innecesarios, sleeps arbitrarios, red real ni porcentaje de coverage como prueba. En Fase 0 no hay fuentes ni tests de negocio: `NO-SOURCE` no es evidencia de tests superados.
+Escenarios de resiliencia obligatorios: muerte de proceso durante escritura, migración o recuperación; reinicio o
+corte de energía; modo avión; disco lleno; migración fallida; copia o restauración corrupta o interrumpida; escrituras
+concurrentes y datos inválidos. Cada prueba debe fallar si se quita la regla que cubre. En `main` no hay tests
+funcionales; `NO-SOURCE` significa que la tarea no ejecutó pruebas. El test de contraste de Tinta pertenece a la rama del shell.
 
 ## CI/CD
 
@@ -45,17 +48,28 @@ Los workflows están en `.github/workflows/`:
 | `ci.yml` | PR a `main`, push a `main`, manual | `verify` | `contents: read` | `verification-reports`, `debug-apk` |
 | `release.yml` | Manual desde `main` | `verify` → `release` (entorno protegido) | `contents: read` | reportes y artefactos firmados de ejecución |
 
-- CI valida wrapper, JDK 21, SDK/platform/build-tools, versión y metadata antes de compilar. Ejecuta `--dependency-verification strict` sobre resolución, ktlint, Detekt, Android Lint, tests y APK debug; conserva reportes aunque falle. Usa caché Gradle básica de solo lectura en PR y cancela ejecuciones PR obsoletas.
-- `scripts/check-delivery.sh`, `scripts/check-toolchain.sh`, `scripts/test-delivery.sh` reproducen localmente las reglas de permisos, antecedentes de secretos, versiones y wrapper. Revisar que un workflow no agregue `continue-on-error`, `pull_request_target`, escritura implícita ni overrides de verificación.
-- El workflow de release requiere `workflow_dispatch` desde `main`, entorno `release` con revisores obligatorios, branches limitados a `main` y credenciales solo como environment secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, `ANDROID_SIGNING_CERT_SHA256`. La configuración del repositorio no está activada por este YAML y debe comprobarse en GitHub antes de usarla.
-- Release compila `:app:assembleRelease` y `:app:bundleRelease` sin claves en Gradle, exige outputs no firmados, firma externamente con `apksigner`/`jarsigner`, valida un único signer contra el fingerprint esperado y rechaza certificados debug. Publica solo artefactos de ejecución con notas, checksums y procedencia; no crea GitHub Release ni sube a Play. Cualquier publicación requiere autorización separada.
+- CI verifica el entorno antes de compilar y usa resolución estricta de dependencias, análisis, tests y APK debug.
+  Conserva reportes aunque falle, lee la caché Gradle en PR y cancela las ejecuciones obsoletas.
+- Los [controles locales](../README.md#desarrollo) verifican permisos, restricciones de secretos, toolchain y wrapper.
+- Antes de firmar, verificar en GitHub que el entorno `release` exija revisores y se limite a `main`. Las credenciales
+  e identidad esperada se configuran solo como secretos de ese entorno, nunca como secretos de repositorio. Consultar
+  las entradas del [workflow de release](../.github/workflows/release.yml); el YAML no configura esas protecciones.
+- El workflow genera APK y AAB sin claves en Gradle; firma con `apksigner`/`jarsigner`, valida un único firmante contra
+  la huella esperada y rechaza firmas de depuración. Solo genera artefactos de ejecución con notas, checksums y
+  procedencia: no crea GitHub Releases ni sube a Play. La publicación automatizada está en desarrollo, fuera de `main`.
 
 ## Firma, versionado y actualizaciones
 
-- `applicationId` release: `com.joseslavkis.agro.mobile`; debug usa sufijo `.debug` y clave debug, con datos y firma separados. Nunca usar debug para producción.
+- El [build de `:app`](../app/build.gradle.kts) define `applicationId` y el sufijo de debug, que separa datos e
+  identidad. Nunca distribuir un build debug como actualización productiva.
 - Mantener `applicationId` y la identidad de firma para actualizar sin desinstalar. Un APK manual y Play deben compartir la clave de firma; si se migra a Play, inscribir la clave existente antes de cambiar a firma por Play. Claves de upload, cuenta Play y backups de clave se custodian fuera del repo; una pérdida o compromiso requiere el procedimiento de recuperación/revocación documentado.
-- `versionCode` es entero monótono por distribución; `versionName` SemVer; la versión de esquema Room es independiente. No reutilizar ni bajar `versionCode`; una actualización no instala silenciosamente y no existe auto-updater.
-- Antes de publicar: probar instalación previa soportada → actualización con misma firma → datos y migraciones preservados; rechazar otra firma, lower versionCode, downgrade de esquema y build debug; interrumpir actualización/migración y verificar rollback; generar notas y SHA-256 de artefactos.
+- Incrementar `versionCode` sin reutilizarlo; usar SemVer para `versionName`. Ambos se configuran en
+  [Gradle](../gradle.properties); la versión del esquema Room es independiente.
+- Antes de publicar: probar actualizaciones desde las versiones soportadas, preservando datos y migraciones. Rechazar
+  otra firma, builds debug, un `versionCode` no superior o un retroceso de esquema. Interrumpir instalación o migración
+  y comprobar recuperación; no asumir rollback automático. Generar notas y SHA-256.
+- No hay actualizador integrado. La instalación futura debe conservar datos, verificar la identidad del APK y pedir
+  confirmación al usuario. No incorporar credenciales de GitHub al APK para acceder a artefactos privados.
 
 ## Seguridad y privacidad
 
@@ -64,8 +78,5 @@ Los workflows están en `.github/workflows/`:
 - No registrar importes, stock, nombres, textos de agenda, rutas, contraseñas, claves ni tokens. No incluir datos reales en tests. Keystore gestiona claves locales; no es la única copia de recuperación.
 - Amenazas consideradas: pérdida/robo del dispositivo, app maliciosa en sandbox, archivo o dependencia comprometida, error del usuario, filtración de logs/backups y clave de firma. Un sistema operativo rooteado/comprometido queda fuera de una garantía fuerte; la app debe reducir exposición y documentar esa limitación.
 
-## Limitaciones conocidas
-
-- Android SDK y emulador no estaban disponibles inicialmente; las verificaciones Android quedan pendientes hasta tener SDK licenciado y ejecución en hardware objetivo.
-- No hay tests funcionales, mediciones de rendimiento ni validación de restauración; no afirmar que el scaffolding sea producto.
-- La protección de `main`, el entorno `release` y los secretos son prerequisitos de repositorio que deben configurarse y verificarse en GitHub; la documentación no los activa.
+El CI no valida rendimiento, hardware ni restauración. Para uso productivo, verificar la
+[compuerta de recuperación](persistence.md#backups-y-recuperación) con datos sintéticos.

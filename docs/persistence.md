@@ -1,6 +1,8 @@
 # Persistencia, migraciones y recuperación
 
-SQLite en el dispositivo es la fuente de verdad, administrada con Room cuando comience la Fase 1. La Fase 0 no crea tablas, entidades ni código de persistencia. Detalle de decisión en [ADR 0003](adr/0003-sqlite-room.md).
+SQLite local con Room es la decisión de arquitectura ([ADR 0003](adr/0003-sqlite-room.md)), no una implementación.
+En `main`, `:core:data` no tiene entidades, DAOs, esquemas exportados ni migraciones. Tampoco hay importación, copias
+ni restauración. Las secciones siguientes definen sus requisitos; la compuerta de datos reales sigue cerrada.
 
 ## Modelo relacional e integridad
 
@@ -38,7 +40,7 @@ SQLite en el dispositivo es la fuente de verdad, administrada con Room cuando co
 
 ## Importación desde el sistema anterior
 
-No se ejecuta importación en Fase 0. Si se autoriza, el proceso es controlado, transaccional, reversible e idempotente:
+Si se autoriza la importación, el proceso debe ser controlado, transaccional, reversible e idempotente:
 
 1. Extraer solo de una exportación aprobada, nunca de datos personales ni de una base activa copiada ingenuamente. Registrar manifiesto, esquema, conteos y SHA-256.
 2. Cargar en staging aislado con filas crudas y procedencia; no escribir directo en la base viva ni descartar filas silenciosamente.

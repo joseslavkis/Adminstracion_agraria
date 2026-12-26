@@ -1,6 +1,7 @@
 # Arquitectura
 
-Agro Mobile es una aplicación Android nativa, local-first y de uso individual. La Fase 0 fija límites y decisiones: no contiene código de aplicación, UI, base de datos ni pruebas funcionales. La fuente de verdad es el dispositivo; no hay backend, autenticación ni sincronización (ADR 0001).
+Monolito modular Android, local-first y de uso individual ([ADR 0001](adr/0001-native-kotlin.md)).
+`main` declara la estructura y dependencias; el [roadmap](roadmap.md) indica qué está integrado.
 
 ## Módulos y dependencias
 
@@ -13,8 +14,8 @@ Agro Mobile es una aplicación Android nativa, local-first y de uso individual. 
 | Módulo | Responsabilidad | Puede depender de |
 |---|---|---|
 | `:app` | Aplicación, composición de dependencias, navegación futura y adaptadores de entrada | `:core:domain`, `:core:data`, `:core:designsystem` |
-| `:core:domain` | Entidades, reglas, casos de uso y contratos en Kotlin JVM puro, sin Android | Nada (Kotlin stdlib) |
-| `:core:data` | Implementaciones de persistencia e integraciones, mappers y DAOs Room futuros | `:core:domain` |
+| `:core:domain` | Entidades, reglas, casos de uso y contratos en Kotlin JVM puro | Biblioteca estándar de Kotlin |
+| `:core:data` | Implementaciones de persistencia e integraciones, con mappers y DAOs cuando se adopte Room | `:core:domain` |
 | `:core:designsystem` | Tokens y componentes visuales reutilizables, independientes del dominio | Nada del núcleo |
 
 Reglas:
@@ -26,19 +27,20 @@ Reglas:
 
 Decisiones relacionadas: [ADR 0004](adr/0004-modular-monolith.md) y [ADR 0010](adr/0010-dependency-management.md).
 
-## Offline-first
+## Contrato offline-first
 
-- La base SQLite local es la fuente de verdad. Registrar, leer, corregir y consultar datos centrales funciona sin conexión, sin cuenta y sin servidor.
-- Nunca inventar historial ni movimientos faltantes. Los traslados entre dispositivos son manuales mediante backups/exportaciones validados (ADR 0003); no existe sincronización automática.
+- La futura base SQLite local será la fuente de verdad. El registro y la consulta de datos centrales deben funcionar sin conexión, cuenta ni servidor.
+- No inventar historial ni movimientos faltantes. Los traslados serán manuales mediante copias o exportaciones validadas según [persistencia](persistence.md), sin sincronización automática.
 - Datos remotos opcionales (clima, cotizaciones) son enriquecimiento: se cachean con timestamp UTC, fuente y versión; tienen TTL, timeout de lectura, reintentos acotados y estados explícitos `vigente`, `obsoleto` y `ausente`. Un fallo de red no bloquea tareas locales ni sobrescribe datos del usuario.
 - La interfaz futura debe mostrar la antigüedad del dato remoto y permitir reintento manual; no hacer polling ni trabajo de red en segundo plano no solicitado.
 
 ## Integraciones y servicios futuros
 
-No hay integraciones implementadas en Fase 0. Las capacidades externas o reemplazables se incorporan cuando existe un caso de uso real, mediante contratos propiedad del dominio e implementaciones en datos/app:
+No hay integraciones en `main`. Incorporar capacidades externas o reemplazables con un caso de uso real, contratos
+del dominio e implementaciones en datos/app:
 
 - Ejecución local y asíncrona cuando la capacidad lo permita (OCR, procesamiento de imágenes, reportes, exportación), con cancelación y errores explícitos.
-- OCR futuro separa reconocimiento de texto, interpretación semántica y confirmación humana; ninguna interpretación o resultado de OCR se persiste como registro financiero sin revisión del usuario. No se instalan motores, modelos ni dependencias en Fase 0.
+- OCR debe separar reconocimiento, interpretación y confirmación humana; no persistir resultados de OCR como registros financieros sin revisión del usuario.
 - Importación, exportación, backup, notificaciones y fuentes de cotizaciones/clima siguen el mismo patrón: contrato interno, resultado observable, timeout/fallo definido, sin llamadas HTTP internas ni servidor auxiliar.
 
 ## Rendimiento y recursos
@@ -50,9 +52,3 @@ No existen mediciones todavía. Las metas iniciales son presupuestos a validar c
 - Sin consultas de base en el hilo principal; consultas típicas de pantalla ≤ 16 ms, paginación por clave y sin N+1.
 - Sin polling ni workers permanentes; trabajo diferido solo cuando sea imprescindible. Un fallo de datos no debe dejar estados parciales.
 - Revisar los presupuestos tras la primera medición real; hasta entonces son objetivos, no resultados.
-
-## Límites actuales
-
-- La compatibilidad con dispositivos solo está definida por `minSdk 34`, `compileSdk/targetSdk 37`; no hay validación en hardware.
-- Fase 0 no incorpora Room, KSP, Compose, WorkManager, OCR ni networking; ver compatibilidad y versiones candidatas en [desarrollo](development.md).
-- No existe autenticación local (PIN/biometría) ni formato de backup implementado; su diseño está en [persistencia](persistence.md).

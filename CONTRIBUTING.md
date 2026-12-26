@@ -2,7 +2,8 @@
 
 ## Antes de comenzar
 
-Leer `AGENTS.md`, la documentación afectada y los ADRs. Partir de `main` actualizado, definir un alcance acotado y consultar una rama de corta duración.
+Leer [AGENTS.md](AGENTS.md), la documentación afectada y los ADRs. Partir de `main` actualizado, definir un alcance
+acotado y crear una rama de corta duración.
 
 | Rama | Uso |
 |---|---|
@@ -16,15 +17,15 @@ Ejemplos: `feat/livestock-movements`, `fix/rainfall-validation`, `refactor/datab
 - Usar Conventional Commits en inglés, atómicos y con un solo propósito: `fix(livestock): prevent invalid stock movements`.
 - Cada PR tiene un objetivo principal y un máximo de **500 líneas productivas modificadas** (adiciones + eliminaciones); tests, documentación y generados quedan excluidos. Divide cambios mayores. No manipular formato o clasificación para evadir el límite.
 - Título y descripción en español. La descripción tiene como máximo cuatro párrafos: contexto, cambios, impacto y validación. Vincular issues y ADRs cuando corresponda.
-- Un PR no se mergea sin compilación, checks obligatorios, pruebas relevantes, conversaciones resueltas y aprobación independiente. No merger sin autorización.
+- No mergear sin compilación, checks obligatorios, pruebas relevantes, conversaciones resueltas, aprobación independiente y autorización.
 
 ## Flujo de trabajo
 
-1. Actualizar `main` local y crear una rama descriptiva.
+1. Crear una rama descriptiva desde `main` actualizado. Si hay cambios ajenos, usar un worktree separado sin moverlos.
 2. Inspeccionar implementaciones existentes; reutilizar antes de crear.
 3. Implementar el alcance mínimo con pruebas de regresión, borde y error. Consultar [testing](docs/development.md#testing).
 4. Si se corrige un bug, reproducirlo con una prueba antes de corregirlo; no debilitar ni eliminar pruebas.
-5. Ejecutar las verificaciones de [README](README.md#desarrollo) y las específicas del cambio. Documentar las que no pudieron ejecutarse.
+5. Ejecutar las verificaciones de [README](README.md#desarrollo) y las específicas del cambio. Informar las que no pudieron ejecutarse.
 6. Revisar el diff completo, tamaño productivo, deuda técnica y ausencia de cambios ajenos.
 
 ## Dependencias y cambios arquitectónicos
@@ -39,7 +40,7 @@ Ejemplos: `feat/livestock-movements`, `fix/rainfall-validation`, `refactor/datab
 - No incluir credenciales, datos personales ni datos reales de producción en código, pruebas, logs o issues.
 - Los cambios de workflows y seguridad requieren revisión explícita. No usar `continue-on-error`, `pull_request_target`, permisos de escritura innecesarios ni acciones sin SHA fijado.
 - Antes de asumir protección de `main` en GitHub, verificarla: bloquear pushes directos, force pushes y borrado; exigir PR, checks de CI, aprobación independiente y conversaciones resueltas. Los nombres reales de checks se confirman después de la primera ejecución.
-- Releases solo con autorización explícita. Mantener `applicationId` e identidad de firma, incrementar `versionCode`, probar compatibilidad de actualización y migraciones, generar checksums y documentar cambios en `CHANGELOG.md`. La firma productiva vive en el entorno protegido, nunca en el repositorio ni en un build debug.
+- Los releases requieren autorización separada y deben seguir la [política de firma y actualización](docs/development.md#firma-versionado-y-actualizaciones).
 
 ## Antes de entregar
 

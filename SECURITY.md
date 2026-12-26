@@ -1,6 +1,6 @@
 # Seguridad
 
-La seguridad, privacidad e integridad de los datos son requisitos centrales de Agro Mobile. El proyecto está en Fase 0 y no tiene releases productivas soportadas.
+Agro Mobile todavía no ofrece releases productivas soportadas.
 
 ## Reporte de vulnerabilidades
 
