@@ -8,7 +8,7 @@ Aplicación Android nativa para la administración agropecuaria de uso individua
 
 - SDK mínimo 34 (Android 14); compilación y objetivo 37 (Android 17). El rango debe validarse en dispositivos reales.
 - Kotlin, Jetpack Compose, Material 3, SQLite con Room, Coroutines/Flow, WorkManager, Gradle Kotlin DSL y GitHub Actions.
-- JDK 21, Gradle 9.4.1, AGP 9.2.1, Kotlin 2.4.20, Android SDK Platform 37 y Build Tools 36.0.0.
+- JDK 21, Gradle 9.9.4, AGP 9.2.1, Kotlin 2.4.20, Android SDK Platform 37 y Build Tools 36.0.0.
 - La Fase 0 solo declara Kotlin stdlib como dependencia de ejecución. Las bibliotecas de UI, persistencia y testing se incorporan en fases posteriores.
 
 ## Módulos

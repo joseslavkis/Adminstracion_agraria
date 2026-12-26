@@ -21,9 +21,9 @@ property() {
 }
 
 wrapper=gradle/wrapper/gradle-wrapper.properties
-[[ $(property "$wrapper" distributionUrl) == 'https\://services.gradle.org/distributions/gradle-9.4.1-bin.zip' ]] ||
+[[ $(property "$wrapper" distributionUrl) == 'https\://services.gradle.org/distributions/gradle-9.9.4-bin.zip' ]] ||
     fail 'Unexpected Gradle distribution'
-[[ $(property "$wrapper" distributionSha256Sum) == 2ab2958f2a1e51120c326cad6f385153bb11ee93b3c216c5fccebfdfbb7ec6cb ]] ||
+[[ $(property "$wrapper" distributionSha256Sum) == b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b ]] ||
     fail 'Unexpected Gradle distribution checksum'
 
 version_name=$(property gradle.properties appVersionName)
