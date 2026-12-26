@@ -30,6 +30,8 @@ internal data class UpdateResponse(
 
 internal class InvalidUpdateResponse : IOException()
 
+private fun invalidResponse(): Nothing = throw InvalidUpdateResponse()
+
 internal class GitHubUpdateHttp : UpdateHttp {
     override suspend fun get(
         url: String,
@@ -47,14 +49,14 @@ internal class GitHubUpdateHttp : UpdateHttp {
         context: CoroutineContext,
     ): UpdateResponse {
         var url = start
-        repeat(MAX_REQUESTS) {
+        repeat(GitHubHttpsPolicy.MAX_REQUESTS) {
             context.ensureActive()
-            if (!url.isAllowed()) throw InvalidUpdateResponse()
+            if (!GitHubHttpsPolicy.isAllowed(url)) invalidResponse()
             val response = read(url, etag.takeIf { start == url }, maxBytes, context)
             if (response.location == null) return response
-            url = redirectedAsset(url, response.location)
+            url = GitHubHttpsPolicy.resolveAssetRedirect(url, response.location) ?: invalidResponse()
         }
-        throw InvalidUpdateResponse()
+        invalidResponse()
     }
 
     private fun read(
@@ -65,20 +67,21 @@ internal class GitHubUpdateHttp : UpdateHttp {
     ): UpdateResponse {
         val connection = url.toURL().openConnection(Proxy.NO_PROXY) as HttpURLConnection
         try {
-            connection.instanceFollowRedirects = false
-            connection.connectTimeout = IO_TIMEOUT_MS
-            connection.readTimeout = IO_TIMEOUT_MS
-            connection.useCaches = false
-            connection.setRequestProperty("Accept", "application/vnd.github+json")
-            connection.setRequestProperty("User-Agent", "Agro-Mobile")
+            GitHubHttpsPolicy.configure(connection, "application/vnd.github+json")
             etag?.let { connection.setRequestProperty("If-None-Match", it) }
             val status = connection.responseCode
+            val location =
+                if (GitHubHttpsPolicy.redirectStatus(status)) {
+                    connection.getHeaderField("Location")
+                } else {
+                    null
+                }
             return UpdateResponse(
                 status = status,
                 body = if (status == HttpURLConnection.HTTP_OK) connection.text(maxBytes, context) else "",
                 etag = connection.getHeaderField("ETag"),
                 retryAt = connection.retryAt(),
-                location = if (status in REDIRECT_STATUS) connection.getHeaderField("Location") else null,
+                location = location,
             )
         } finally {
             connection.disconnect()
@@ -121,40 +124,5 @@ private fun HttpURLConnection.retryAt(): Instant? {
     }
 }
 
-private fun URI.isAllowed(): Boolean {
-    val validAuthority = host in ALLOWED_HOSTS && port == -1 && userInfo == null
-    return scheme == "https" && validAuthority && fragment == null
-}
-
-private fun redirectedAsset(
-    from: URI,
-    location: String,
-): URI {
-    val target =
-        try {
-            from.resolve(location)
-        } catch (_: IllegalArgumentException) {
-            throw InvalidUpdateResponse()
-        }
-    if (from.host == "api.github.com" || !target.isAllowed() || target.host !in ASSET_HOSTS) {
-        throw InvalidUpdateResponse()
-    }
-    return target
-}
-
-private val REDIRECT_STATUS =
-    setOf(
-        HttpURLConnection.HTTP_MOVED_PERM,
-        HttpURLConnection.HTTP_MOVED_TEMP,
-        HttpURLConnection.HTTP_SEE_OTHER,
-        HTTP_TEMPORARY_REDIRECT,
-        HTTP_PERMANENT_REDIRECT,
-    )
-private val ASSET_HOSTS = setOf("release-assets.githubusercontent.com", "objects.githubusercontent.com")
-private val ALLOWED_HOSTS = ASSET_HOSTS + setOf("api.github.com", "github.com")
-private const val IO_TIMEOUT_MS = 10_000
-private const val MAX_REQUESTS = 3
 private const val MAX_RETRY_SECONDS = 86_400L
 private const val MAX_RESET_EPOCH = 253_402_300_799L
-private const val HTTP_TEMPORARY_REDIRECT = 307
-private const val HTTP_PERMANENT_REDIRECT = 308

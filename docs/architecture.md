@@ -36,7 +36,7 @@ Decisiones relacionadas: [ADR 0004](adr/0004-modular-monolith.md) y [ADR 0010](a
 
 ## Integraciones y servicios futuros
 
-La comprobación de actualizaciones usa contratos internos: el dominio selecciona y verifica artefactos, `:core:data` inspecciona APKs locales y consulta GitHub Releases públicamente con HTTPS, caché condicional y límites de consulta, sin tokens. La interfaz, la descarga y la instalación se incorporan en cambios separados; no hay backend ni servidor auxiliar.
+La comprobación de actualizaciones usa contratos internos: el dominio selecciona y verifica artefactos, `:core:data` inspecciona APKs locales y consulta GitHub Releases públicamente con HTTPS, caché condicional y límites de consulta, sin tokens. La descarga HTTPS escribe un archivo temporal privado, valida tamaño y SHA-256 por streaming, respeta cancelación y límites y elimina parciales. La interfaz y la instalación se incorporan en cambios separados; no hay backend ni servidor auxiliar.
 
 Incorporar capacidades externas o reemplazables con un caso de uso real, contratos del dominio e implementaciones en datos/app:
 
