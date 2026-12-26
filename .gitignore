@@ -3,6 +3,10 @@
 /.codegraph/
 /.engram/
 
+# Local editor and Git configuration
+/.editorconfig
+/.gitattributes
+
 # Build output and Android tooling (keep gradle/wrapper and Room schemas)
 .gradle/
 .kotlin/
