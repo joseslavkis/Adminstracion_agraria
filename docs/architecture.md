@@ -14,7 +14,7 @@ Monolito modular Android, local-first y de uso individual ([ADR 0001](adr/0001-n
 | Módulo | Responsabilidad | Puede depender de |
 |---|---|---|
 | `:app` | Aplicación, composición de dependencias, navegación Compose y adaptadores de entrada | `:core:domain`, `:core:data`, `:core:designsystem` |
-| `:core:domain` | Entidades, reglas, casos de uso y contratos en Kotlin JVM puro | Biblioteca estándar de Kotlin |
+| `:core:domain` | Entidades, reglas, casos de uso y contratos en Kotlin JVM puro | Biblioteca estándar de Kotlin y Coroutines para contratos `Flow` |
 | `:core:data` | Implementaciones de persistencia e integraciones, con mappers y DAOs cuando se adopte Room | `:core:domain` |
 | `:core:designsystem` | Tokens y componentes visuales reutilizables con Compose y Material 3, independientes del dominio | Nada del núcleo |
 
