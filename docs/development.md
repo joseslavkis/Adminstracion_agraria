@@ -8,7 +8,7 @@ Guía técnica de la Fase 0: cómo construir, probar y entregar Agro Mobile sin 
 |---|---|---|
 | JDK | 21 | Instalado en el entorno auditado; `compileOptions`/toolchain alineados |
 | Gradle Wrapper | 9.9.4 | `gradle/wrapper/gradle-wrapper.properties` fija URL y SHA-256; verificar el JAR contra gradle.org |
-| AGP | 9.2.1 | Soporta API 37 y el Gradle fijado |
+| AGP | 9.5.3 | Soporta API 37 y el Gradle fijado |
 | Kotlin | 2.4.20 | Plugin Kotlin Android/JVM explícito; solo stdlib en runtime |
 | Android SDK | Platform 37.0, Build Tools 36.0.0, Platform-Tools 37.0.3 | Requiere licencias aceptadas; `ANDROID_HOME` o `local.properties` local |
 | SDK de la app | `minSdk 34`, `compileSdk/targetSdk 37` | Android 14 mínimo por el dispositivo objetivo; sin validación física aún |
