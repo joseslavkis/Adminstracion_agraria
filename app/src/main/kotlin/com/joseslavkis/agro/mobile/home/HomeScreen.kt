@@ -20,6 +20,7 @@ import com.joseslavkis.agro.mobile.FLOW_STOP_TIMEOUT_MS
 import com.joseslavkis.agro.mobile.LoadState
 import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.designsystem.AgroEmptyState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroPrimaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSecondaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
@@ -55,6 +56,7 @@ class HomeViewModel(
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
+    onAddField: () -> Unit,
     onOpenFields: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -77,6 +79,7 @@ fun HomeScreen(
 
             LoadState.Empty -> {
                 AgroEmptyState(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_body))
+                AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField)
             }
 
             is LoadState.Content -> {
@@ -90,6 +93,7 @@ fun HomeScreen(
                     color = colors.onSurfaceVariant,
                     style = type.bodyLarge,
                 )
+                AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField)
                 AgroSecondaryButton(stringResource(R.string.action_open_fields), onOpenFields)
             }
 

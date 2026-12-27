@@ -3,8 +3,8 @@
 Aplicación Android nativa para la administración agropecuaria de uso individual. Debe funcionar sin conexión y conservar los datos del productor durante años.
 
 La aplicación abre `Inicio` sin autenticación con el tema Tinta. `Inicio` y `Mis campos` consultan los campos guardados
-localmente; el alta, detalle y edición todavía no están integrados. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y
-la [compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
+localmente y permiten crear campos agrícolas, ganaderos o mixtos; detalle y edición todavía no están integrados. Ver
+[estado y alcance](AGENTS.md#estado-y-alcance) y la [compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
 
 ## Desarrollo
 
