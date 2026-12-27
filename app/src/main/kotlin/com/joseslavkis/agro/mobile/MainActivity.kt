@@ -13,8 +13,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val transparentBars = SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
         enableEdgeToEdge(statusBarStyle = transparentBars, navigationBarStyle = transparentBars)
+        val repository = (application as AgroApplication).container.fieldRepository
         setContent {
-            AgroTheme { AgroApp() }
+            AgroTheme { AgroApp(repository) }
         }
     }
 }

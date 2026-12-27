@@ -1,0 +1,104 @@
+package com.joseslavkis.agro.mobile.fields
+
+import com.joseslavkis.agro.mobile.core.domain.fields.Field
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
+import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.createField
+import com.joseslavkis.agro.mobile.core.domain.fields.editField
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+
+class FakeFieldRepository(
+    initialFields: List<Field> = emptyList(),
+    private val clock: Clock = Clock.fixed(Instant.parse("2026-12-26T12:00:00Z"), ZoneOffset.UTC),
+) : FieldRepository {
+    data class CreateRequest(
+        val id: FieldId,
+        val values: FieldValues,
+    )
+
+    private val stored = MutableStateFlow(initialFields)
+    val createRequests = mutableListOf<CreateRequest>()
+    var fieldsFailure: Exception? = null
+    var createFailure: Exception? = null
+    var rejection: FieldSaveRejection? = null
+    var createGate: CompletableDeferred<FieldSaveResult>? = null
+
+    override fun fields(): Flow<List<Field>> =
+        flow {
+            fieldsFailure?.let { throw it }
+            emitAll(stored)
+        }
+
+    override fun field(id: FieldId): Flow<Field?> = stored.map { fields -> fields.firstOrNull { it.id == id } }
+
+    override fun count(): Flow<Int> =
+        flow {
+            fieldsFailure?.let { throw it }
+            emitAll(stored.map { it.size })
+        }
+
+    override fun totalArea(): Flow<Hectares?> =
+        flow {
+            fieldsFailure?.let { throw it }
+            emitAll(
+                stored.map { fields ->
+                    fields.takeIf { it.isNotEmpty() }?.let { present -> present.map { it.area }.reduce(Hectares::plus) }
+                },
+            )
+        }
+
+    override suspend fun create(
+        id: FieldId,
+        values: FieldValues,
+    ): FieldSaveResult {
+        createRequests += CreateRequest(id, values)
+        return createGate?.await()
+            ?: createFailure?.let { throw it }
+            ?: rejection?.let { FieldSaveResult.Rejected(it) }
+            ?: run {
+                val existing = stored.value.firstOrNull { it.id == id }
+                createField(existing, id, values, clock.instant()).also { result ->
+                    if (result is FieldSaveResult.Saved && existing == null) {
+                        stored.value = stored.value + result.field
+                    }
+                }
+            }
+    }
+
+    override suspend fun edit(
+        id: FieldId,
+        values: FieldValues,
+    ): FieldSaveResult = editField(stored.value.firstOrNull { it.id == id }, id, values, clock.instant())
+}
+
+fun testField(
+    id: String,
+    name: String,
+    area: String,
+    agriculture: Boolean,
+    livestock: Boolean,
+): Field =
+    Field.create(
+        id = requireNotNull(FieldId.parse(id)),
+        values =
+            FieldValues(
+                name = requireNotNull(FieldName.parse(name)),
+                area = requireNotNull(Hectares.parse(area)),
+                activities = requireNotNull(FieldActivities.of(agriculture, livestock)),
+            ),
+        at = Instant.parse("2026-12-26T12:00:00Z"),
+    )

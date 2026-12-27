@@ -6,9 +6,10 @@ modificarlo, copiar datos ni reutilizar credenciales.
 
 ## Estado y alcance
 
-- La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. La persistencia Room de Campos usa el
-  esquema v1 exportado; su interfaz, la interfaz de actualizaciones, recuperación e instalación desde la UI siguen
-  pendientes. El workflow de release solo publica con autorización explícita y entorno protegido.
+- La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. `Inicio` y `Mis campos` consultan la
+  persistencia Room de Campos, con esquema v1 exportado; el alta, detalle y edición, la interfaz de actualizaciones,
+  recuperación e instalación desde la UI siguen pendientes. El workflow de release solo publica con autorización
+  explícita y entorno protegido.
 - No avanzar de fase sin autorización explícita. Priorizar recuperación y navegación accesible antes de habilitar
   datos reales o ampliar los dominios.
 
