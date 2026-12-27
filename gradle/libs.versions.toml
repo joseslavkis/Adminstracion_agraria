@@ -2,6 +2,10 @@
 agp = "9.5.3"
 kotlin = "2.5.0"
 coroutines = "1.9.0"
+room = "2.8.5"
+ksp = "2.3.16"
+robolectric = "4.18.1"
+robolectricSdk = "14-robolectric-10818077-i7"
 jsonTest = "20250517"
 compileSdk = "37"
 minSdk = "34"
@@ -16,9 +20,14 @@ android-application = { id = "com.android.application", version.ref = "agp" }
 android-library = { id = "com.android.library", version.ref = "agp" }
 kotlin-jvm = { id = "org.jetbrains.kotlin.jvm", version.ref = "kotlin" }
 kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 
 [libraries]
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }
+room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
+room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
+robolectric-sdk = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricSdk" }
 json-test = { module = "org.json:json", version.ref = "jsonTest" }
 androidx-activity-compose = { group = "androidx.activity", name = "activity-compose", version.ref = "activityCompose" }
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }

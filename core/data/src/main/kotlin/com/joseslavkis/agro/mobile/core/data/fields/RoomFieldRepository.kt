@@ -1,0 +1,121 @@
+package com.joseslavkis.agro.mobile.core.data.fields
+
+import androidx.room.withTransaction
+import com.joseslavkis.agro.mobile.core.data.AgroDatabase
+import com.joseslavkis.agro.mobile.core.domain.fields.Field
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
+import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.createField
+import com.joseslavkis.agro.mobile.core.domain.fields.editField
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+import java.time.Clock
+import java.time.Instant
+
+/**
+ * Room-backed [FieldRepository]. [Instant] timestamps persist losslessly as epoch seconds and
+ * nanoseconds; writes execute the domain decision and persistence in one transaction.
+ */
+class RoomFieldRepository(
+    private val database: AgroDatabase,
+    private val clock: Clock = Clock.systemUTC(),
+) : FieldRepository {
+    private val dao = database.fieldDao()
+
+    override fun fields(): Flow<List<Field>> = dao.fields().map { rows -> rows.map(FieldEntity::toField) }
+
+    override fun field(id: FieldId): Flow<Field?> = dao.field(id.value).map { it?.toField() }
+
+    override fun count(): Flow<Int> = dao.count()
+
+    override fun totalArea(): Flow<Hectares?> =
+        dao.totalAreaSquareMeters().map { total ->
+            total?.let { squareMeters ->
+                Hectares.fromSquareMeters(squareMeters)
+                    ?: error("Stored total field area must be positive")
+            }
+        }
+
+    override suspend fun create(
+        id: FieldId,
+        values: FieldValues,
+    ): FieldSaveResult =
+        database.withTransaction {
+            val existing = dao.find(id.value)?.toField()
+            when (val result = createField(existing, id, values, clock.instant())) {
+                is FieldSaveResult.Saved -> {
+                    if (existing == null) dao.insert(result.field.toEntity())
+                    result
+                }
+
+                is FieldSaveResult.Rejected -> {
+                    result
+                }
+            }
+        }
+
+    override suspend fun edit(
+        id: FieldId,
+        values: FieldValues,
+    ): FieldSaveResult =
+        database.withTransaction {
+            val existing = dao.find(id.value)?.toField()
+            when (val result = editField(existing, id, values, clock.instant())) {
+                is FieldSaveResult.Saved -> {
+                    if (existing != null && result.field != existing) {
+                        val updated = dao.update(result.field.toEntity())
+                        if (updated == 1) result else FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
+                    } else {
+                        result
+                    }
+                }
+
+                is FieldSaveResult.Rejected -> {
+                    result
+                }
+            }
+        }
+}
+
+private fun FieldEntity.toField(): Field =
+    Field(
+        id = FieldId.parse(id) ?: error("Stored field id must not be blank"),
+        name = FieldName.parse(name) ?: error("Stored field name must not be blank"),
+        area =
+            Hectares.fromSquareMeters(areaSquareMeters)
+                ?: error("Stored field area must be positive"),
+        activities =
+            FieldActivities.of(agriculture, livestock)
+                ?: error("Stored field must have at least one productive activity"),
+        createdAt = storedInstant(createdAtSeconds, createdAtNanos),
+        modifiedAt = storedInstant(modifiedAtSeconds, modifiedAtNanos),
+    )
+
+private fun Field.toEntity(): FieldEntity =
+    FieldEntity(
+        id = id.value,
+        name = name.value,
+        areaSquareMeters = area.squareMeters,
+        agriculture = activities.agriculture,
+        livestock = activities.livestock,
+        createdAtSeconds = createdAt.epochSecond,
+        createdAtNanos = createdAt.nano,
+        modifiedAtSeconds = modifiedAt.epochSecond,
+        modifiedAtNanos = modifiedAt.nano,
+    )
+
+private fun storedInstant(
+    seconds: Long,
+    nanos: Int,
+): Instant {
+    require(nanos in 0..MAX_NANOS) { "Stored timestamp nanoseconds are out of range" }
+    return Instant.ofEpochSecond(seconds, nanos.toLong())
+}
+
+private const val MAX_NANOS = 999_999_999
