@@ -9,10 +9,15 @@ fecha de creación. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
 
 Desde `Inicio` → `Actualizaciones` se consulta la versión instalada y se buscan releases públicas de
 `joseslavkis/Adminstracion_agraria` sin tokens. Al abrir la app puede comprobarse una actualización como máximo una vez
-cada 24 horas, en segundo plano y sin bloquear el inicio ni el uso offline; la comprobación manual sigue disponible. La
-descarga y la instalación siempre las confirma el usuario, conservan SQLite y el resto de los datos privados, y usan
-HTTPS con verificación de tamaño, SHA-256, `applicationId`, versión, compatibilidad, firma y un único certificado
-coincidente con el instalado. Las compilaciones de depuración no consultan el canal oficial.
+cada 24 horas entre comprobaciones exitosas, con reintentos acotados para fallos transitorios, en segundo plano y sin
+bloquear el inicio ni el uso offline; la comprobación manual sigue disponible. Si hay una actualización, un aviso no
+intrusivo aparece en el shell desde cualquier pantalla y, si la app quedó en segundo plano al terminar la consulta,
+puede mostrarse una notificación nativa Android (canal propio, deduplicada por `versionCode`, permiso
+`POST_NOTIFICATIONS` contextual) que abre `Actualizaciones`. `Actualizaciones` también permite activar notificaciones
+voluntariamente sin esperar una oferta pendiente y abre los ajustes del sistema si el permiso o el canal fueron
+desactivados. La descarga y la instalación siempre las confirma el usuario, conservan SQLite y el resto de los datos
+privados, y usan HTTPS con verificación de tamaño, SHA-256, `applicationId`, versión, compatibilidad, firma y un único
+certificado coincidente con el instalado. Las compilaciones de depuración no consultan el canal oficial.
 
 ## Desarrollo
 

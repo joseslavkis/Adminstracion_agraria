@@ -37,6 +37,7 @@ fun UpdatesScreen(
     viewModel: UpdatesViewModel,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    notificationOptIn: NotificationOptInState = NotificationOptInState(),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -63,6 +64,7 @@ fun UpdatesScreen(
         Message(versionText, versionColor, MaterialTheme.typography.titleMedium)
         if (state.configured) {
             CheckAction(state, viewModel)
+            NotificationOptInActionButton(notificationOptIn)
             PhaseSection(state.phase, viewModel)
             if (state.phase is UpdatePhase.Downloaded) {
                 InstallSection(

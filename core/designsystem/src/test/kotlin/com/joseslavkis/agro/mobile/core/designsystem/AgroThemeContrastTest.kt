@@ -16,6 +16,12 @@ class AgroThemeContrastTest {
                 Triple("onSurface / surface", scheme.onSurface to scheme.surface, 7.0),
                 Triple("onPrimary / primary", scheme.onPrimary to scheme.primary, 7.0),
                 Triple("onSurfaceVariant / background", scheme.onSurfaceVariant to scheme.background, 4.5),
+                Triple(
+                    "onSurfaceVariant / surfaceContainerHigh",
+                    scheme.onSurfaceVariant to scheme.surfaceContainerHigh,
+                    4.5,
+                ),
+                Triple("onBackground / surfaceContainerHigh", scheme.onBackground to scheme.surfaceContainerHigh, 7.0),
                 Triple("error / background", scheme.error to scheme.background, 7.0),
                 Triple("onError / error", scheme.onError to scheme.error, 4.5),
                 Triple("success / background", extended.success to scheme.background, 7.0),

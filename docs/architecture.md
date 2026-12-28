@@ -79,15 +79,22 @@ comparte el estado con la búsqueda manual, que sigue disponible aunque haya una
 respeta los límites del proveedor. `UpdateAlerts` decide entre aviso interno y notificación nativa según
 `ForegroundTracker`, persiste por `versionCode` la última versión notificada y el aviso pospuesto, publica en el canal
 propio `updates` con `NotificationManager` y una `PendingIntent` explícita que abre `Actualizaciones`, y cancela
-notificaciones obsoletas, al volver a primer plano o cuando una oferta deja de estar disponible o fue pospuesta. La
-`PendingIntent` es inmutable y `MainActivity` `singleTop` consume la acción de apertura una sola vez, incluso al
-restaurar estado guardado, navegando a `Actualizaciones` sin descartar el formulario que quedó detrás. El trabajo sigue
-en el ámbito de aplicación, sin WorkManager, servicios permanentes ni polling. `AgroContainer` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria`
+notificaciones obsoletas, al volver a primer plano o cuando una oferta deja de estar disponible o fue pospuesta. El
+trabajo sigue en el ámbito de aplicación, sin WorkManager, servicios permanentes ni polling. `AgroContainer` toma el
+repositorio publicado de `joseslavkis/Adminstracion_agraria`
 desde el recurso `update_repository`; las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras
 que cualquier variante release no depurable puede configurar un canal controlado con ese recurso sin casos especiales por
-`applicationId`. `UpdatesViewModel` coordina la descarga y la instalación; `Inicio` solo muestra un aviso cuando existe una
-versión disponible y nunca un error permanente por falta de conexión o de releases. No hay polling ni workers
-permanentes.
+`applicationId`. `UpdatesViewModel` coordina la descarga y la instalación y conserva la oferta visible aunque una
+comprobación manual falle de forma transitoria. `AgroApp` centraliza el aviso de `UpdateAlerts` en el shell, visible
+desde cualquier pantalla excepto `Actualizaciones`, sin modales ni duplicar el aviso; permite abrir `Actualizaciones` y
+posponerlo por `versionCode` sin borrar la oferta; `Actualizaciones` permite activar notificaciones de forma voluntaria
+aunque no haya una oferta pendiente, solicita `POST_NOTIFICATIONS` una única vez sin insistir y, si el permiso fue
+rechazado o revocado o el canal está desactivado, abre los ajustes del sistema; si no se conceden se conservan los
+avisos internos. La disponibilidad se recalcula al volver a primer plano. Nunca aparece un error permanente en el shell
+por falta de conexión o de releases. La comprobación oportunista no garantiza continuar tras la muerte del proceso: al
+reabrir se aplica de nuevo la política. La `PendingIntent` es inmutable y `MainActivity` `singleTop` consume la acción
+de apertura una sola vez, incluso ante recreación con estado guardado, navegando a `Actualizaciones` sin descartar el
+formulario que quedó detrás. No hay polling ni workers permanentes.
 
 Incorporar capacidades externas o reemplazables con un caso de uso real, contratos del dominio e implementaciones en datos/app:
 

@@ -2,13 +2,8 @@
 
 package com.joseslavkis.agro.mobile.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,9 +28,6 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroWordmark
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.displayText
-import com.joseslavkis.agro.mobile.updates.UpdateMonitor
-import com.joseslavkis.agro.mobile.updates.UpdateNotice
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -49,7 +41,6 @@ data class HomeSummary(
 
 class HomeViewModel(
     fieldRepository: FieldRepository,
-    private val updates: UpdateMonitor? = null,
 ) : ViewModel() {
     val uiState: StateFlow<LoadState<HomeSummary>> =
         fieldRepository
@@ -68,9 +59,6 @@ class HomeViewModel(
                 }
             }.catch { emit(LoadState.Error) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
-
-    val updateNotice: StateFlow<UpdateNotice?> =
-        updates?.notice ?: MutableStateFlow(null)
 }
 
 @Composable
@@ -82,7 +70,6 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val notice by viewModel.updateNotice.collectAsStateWithLifecycle()
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     AgroScreen(modifier) {
@@ -122,45 +109,10 @@ fun HomeScreen(
                 Text(stringResource(R.string.fields_load_error), color = colors.error, style = type.bodyLarge)
             }
         }
-        notice?.let { UpdateNoticeCard(it, onOpenUpdates) }
         if (state is LoadState.Content || state == LoadState.Error) {
             AgroSecondaryButton(stringResource(R.string.action_open_fields), onOpenFields)
         }
         AgroSecondaryButton(stringResource(R.string.updates_title), onOpenUpdates)
         Spacer(Modifier.height(AgroSpacing.xl))
-    }
-}
-
-@Composable
-private fun UpdateNoticeCard(
-    notice: UpdateNotice,
-    onOpenUpdates: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .background(colors.surfaceContainerHigh, MaterialTheme.shapes.small)
-                .padding(AgroSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
-    ) {
-        Text(
-            stringResource(R.string.home_update_available_title, notice.available.versionName),
-            Modifier.semantics { heading() },
-            color = colors.onBackground,
-            style = type.titleMedium,
-        )
-        Text(
-            stringResource(
-                R.string.home_update_available_body,
-                notice.installedVersionName,
-                notice.installedVersionCode,
-            ),
-            color = colors.onSurfaceVariant,
-            style = type.bodyLarge,
-        )
-        AgroSecondaryButton(stringResource(R.string.home_update_available_action), onOpenUpdates)
     }
 }

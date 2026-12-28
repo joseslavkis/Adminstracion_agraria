@@ -1,17 +1,21 @@
 package com.joseslavkis.agro.mobile.updates
 
+import android.Manifest
 import android.content.pm.ApplicationInfo
 import com.joseslavkis.agro.mobile.AgroContainer
 import com.joseslavkis.agro.mobile.R
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -33,5 +37,16 @@ class UpdatesContainerTest {
         } finally {
             context.applicationInfo.flags = originalFlags
         }
+    }
+
+    @Test
+    fun updateNotificationAvailabilityTracksRuntimePermission() {
+        val context = RuntimeEnvironment.getApplication()
+        shadowOf(context).denyPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        val container = AgroContainer(context)
+        assertFalse(container.areUpdateNotificationsAvailable())
+
+        shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
+        assertTrue(container.areUpdateNotificationsAvailable())
     }
 }
