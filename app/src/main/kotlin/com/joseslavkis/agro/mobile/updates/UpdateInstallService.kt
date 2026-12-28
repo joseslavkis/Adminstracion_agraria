@@ -121,24 +121,38 @@ internal fun installFailureForStatus(status: Int): InstallFailure =
         }
     }
 
+interface UpdateInstaller {
+    val state: StateFlow<InstallState>
+
+    val canRequestPackageInstalls: Boolean
+
+    fun permissionSettingsIntent(): Intent
+
+    fun install(
+        update: DownloadedUpdate,
+        installed: InstalledApp,
+    ): Boolean
+}
+
 class UpdateInstallService(
     context: Context,
     private val verifier: UpdateArtifactVerifier = UpdateArtifactVerifier(AndroidApkInspector(context)),
-) : AutoCloseable {
+) : UpdateInstaller,
+    AutoCloseable {
     private val appContext = context.applicationContext
     private val packageManager = appContext.packageManager
     private val _state = MutableStateFlow<InstallState>(InstallState.Idle)
-    val state: StateFlow<InstallState> = _state.asStateFlow()
+    override val state: StateFlow<InstallState> = _state.asStateFlow()
     private var resultReceiver: BroadcastReceiver? = null
 
-    val canRequestPackageInstalls: Boolean
+    override val canRequestPackageInstalls: Boolean
         get() = packageManager.canRequestPackageInstalls()
 
-    fun permissionSettingsIntent(): Intent =
+    override fun permissionSettingsIntent(): Intent =
         Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
             .setData(Uri.parse("package:${appContext.packageName}"))
 
-    fun install(
+    override fun install(
         update: DownloadedUpdate,
         installed: InstalledApp,
     ): Boolean {

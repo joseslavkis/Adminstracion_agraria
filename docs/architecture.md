@@ -50,6 +50,10 @@ emisiones del repositorio.
 
 La comprobación de actualizaciones usa contratos internos: el dominio selecciona y verifica artefactos, `:core:data` inspecciona APKs locales y consulta GitHub Releases públicamente con HTTPS, caché condicional y límites de consulta, sin tokens. La descarga HTTPS escribe un archivo temporal privado, valida tamaño y SHA-256 por streaming, respeta cancelación y límites y elimina parciales. La instalación usa `PackageInstaller` con confirmación obligatoria y permiso de fuentes desconocidas; la interfaz de actualizaciones sigue pendiente y no hay backend ni servidor auxiliar.
 
+`AgroContainer` crea las dependencias de actualizaciones bajo demanda. `UpdatesViewModel` coordina la consulta,
+la descarga y la instalación sin iniciar descargas automáticas. Sin un repositorio público de distribución autorizado,
+la consulta queda deshabilitada y el acceso a Campos no depende de la red.
+
 Incorporar capacidades externas o reemplazables con un caso de uso real, contratos del dominio e implementaciones en datos/app:
 
 - Ejecución local y asíncrona cuando la capacidad lo permita (OCR, procesamiento de imágenes, reportes, exportación), con cancelación y errores explícitos.
