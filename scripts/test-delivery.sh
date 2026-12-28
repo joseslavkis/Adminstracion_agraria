@@ -3,9 +3,8 @@
 set -euo pipefail
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-mkdir -p "$work/gradle/wrapper" "$work/docs/operations"
+mkdir -p "$work/gradle/wrapper"
 cp -R .github scripts gradle.properties "$work/"
-cp docs/operations/ci-cd.md "$work/docs/operations/"
 cp gradle/wrapper/gradle-wrapper.properties "$work/gradle/wrapper/"
 cd "$work"
 
@@ -28,6 +27,42 @@ for file in .github/workflows/{ci,release}.yml; do
     reject sh scripts/check-delivery.sh
     mv original "$file"
 done
+
+mutate_workflow() {
+    local file=$1 change=$2
+    cp "$file" original
+    sed "$change" original > "$file"
+    if cmp -s original "$file"; then
+        echo "Workflow mutation did not apply: $file" >&2
+        exit 1
+    fi
+    reject sh scripts/check-delivery.sh
+    mv original "$file"
+}
+
+ci=.github/workflows/ci.yml
+release=.github/workflows/release.yml
+mutate_workflow "$ci" 's/pull_request:/pull_request_target:/'
+mutate_workflow "$ci" '/^on:/,/^  workflow_dispatch:$/c\
+on: [pull_request_target, push, workflow_dispatch]
+'
+mutate_workflow "$ci" '/^on:/,/^  workflow_dispatch:$/c\
+on: pull_request_target
+'
+mutate_workflow "$ci" 's/persist-credentials: false/persist-credentials: true/'
+mutate_workflow "$ci" 's/contents: read/contents: write/'
+mutate_workflow "$ci" 's/actions\/checkout@[^ ]*/actions\/checkout@v7/'
+mutate_workflow "$ci" 's/timeout-minutes: 45/continue-on-error: true/'
+mutate_workflow "$ci" "s/sh scripts\\/check-delivery.sh/echo \"\${{ toJSON(secrets) }}\"/"
+mutate_workflow "$ci" 's/if: always()/if: secrets.DELIVERY_TEST_PLACEHOLDER != null/'
+mutate_workflow "$release" 's/  workflow_dispatch:/  push:\
+  workflow_dispatch:/'
+mutate_workflow "$release" 's/name: release$/name: staging/'
+mutate_workflow "$release" 's/needs: verify/needs: verify\
+    permissions: write-all/'
+mutate_workflow "$release" 's/if: inputs.publish \&\& /if: /'
+mutate_workflow "$release" "s/PUBLISH_REQUESTED: .*/PUBLISH_REQUESTED: \${{ secrets[\"ANDROID_KEYSTORE_BASE64\"] }}/"
+mutate_workflow "$release" "s/vars.ANDROID_RELEASE_PUBLICATION_ENABLED/inputs.publish/"
 
 cp gradle.properties original
 for invalid in appVersionName=1.2.3-01 appVersionCode=0; do
