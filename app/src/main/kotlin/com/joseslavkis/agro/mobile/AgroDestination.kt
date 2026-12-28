@@ -7,9 +7,11 @@ import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
@@ -69,6 +71,7 @@ enum class AgroDestination(
     fun withFieldId(id: FieldId): String = route.replace("{$FIELD_ID_ARG}", Uri.encode(id.value))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AgroApp(
     repository: FieldRepository,
@@ -82,7 +85,7 @@ fun AgroApp(
     OpenUpdatesEffect(openUpdatesRequests, navigator)
     val notice by (noticeUi?.notice ?: emptyNotice).collectAsStateWithLifecycle()
     val entry by navController.currentBackStackEntryAsState()
-    val visibleNotice = notice.takeIf { entry?.destination?.route != AgroDestination.Updates.route }
+    val visibleNotice = visibleUpdateNotice(notice, entry?.destination?.route, WindowInsets.isImeVisible)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -107,6 +110,12 @@ fun AgroApp(
         }
     }
 }
+
+internal fun visibleUpdateNotice(
+    notice: UpdateNotice?,
+    route: String?,
+    imeVisible: Boolean,
+): UpdateNotice? = notice?.takeIf { route != AgroDestination.Updates.route && !imeVisible }
 
 @Composable
 private fun ColumnScope.AgroNavHost(

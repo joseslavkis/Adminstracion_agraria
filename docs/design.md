@@ -43,7 +43,7 @@ interrumpan formularios. El aviso indica la versión disponible y la instalada, 
 forma voluntaria aunque no haya una oferta pendiente; la solicitud de permiso es única y contextual, respeta el rechazo
 y, si el permiso o el canal fue desactivado, la acción abre los ajustes del sistema; sin permiso se conservan los avisos
 internos. Al volver a primer plano se cancela cualquier notificación nativa redundante. Abrir desde la notificación lleva
-a `Actualizaciones` sin descartar el formulario que quedó en segundo plano: al volver se conserva el borrador. Sin
+a `Actualizaciones` sin descartar el formulario que quedó en segundo plano: al volver se conserva el borrador. Mientras el teclado está visible, el aviso del shell se oculta temporalmente para no restar espacio al formulario activo; al cerrarse reaparece y la oferta sigue disponible en `Actualizaciones`. Aun con texto al 200 % conserva el contenido completo y las acciones sin recortes. Sin
 conexión o sin releases no aparece como error permanente en el shell. La oferta disponible se conserva al reabrir la
 aplicación dentro del cooldown y se descarta si la versión instalada ya la alcanzó o deja de ser válida.
 `Actualizaciones` muestra la versión instalada, la disponible y las novedades; la búsqueda manual sigue disponible
