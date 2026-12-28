@@ -46,6 +46,17 @@ emisiones del repositorio.
 - Datos remotos opcionales (clima, cotizaciones) son enriquecimiento: se cachean con timestamp UTC, fuente y versión; tienen TTL, timeout de lectura, reintentos acotados y estados explícitos `vigente`, `obsoleto` y `ausente`. Un fallo de red no bloquea tareas locales ni sobrescribe datos del usuario.
 - La interfaz futura debe mostrar la antigüedad del dato remoto y permitir reintento manual; no hacer polling ni trabajo de red en segundo plano no solicitado.
 
+## Notificaciones y estado en primer plano
+
+Las notificaciones nativas usan una capa reutilizable en `:app` (`NotificationPublisher`, `AppNotification` y
+`NotificationChannelSpec`) sobre `NotificationManager`: cada función registra su propio canal, construye un contenido
+tipado con icono, texto, acción y `PendingIntent` explícito, y publica o cancela con un identificador estable. La capa
+comprueba `POST_NOTIFICATIONS`, el estado general de notificaciones y el canal antes de publicar. `ForegroundTracker`
+sigue el ciclo de vida de las actividades del único proceso y `NotificationPermissionManager` persiste en preferencias
+privadas de la app una única solicitud de permiso para no insistir. Las actualizaciones consumen esta capa común y
+conservan su propia deduplicación por `versionCode`; la decisión, el contenido y la persistencia del aviso siguen
+siendo responsabilidad de actualizaciones, no de la plataforma genérica.
+
 ## Actualizaciones e integraciones
 
 La comprobación de actualizaciones usa contratos internos: el dominio selecciona y verifica artefactos
