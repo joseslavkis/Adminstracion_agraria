@@ -15,7 +15,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = transparentBars, navigationBarStyle = transparentBars)
         val container = (application as AgroApplication).container
         setContent {
-            AgroTheme { AgroApp(container.fieldRepository, container::createUpdatesViewModel) }
+            AgroTheme {
+                AgroApp(container.fieldRepository, container::createUpdatesViewModel, container.updateMonitor)
+            }
         }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        (application as AgroApplication).container.checkUpdatesOnOpen()
     }
 }

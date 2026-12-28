@@ -7,14 +7,22 @@ import com.joseslavkis.agro.mobile.core.domain.updates.PublishedRelease
 import com.joseslavkis.agro.mobile.core.domain.updates.ReleaseFeed
 import com.joseslavkis.agro.mobile.core.domain.updates.ReleaseSource
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateChannel
+import com.joseslavkis.agro.mobile.core.domain.updates.UpdateCheckRecord
+import com.joseslavkis.agro.mobile.core.domain.updates.UpdateCheckStore
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateDownloadResult
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateDownloader
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateMetadata
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateService
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+import kotlin.coroutines.CoroutineContext
 
 internal const val TEST_FINGERPRINT = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
 
@@ -63,6 +71,61 @@ internal class ControlledReleaseSource(
     override suspend fun published(channel: UpdateChannel): ReleaseFeed {
         channels += channel
         return feed
+    }
+}
+
+internal class SuspendingReleaseSource(
+    var feed: ReleaseFeed = ReleaseFeed.Published(emptyList()),
+) : ReleaseSource {
+    val channels = mutableListOf<UpdateChannel>()
+    var calls = 0
+    var gate: CompletableDeferred<Unit>? = null
+
+    override suspend fun published(channel: UpdateChannel): ReleaseFeed {
+        calls += 1
+        channels += channel
+        gate?.await()
+        return feed
+    }
+}
+
+internal class MutableClock(
+    var now: Instant,
+) : Clock() {
+    override fun getZone(): ZoneId = ZoneOffset.UTC
+
+    override fun withZone(zone: ZoneId): Clock = this
+
+    override fun instant(): Instant = now
+}
+
+internal class InMemoryUpdateCheckStore(
+    var record: UpdateCheckRecord = UpdateCheckRecord(),
+) : UpdateCheckStore {
+    val writes = mutableListOf<UpdateCheckRecord>()
+
+    override fun read(): UpdateCheckRecord = record
+
+    override fun write(record: UpdateCheckRecord) {
+        this.record = record
+        writes += record
+    }
+}
+
+internal class QueuedDispatcher : CoroutineDispatcher() {
+    private val tasks = ArrayDeque<Runnable>()
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) {
+        tasks.addLast(block)
+    }
+
+    fun drain() {
+        while (tasks.isNotEmpty()) {
+            tasks.removeFirst().run()
+        }
     }
 }
 
@@ -121,3 +184,5 @@ internal fun testDependencies(
         installer = installer,
         ioDispatcher = ioDispatcher,
     )
+
+internal const val UPDATE_REPOSITORY = "joseslavkis/Adminstracion_agraria"

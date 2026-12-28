@@ -1,5 +1,6 @@
 package com.joseslavkis.agro.mobile.updates
 
+import com.joseslavkis.agro.mobile.updateRepositoryFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -66,5 +67,28 @@ class UpdatesCompositionTest {
         assertSame(downloader, dependencies.downloader)
         assertSame(installer, dependencies.installer)
         assertTrue(UpdatesViewModel(dependencies).uiState.value.configured)
+    }
+
+    @Test
+    fun appConsumesTheAuthorizedPublicProjectRepository() {
+        val dependencies =
+            createUpdateDependencies(
+                repository = UPDATE_REPOSITORY,
+                installed = testInstalledVersion(),
+                downloader = ControlledDownloader(),
+                installer = ControlledInstaller(),
+            )
+
+        assertNotNull(dependencies.service)
+        assertTrue(UpdatesViewModel(dependencies).uiState.value.configured)
+    }
+
+    @Test
+    fun debugBuildsDisableFeedWhileNonDebugBuildsUseConfiguredControlledChannel() {
+        assertEquals(UPDATE_REPOSITORY, updateRepositoryFor(debuggable = false, configured = UPDATE_REPOSITORY))
+        assertNull(updateRepositoryFor(debuggable = true, configured = UPDATE_REPOSITORY))
+        assertNull(updateRepositoryFor(debuggable = false, configured = "  "))
+        assertNull(updateRepositoryFor(debuggable = false, configured = null))
+        assertEquals("owner/controlled", updateRepositoryFor(debuggable = false, configured = " owner/controlled "))
     }
 }

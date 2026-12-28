@@ -116,6 +116,11 @@ class UpdateService(
     }
 }
 
+fun UpdateMetadata.validFor(installed: InstalledApp): UpdateMetadata? =
+    PublishedRelease("v$versionName", prerelease = false, metadata = this)
+        .validatedFor(installed)
+        ?.takeIf { it.versionCode > installed.versionCode && it.minSdk <= installed.sdk }
+
 private const val VERSION_NUMBER = "(?:0|[1-9][0-9]*)"
 private const val MAX_VERSION_CODE = 2_100_000_000L
 private val prereleaseId = "(?:$VERSION_NUMBER|[0-9]*[A-Za-z-][A-Za-z0-9-]*)"

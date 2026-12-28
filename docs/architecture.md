@@ -46,13 +46,29 @@ emisiones del repositorio.
 - Datos remotos opcionales (clima, cotizaciones) son enriquecimiento: se cachean con timestamp UTC, fuente y versión; tienen TTL, timeout de lectura, reintentos acotados y estados explícitos `vigente`, `obsoleto` y `ausente`. Un fallo de red no bloquea tareas locales ni sobrescribe datos del usuario.
 - La interfaz futura debe mostrar la antigüedad del dato remoto y permitir reintento manual; no hacer polling ni trabajo de red en segundo plano no solicitado.
 
-## Integraciones y servicios futuros
+## Actualizaciones e integraciones
 
-La comprobación de actualizaciones usa contratos internos: el dominio selecciona y verifica artefactos, `:core:data` inspecciona APKs locales y consulta GitHub Releases públicamente con HTTPS, caché condicional y límites de consulta, sin tokens. La descarga HTTPS escribe un archivo temporal privado, valida tamaño y SHA-256 por streaming, respeta cancelación y límites y elimina parciales. La instalación usa `PackageInstaller` con confirmación obligatoria y permiso de fuentes desconocidas; no hay backend ni servidor auxiliar.
+La comprobación de actualizaciones usa contratos internos: el dominio selecciona y verifica artefactos
+(`UpdateService`, `UpdateCheckPolicy`); `:core:data` inspecciona APKs locales y consulta las releases públicas de
+`joseslavkis/Adminstracion_agraria` por HTTPS con caché condicional y límites de consulta, sin tokens. La descarga
+HTTPS escribe un archivo temporal privado, valida tamaño y SHA-256 por streaming, respeta cancelación y límites y
+elimina parciales. La instalación usa `PackageInstaller` con confirmación obligatoria y permiso de fuentes
+desconocidas; no hay backend ni servidor auxiliar.
 
-`AgroContainer` crea las dependencias de actualizaciones bajo demanda. `UpdatesViewModel` coordina la consulta,
-la descarga y la instalación sin iniciar descargas automáticas. Sin un repositorio público de distribución autorizado,
-la consulta queda deshabilitada y el acceso a Campos no depende de la red.
+`AgroContainer` crea las dependencias de actualizaciones y un `UpdateMonitor` compartido con dependencias perezosas que
+se resuelven en E/S. La comprobación automática se lanza al pasar la aplicación a primer plano (`onStart`) de forma
+asíncrona, solo sobre el canal estable y como máximo una vez cada 24 horas; no bloquea el inicio, no impide operar
+offline ni descarga APKs sin consentimiento. El monitor persiste en preferencias privadas la hora del último intento
+automático, el `retryAt` de los rate limits y la última oferta disponible validada con la política de `UpdateService` (sin
+modificar el esquema Room); al reabrir dentro del cooldown reutiliza esa oferta si sigue siendo válida para la versión
+instalada y la descarta cuando la instalada ya la alcanzó. Serializa las consultas para evitar solicitudes concurrentes y
+comparte el estado con la búsqueda manual, que sigue disponible aunque haya una comprobación automática reciente y
+respeta los límites del proveedor. `AgroContainer` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria`
+desde el recurso `update_repository`; las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras
+que cualquier variante release no depurable puede configurar un canal controlado con ese recurso sin casos especiales por
+`applicationId`. `UpdatesViewModel` coordina la descarga y la instalación; `Inicio` solo muestra un aviso cuando existe una
+versión disponible y nunca un error permanente por falta de conexión o de releases. No hay polling ni workers
+permanentes.
 
 Incorporar capacidades externas o reemplazables con un caso de uso real, contratos del dominio e implementaciones en datos/app:
 

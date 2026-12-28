@@ -106,6 +106,23 @@ class UpdateServiceTest {
         )
     }
 
+    @Test
+    fun persistedMetadataIsValidatedThroughTheExistingReleasePolicy() {
+        assertEquals(metadata, metadata.validFor(installed))
+        assertEquals(metadata, metadata.validFor(installed.copy(versionCode = 2)))
+        assertEquals(null, metadata.validFor(installed.copy(versionCode = 3)))
+        assertEquals(null, metadata.copy(versionCode = 2).validFor(installed))
+        assertEquals(null, metadata.copy(applicationId = "${installed.applicationId}.debug").validFor(installed))
+        assertEquals(null, metadata.copy(minSdk = 35).validFor(installed))
+        assertEquals(
+            null,
+            metadata.copy(downloadUrl = metadata.downloadUrl.replace("v1.1.0", "v1.2.0")).validFor(installed),
+        )
+        assertEquals(null, metadata.copy(releaseNotes = " ").validFor(installed))
+        assertEquals(null, metadata.copy(signingCertificateSha256 = "f".repeat(64)).validFor(installed))
+        assertEquals(null, metadata.copy(versionName = "1.1.0-rc.1").validFor(installed))
+    }
+
     private fun check(
         vararg releases: PublishedRelease,
         channel: UpdateChannel = UpdateChannel.STABLE,

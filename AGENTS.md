@@ -7,10 +7,9 @@ modificarlo, copiar datos ni reutilizar credenciales.
 ## Estado y alcance
 
 - La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. `Inicio`, `Mis campos`, `Nuevo campo`,
-  detalle y edición usan la persistencia Room de Campos, con esquema v1 exportado. `Actualizaciones` consulta la
-  versión instalada; comprobar, descargar y solicitar instalación requiere configurar un repositorio público autorizado,
-  todavía pendiente. Recuperación sigue pendiente; el workflow de release solo publica con autorización explícita y
-  entorno protegido.
+  detalle y edición usan la persistencia Room de Campos, con esquema v1 exportado. `Actualizaciones` muestra la
+  versión instalada. Las versiones oficiales consultan GitHub Releases de forma automática y manual, sin tokens.
+  Recuperación de datos sigue pendiente; la distribución de un APK no habilita el uso de datos reales.
 - No avanzar de fase sin autorización explícita. Priorizar recuperación y navegación accesible antes de habilitar
   datos reales o ampliar los dominios.
 

@@ -7,8 +7,9 @@ localmente y permiten crear campos agrícolas, ganaderos o mixtos, ver su detall
 fecha de creación. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
 [compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
 
-Desde `Inicio` → `Actualizaciones` se puede consultar la versión instalada. La búsqueda manual de versiones requiere
-configurar un repositorio público de distribución autorizado, todavía pendiente.
+Desde `Inicio` → `Actualizaciones` se puede consultar la versión instalada. La app oficial busca novedades al abrirse
+como máximo una vez cada 24 horas. También permite buscarlas manualmente. La descarga y la instalación requieren
+confirmación. Las compilaciones de depuración no consultan el canal oficial.
 
 ## Desarrollo
 
@@ -50,5 +51,6 @@ La release incluye `agro-vX.Y.Z.apk`, su `.sha256`, `update.json` (`schemaVersio
 las notas con enlace al commit. No se reemplazan tags ni releases existentes. Una preliminar reserva su tag y no se
 marca como última estable.
 
-El repositorio fuente privado no es un canal anónimo para la app. Un repositorio público separado para artefactos
-firmados requiere autorización y credenciales propias antes de configurar el cliente; nunca incluir tokens en el APK.
+Para la primera instalación, abrir la [última versión estable](https://github.com/joseslavkis/Adminstracion_agraria/releases/latest)
+y descargar `agro-vX.Y.Z.apk` cuando esté disponible. Tanto el APK como las actualizaciones se distribuyen desde
+este repositorio público sin incluir tokens en la aplicación.
