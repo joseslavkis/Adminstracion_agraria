@@ -2,21 +2,44 @@ package com.joseslavkis.agro.mobile
 
 import android.app.Application
 import android.content.Context
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.room.Room
 import com.joseslavkis.agro.mobile.core.data.AgroDatabase
 import com.joseslavkis.agro.mobile.core.data.fields.RoomFieldRepository
 import com.joseslavkis.agro.mobile.core.data.updates.ApkDownloader
+import com.joseslavkis.agro.mobile.core.data.updates.SharedPreferencesUpdateCheckStore
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.updates.InstalledApp
 import com.joseslavkis.agro.mobile.updates.InstalledVersion
 import com.joseslavkis.agro.mobile.updates.UpdateDependencies
 import com.joseslavkis.agro.mobile.updates.UpdateInstallService
+import com.joseslavkis.agro.mobile.updates.UpdateMonitor
 import com.joseslavkis.agro.mobile.updates.UpdatesViewModel
 import com.joseslavkis.agro.mobile.updates.createUpdateDependencies
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.io.File
 import java.security.MessageDigest
+
+internal fun updateRepositoryFor(
+    debuggable: Boolean,
+    configured: String?,
+): String? =
+    if (debuggable) {
+        null
+    } else {
+        configured?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+private fun configuredUpdateRepository(context: Context): String? =
+    updateRepositoryFor(
+        debuggable = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+        configured = context.getString(R.string.update_repository),
+    )
 
 class AgroApplication : Application() {
     val container: AgroContainer by lazy { AgroContainer(this) }
@@ -36,14 +59,28 @@ class AgroContainer(
 
     val updateDependencies: UpdateDependencies by lazy {
         createUpdateDependencies(
-            repository = null, // No authorized public distribution repository is configured yet.
+            repository = configuredUpdateRepository(appContext),
             installed = readInstalledVersion(appContext),
             downloader = ApkDownloader(File(appContext.cacheDir, DOWNLOAD_CACHE)),
             installer = UpdateInstallService(appContext),
         )
     }
 
-    fun createUpdatesViewModel(): UpdatesViewModel = UpdatesViewModel(updateDependencies)
+    val updateMonitor: UpdateMonitor by lazy {
+        UpdateMonitor(
+            dependenciesProvider = { updateDependencies },
+            storeProvider = { SharedPreferencesUpdateCheckStore(appContext) },
+            checkDispatcher = Dispatchers.IO,
+        )
+    }
+
+    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    fun checkUpdatesOnOpen() {
+        updateScope.launch { updateMonitor.check(automatic = true) }
+    }
+
+    fun createUpdatesViewModel(): UpdatesViewModel = UpdatesViewModel(updateDependencies, updateMonitor)
 }
 
 private fun readInstalledVersion(context: Context): InstalledVersion? {

@@ -109,6 +109,7 @@ class GitHubReleaseSource internal constructor(
         val previous = cache[url]
         val response = http.get(url, previous?.etag, maxBytes)
         if (url.startsWith(api)) retryAt = response.retryAt
+        if (retryAt?.isAfter(clock.instant()) == true) rateLimited()
         return when (response.status) {
             HTTP_OK -> {
                 cache.remove(url)
@@ -154,6 +155,8 @@ private class Unavailable(
     val reason: ReleaseFailure,
 ) : IOException()
 
+private fun rateLimited(): Nothing = throw Unavailable(ReleaseFailure.RATE_LIMITED)
+
 private fun JSONObject.isUploadedAsset(
     name: String,
     url: String,
@@ -166,7 +169,7 @@ private fun String.decodeMetadata(): UpdateMetadata? =
         null
     }
 
-private fun JSONObject.toMetadata(): UpdateMetadata =
+internal fun JSONObject.toMetadata(): UpdateMetadata =
     UpdateMetadata(
         schemaVersion = integer("schemaVersion"),
         versionName = text("versionName"),

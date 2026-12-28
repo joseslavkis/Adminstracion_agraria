@@ -138,6 +138,40 @@ class GitHubReleaseSourceTest {
         }
 
     @Test
+    fun finalBudgetListingWithoutAssetsReportsReset() =
+        runBlocking {
+            val retry = now.plusSeconds(120)
+            val source =
+                source { url, _ ->
+                    assertEquals(stableUrl, url)
+                    response(release().put("assets", JSONArray())).copy(retryAt = retry)
+                }
+
+            assertEquals(
+                ReleaseFeed.Failed(ReleaseFailure.RATE_LIMITED, retry),
+                source.published(UpdateChannel.STABLE),
+            )
+        }
+
+    @Test
+    fun notFoundWithExhaustedBudgetResetReportsRateLimitAndSuppressesRetryRequests() =
+        runBlocking {
+            val retry = now.plusSeconds(120)
+            var calls = 0
+            val source =
+                source { url, _ ->
+                    calls += 1
+                    assertEquals(stableUrl, url)
+                    UpdateResponse(404, retryAt = retry)
+                }
+
+            val limited = ReleaseFeed.Failed(ReleaseFailure.RATE_LIMITED, retry)
+            assertEquals(limited, source.published(UpdateChannel.STABLE))
+            assertEquals(limited, source.published(UpdateChannel.STABLE))
+            assertEquals(1, calls)
+        }
+
+    @Test
     fun reportsConnectivityAndDoesNotSwallowCancellation() =
         runBlocking {
             assertEquals(

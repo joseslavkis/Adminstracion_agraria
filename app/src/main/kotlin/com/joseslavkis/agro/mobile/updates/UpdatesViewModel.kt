@@ -91,6 +91,7 @@ data class UpdatesUiState(
 
 class UpdatesViewModel(
     private val dependencies: UpdateDependencies,
+    private val monitor: UpdateMonitor? = null,
 ) : ViewModel() {
     private val initialInstall = dependencies.installer.state.value
     private val _uiState =
@@ -98,6 +99,7 @@ class UpdatesViewModel(
             UpdatesUiState(
                 installed = dependencies.installed,
                 configured = dependencies.service != null,
+                phase = monitor?.status?.value?.toPhase() ?: UpdatePhase.Idle,
                 install = if (initialInstall.isOngoing()) initialInstall else InstallState.Idle,
             ),
         )
@@ -119,6 +121,16 @@ class UpdatesViewModel(
                 }
             }
         }
+        monitor?.let { shared ->
+            viewModelScope.launch {
+                shared.status.collect { status ->
+                    val phase = status.toPhase()
+                    _uiState.update { state ->
+                        if (state.phase.isCheckPhase()) state.copy(phase = phase) else state
+                    }
+                }
+            }
+        }
     }
 
     fun check() {
@@ -130,16 +142,16 @@ class UpdatesViewModel(
         job =
             viewModelScope.launch {
                 val result =
-                    try {
-                        service.check(installed, UpdateChannel.STABLE)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (_: Exception) {
-                        UpdateCheck.Unavailable(ReleaseFailure.UNAVAILABLE)
+                    if (monitor != null) {
+                        monitor.check(automatic = false)
+                    } else {
+                        checkDirect(service, installed)
                     }
                 ensureActive()
-                _uiState.update { state ->
-                    if (state.phase == UpdatePhase.Checking) state.copy(phase = result.toPhase()) else state
+                if (result != null) {
+                    _uiState.update { state ->
+                        if (state.phase == UpdatePhase.Checking) state.copy(phase = result.toPhase()) else state
+                    }
                 }
             }
     }
@@ -306,7 +318,35 @@ private fun UpdatesUiState.isBusyForCheck(): Boolean =
         phase is UpdatePhase.Downloading ||
         phase is UpdatePhase.Downloaded
 
-private fun UpdateCheck.toPhase(): UpdatePhase =
+private suspend fun checkDirect(
+    service: UpdateService,
+    installed: InstalledApp,
+): UpdateCheck =
+    try {
+        service.check(installed, UpdateChannel.STABLE)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        UpdateCheck.Unavailable(ReleaseFailure.UNAVAILABLE)
+    }
+
+private fun UpdatePhase.isCheckPhase(): Boolean =
+    this is UpdatePhase.Idle ||
+        this is UpdatePhase.Checking ||
+        this is UpdatePhase.UpToDate ||
+        this is UpdatePhase.Available ||
+        this is UpdatePhase.Incompatible ||
+        this is UpdatePhase.InvalidRelease ||
+        this is UpdatePhase.CheckFailed
+
+internal fun UpdateStatus.toPhase(): UpdatePhase =
+    when (this) {
+        UpdateStatus.Idle -> UpdatePhase.Idle
+        UpdateStatus.Checking -> UpdatePhase.Checking
+        is UpdateStatus.Checked -> check.toPhase()
+    }
+
+internal fun UpdateCheck.toPhase(): UpdatePhase =
     when (this) {
         UpdateCheck.UpToDate -> UpdatePhase.UpToDate
         UpdateCheck.InvalidRelease -> UpdatePhase.InvalidRelease

@@ -32,9 +32,14 @@ Durante el guardado, Atrás y Volver no permiten salir; si falla, el borrador vu
 reutiliza el formulario y conserva la identidad; el borrador y el identificador de la operación de alta se restauran
 ante recreación de la pantalla.
 
-`Inicio` también permite abrir `Actualizaciones`. Esta pantalla muestra la versión instalada y avisa si falta
-configurar la distribución. Con distribución configurada, la búsqueda y la descarga son manuales; se muestran
-las novedades, el progreso, la cancelación y los errores. Android solicita la confirmación de instalación.
+`Inicio` también permite abrir `Actualizaciones` y, cuando la comprobación automática o manual encuentra una versión
+disponible, muestra un aviso breve y no intrusivo con fondo tonal discreto y tokens de Tinta, sin modales ni animaciones ni
+interrupción de formularios. El aviso indica la versión disponible y la instalada y permite abrir `Actualizaciones`; sin
+conexión o sin releases no aparece como error permanente en `Inicio`. La oferta disponible se conserva al reabrir la
+aplicación dentro del cooldown y se descarta si la versión instalada ya la alcanzó. `Actualizaciones` muestra la versión instalada, la
+disponible y las novedades; la búsqueda manual sigue disponible después de una comprobación automática reciente,
+respetando los límites del proveedor, y la descarga, el progreso, la cancelación, los reintentos y la instalación
+mantienen la confirmación de Android.
 
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación

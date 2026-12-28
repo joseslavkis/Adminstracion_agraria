@@ -35,6 +35,7 @@ import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
 import com.joseslavkis.agro.mobile.home.HomeScreen
 import com.joseslavkis.agro.mobile.home.HomeViewModel
+import com.joseslavkis.agro.mobile.updates.UpdateMonitor
 import com.joseslavkis.agro.mobile.updates.UpdatesScreen
 import com.joseslavkis.agro.mobile.updates.UpdatesViewModel
 
@@ -58,6 +59,7 @@ enum class AgroDestination(
 fun AgroApp(
     repository: FieldRepository,
     createUpdates: () -> UpdatesViewModel,
+    updateMonitor: UpdateMonitor? = null,
 ) {
     val navController = rememberNavController()
     val navigator = remember(navController) { AgroNavigator(navController) }
@@ -79,7 +81,7 @@ fun AgroApp(
         ) {
             composable(AgroDestination.Inicio.route) {
                 HomeScreen(
-                    viewModel { HomeViewModel(repository) },
+                    viewModel { HomeViewModel(repository, updateMonitor) },
                     onAddField = { navigator.navigate(AgroDestination.Inicio, AgroDestination.NewField) },
                     onOpenFields = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields) },
                     onOpenUpdates = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Updates) },
