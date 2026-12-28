@@ -2,24 +2,33 @@
 
 package com.joseslavkis.agro.mobile.home
 
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.joseslavkis.agro.mobile.FLOW_STOP_TIMEOUT_MS
 import com.joseslavkis.agro.mobile.LoadState
 import com.joseslavkis.agro.mobile.R
+import com.joseslavkis.agro.mobile.core.designsystem.AgroCard
+import com.joseslavkis.agro.mobile.core.designsystem.AgroDelayedLoading
+import com.joseslavkis.agro.mobile.core.designsystem.AgroDivider
 import com.joseslavkis.agro.mobile.core.designsystem.AgroEmptyState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroErrorState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroHomeSkeleton
+import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
 import com.joseslavkis.agro.mobile.core.designsystem.AgroPrimaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSecondaryButton
@@ -70,49 +79,95 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
     AgroScreen(modifier) {
         AgroWordmark(stringResource(R.string.app_name))
         Text(
             stringResource(R.string.home_title),
             Modifier.semantics { heading() },
-            color = colors.onBackground,
-            style = type.headlineMedium,
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.headlineMedium,
         )
-        HorizontalDivider()
+        AgroDivider()
         when (val current = state) {
             LoadState.Loading -> {
-                Text(stringResource(R.string.loading), color = colors.onSurfaceVariant, style = type.bodyLarge)
+                AgroDelayedLoading(stringResource(R.string.loading)) { AgroHomeSkeleton() }
             }
 
             LoadState.Empty -> {
-                AgroEmptyState(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_body))
-                AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField)
+                AgroEmptyState(
+                    title = stringResource(R.string.home_empty_title),
+                    body = stringResource(R.string.home_empty_body),
+                    icon = AgroIcons.Sprout,
+                )
+                AgroPrimaryButton(
+                    stringResource(R.string.action_add_field),
+                    onAddField,
+                    icon = AgroIcons.Add,
+                )
             }
 
             is LoadState.Content -> {
-                Text(
-                    stringResource(R.string.home_establishments, current.value.fieldCount),
-                    color = colors.onBackground,
-                    style = type.titleLarge,
+                HomeSummaryCard(current.value)
+                AgroPrimaryButton(
+                    stringResource(R.string.action_add_field),
+                    onAddField,
+                    icon = AgroIcons.Add,
                 )
-                Text(
-                    stringResource(R.string.home_total_area, current.value.totalArea.displayText()),
-                    color = colors.onSurfaceVariant,
-                    style = type.bodyLarge,
-                )
-                AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField)
             }
 
             LoadState.Error -> {
-                Text(stringResource(R.string.fields_load_error), color = colors.error, style = type.bodyLarge)
+                AgroErrorState(
+                    stringResource(R.string.fields_load_error),
+                    stringResource(R.string.load_error_body),
+                )
             }
         }
         if (state is LoadState.Content || state == LoadState.Error) {
-            AgroSecondaryButton(stringResource(R.string.action_open_fields), onOpenFields)
+            AgroSecondaryButton(
+                stringResource(R.string.action_open_fields),
+                onOpenFields,
+                icon = AgroIcons.LandPlot,
+            )
         }
-        AgroSecondaryButton(stringResource(R.string.updates_title), onOpenUpdates)
-        Spacer(Modifier.height(AgroSpacing.xl))
+        AgroSecondaryButton(
+            stringResource(R.string.updates_title),
+            onOpenUpdates,
+            icon = AgroIcons.Refresh,
+        )
+    }
+}
+
+@Composable
+private fun HomeSummaryCard(summary: HomeSummary) {
+    AgroCard(contentPadding = PaddingValues(horizontal = AgroSpacing.md, vertical = AgroSpacing.sm)) {
+        LedgerRow(stringResource(R.string.home_establishments_label), summary.fieldCount.toString())
+        AgroDivider(Modifier.padding(vertical = 10.dp))
+        LedgerRow(
+            stringResource(R.string.home_total_area_label),
+            stringResource(R.string.field_area_value, summary.totalArea.displayText()),
+        )
+    }
+}
+
+@Composable
+private fun LedgerRow(
+    label: String,
+    value: String,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            modifier = Modifier.weight(1f),
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text(
+            text = value,
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleLarge,
+        )
     }
 }
