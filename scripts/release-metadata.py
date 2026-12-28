@@ -26,6 +26,101 @@ def asset_name():
     return f"agro-v{core}.apk"
 
 
+NOTE_MAP = (
+    (re.compile(r"(^|/)([^/]*Navigator|navigation|AgroDestination)(\.|/|$)"), "Navegación más simple y confiable"),
+    (re.compile(r"(^|/)(fields?|Field[A-Z][^/]*)(/|\.|$)"), "Gestión de campos y borradores"),
+    (re.compile(r"(^|/)(updates?|Update[A-Z][^/]*)(/|\.|$)"), "Actualizaciones desde la aplicación"),
+    (re.compile(r"(^|/)core/designsystem(/|$)"), "Interfaz Tinta y accesibilidad"),
+    (re.compile(r"(^|/)(AgroApplication|MainActivity)\.kt$"), "Inicio y experiencia de uso"),
+)
+INTERNAL_PATH = re.compile(
+    r"^(\.github/|scripts/|docs/|gradle/|config/|gradlew|README\.md$|AGENTS\.md$|SECURITY\.md$"
+    r"|build\.gradle|settings\.gradle|gradle\.properties|\.gitignore)"
+)
+
+
+def published_stable_tags():
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    if not repo:
+        return []
+    output = subprocess.check_output(
+        ["gh", "api", "--paginate", f"repos/{repo}/releases?per_page=100", "--jq",
+         ".[] | select(.draft == false and .prerelease == false) | .tag_name"],
+        text=True,
+    )
+    return [
+        line.strip() for line in output.splitlines()
+        if re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", line.strip())
+    ]
+
+
+def version_key(tag):
+    return tuple(int(part) for part in tag[1:].split("."))
+
+
+def previous_published_tag(target):
+    candidates = []
+    for tag in published_stable_tags():
+        if tag == target or version_key(tag) >= version_key(target):
+            continue
+        try:
+            subprocess.check_output(["git", "rev-parse", "--verify", "--quiet", f"{tag}^{{commit}}"], stderr=subprocess.DEVNULL)
+            subprocess.check_output(["git", "merge-base", "--is-ancestor", tag, "HEAD"], stderr=subprocess.DEVNULL)
+        except subprocess.CalledProcessError:
+            continue
+        candidates.append(tag)
+    return max(candidates, key=version_key) if candidates else None
+
+
+def changed_files(previous):
+    command = ["git", "diff", "--name-only", f"{previous}..HEAD"] if previous else ["git", "ls-files"]
+    output = subprocess.check_output(command, text=True)
+    return [line.strip() for line in output.splitlines() if line.strip()]
+
+
+def commit_categories(previous):
+    revision = f"{previous}..HEAD" if previous else "HEAD"
+    output = subprocess.check_output(["git", "log", "--no-merges", "--format=%s", revision], text=True)
+    phrases = {"feat": "Novedades y mejoras funcionales", "fix": "Correcciones y estabilidad", "perf": "Mejor rendimiento"}
+    internal_scopes = {"build", "ci", "docs", "deps", "deploy", "release", "test", "scripts"}
+    notes = []
+    for subject in output.splitlines():
+        match = re.match(r"^(feat|fix|perf)(?:\(([^)]+)\))?!?:", subject, re.IGNORECASE)
+        if not match:
+            continue
+        scope = (match.group(2) or "").lower()
+        if scope in internal_scopes or "build" in scope:
+            continue
+        phrase = phrases[match.group(1).lower()]
+        if phrase not in notes:
+            notes.append(phrase)
+    return notes
+
+
+def generated_notes():
+    version = os.environ["VERSION_NAME"]
+    core = field(r"^([0-9]+\.[0-9]+\.[0-9]+)(?:[-+]|$)", version)
+    target = f"v{core}"
+    previous = previous_published_tag(target)
+    notes = []
+    for path in changed_files(previous):
+        if INTERNAL_PATH.match(path):
+            continue
+        for pattern, phrase in NOTE_MAP:
+            if pattern.search(path):
+                if phrase not in notes:
+                    notes.append(phrase)
+                break
+    if not notes:
+        notes = commit_categories(previous)
+    if not notes:
+        notes = ["Sin cambios visibles para el productor."]
+    text = "\n".join(f"- {entry}" for entry in notes[:8])
+    if len(text) > MAX_RELEASE_NOTES:
+        text = text[:MAX_RELEASE_NOTES].rsplit("\n", 1)[0] or text[:MAX_RELEASE_NOTES]
+    return text
+
+
 def describe(apk, expected_cert):
     build_tools = Path(os.environ["ANDROID_HOME"]) / "build-tools/36.0.0"
     try:
@@ -58,6 +153,8 @@ def describe(apk, expected_cert):
         raise ValueError("APK signing identity does not match the expected release signer")
 
     notes = os.environ.get("RELEASE_NOTES", "").strip()
+    if not notes and os.environ.get("GITHUB_EVENT_NAME") == "push":
+        notes = generated_notes()
     if not notes:
         raise ValueError("Release notes are empty")
     if len(notes) > MAX_RELEASE_NOTES or any(ord(character) < 32 and character not in "\n\t" for character in notes):

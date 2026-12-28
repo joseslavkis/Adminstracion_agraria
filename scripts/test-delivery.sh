@@ -55,14 +55,31 @@ mutate_workflow "$ci" 's/actions\/checkout@[^ ]*/actions\/checkout@v7/'
 mutate_workflow "$ci" 's/timeout-minutes: 45/continue-on-error: true/'
 mutate_workflow "$ci" "s/sh scripts\\/check-delivery.sh/echo \"\${{ toJSON(secrets) }}\"/"
 mutate_workflow "$ci" 's/if: always()/if: secrets.DELIVERY_TEST_PLACEHOLDER != null/'
-mutate_workflow "$release" 's/  workflow_dispatch:/  push:\
+mutate_workflow "$release" '/^  push:$/,/^      - main$/d'
+mutate_workflow "$release" '/^  workflow_dispatch:$/,/^$/d'
+mutate_workflow "$release" 's/^      - main$/      - feature/'
+mutate_workflow "$release" 's/^  workflow_dispatch:$/  pull_request:\
   workflow_dispatch:/'
+mutate_workflow "$release" 's/^        default: false$/        default: true/'
+mutate_workflow "$release" "s/if: github.ref == 'refs\/heads\/main'/if: true/"
+mutate_workflow "$release" "s/ || (github.event_name == 'workflow_dispatch' \\&\\& inputs.publish)//"
+mutate_workflow "$release" 's/cancel-in-progress: false/cancel-in-progress: true/'
+mutate_workflow "$release" 's/^permissions:/concurrency:\
+  group: release-main\
+  cancel-in-progress: false\
+permissions:/'
+mutate_workflow "$release" "s/ && needs.release.outputs.publish == 'true'//"
+mutate_workflow "$release" "s/if: steps.preflight.outputs.enabled == 'true'/if: always()/"
+mutate_workflow "$release" 's/main_sha="$(gh api .*/main_sha="$GITHUB_SHA"/'
+mutate_workflow "$release" 's/needs: release/needs: verify/'
 mutate_workflow "$release" 's/name: release$/name: staging/'
 mutate_workflow "$release" 's/needs: verify/needs: verify\
     permissions: write-all/'
-mutate_workflow "$release" 's/if: inputs.publish \&\& /if: /'
 mutate_workflow "$release" "s/PUBLISH_REQUESTED: .*/PUBLISH_REQUESTED: \${{ secrets[\"ANDROID_KEYSTORE_BASE64\"] }}/"
 mutate_workflow "$release" "s/vars.ANDROID_RELEASE_PUBLICATION_ENABLED/inputs.publish/"
+mutate_workflow "$release" "s/if: steps.gate.outputs.enabled == 'true'/if: always()/"
+mutate_workflow "$release" 's/AUTHORIZED_COMMIT: \${{ inputs.authorized_commit }}/AUTHORIZED_COMMIT: \${{ github.sha }}/'
+mutate_workflow "$release" 's/bash scripts\/publish-release.sh "\$artifacts"/echo skip/'
 
 cp gradle.properties original
 for invalid in appVersionName=1.2.3-01 appVersionCode=0; do

@@ -7,11 +7,19 @@ modificarlo, copiar datos ni reutilizar credenciales.
 ## Estado y alcance
 
 - La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. `Inicio`, `Mis campos`, `Nuevo campo`,
-  detalle y edición usan la persistencia Room de Campos, con esquema v1 exportado. `Actualizaciones` muestra la
-  versión instalada. Las versiones oficiales consultan GitHub Releases de forma automática y manual, sin tokens.
-  Recuperación de datos sigue pendiente; la distribución de un APK no habilita el uso de datos reales.
-- No avanzar de fase sin autorización explícita. Priorizar recuperación y navegación accesible antes de habilitar
-  datos reales o ampliar los dominios.
+  detalle y edición usan la persistencia Room de Campos, con esquema v1 exportado. `Actualizaciones` consulta la
+  versión instalada y las releases públicas de `joseslavkis/Adminstracion_agraria` sin tokens: comprobación automática
+  al abrir como máximo cada 24 horas, asíncrona y sin bloquear el inicio ni el uso offline, más búsqueda manual. La
+  descarga y la solicitud de instalación son manuales, requieren confirmación Android y conservan los datos locales; las
+  compilaciones de depuración no consultan el canal oficial.
+  Recuperación de datos sigue pendiente: una release oficial, incluida la primera `0.1.0` (`versionCode 1`, tag
+  `v0.1.0`, con la corrección de navegación del PR #22), puede distribuirse para pruebas e instalación real sin acreditar
+  esa compuerta, pero no habilitar uso con datos productivos hasta superarla.
+- La publicación continua se habilita con `ANDROID_RELEASE_PUBLICATION_ENABLED=true` en el entorno `release` después de
+  verificar en GitHub las protecciones y la custodia/recuperación de la clave de firma; no depende de la compuerta de
+  recuperación de datos. Los cambios Android de actualizaciones se integran en `main` antes de publicar desde el
+  pipeline. No avanzar de fase sin autorización explícita. Priorizar recuperación y navegación accesible antes de
+  habilitar datos reales o ampliar los dominios.
 
 ## Código y principios de ingeniería
 
@@ -112,16 +120,32 @@ modificarlo, copiar datos ni reutilizar credenciales.
 - Mantener CI/CD mínimo y reproducible: permisos de lectura, acciones fijadas por SHA verificado, sin
   `continue-on-error`, `pull_request_target` ni secretos en PR, y verificación estricta de dependencias. Exigir revisión
   explícita de cambios en seguridad y workflows.
-- El [workflow de release](.github/workflows/release.yml) genera artefactos firmados manualmente desde `main`; solo
-  crea una GitHub Release con `publish=true`, commit autorizado, notas del dispatch y el entorno protegido habilitado.
-  Antes de firmar o publicar, exigir autorización explícita y verificar **en GitHub** la protección de los tags `v*`
-  y del entorno `release` con revisores obligatorios. Guardar las credenciales de firma solo como secretos de ese
-  entorno, nunca del repositorio.
-  El control local revisa los workflows versionados: no verifica protecciones remotas ni el alcance real de los secretos.
-  Conservar `applicationId` y clave; nunca usar firma debug en producción.
-- Incrementar `versionCode`, usar SemVer y probar actualización preservando datos, rechazo de APK incompatible y
-  rollback tras interrupción. Para instalar, verificar la identidad del APK y exigir confirmación del usuario.
-  Generar SHA-256 y publicar notas por release; nunca incluir tokens en el APK.
+- El [workflow de release](.github/workflows/release.yml) corre en cada push a `main` y en `workflow_dispatch` de
+  recuperación sobre el SHA exacto: ejecuta los controles estrictos y el build debug, compila release sin claves y un
+  preflight previo a la firma omite firmar cuando la publicación está deshabilitada, `main` avanzó o la versión ya es
+  una release pública inmutable verificada; los conflictos fallan de forma cerrada. Si corresponde publicar, firma
+  fuera de Gradle en el entorno `release`, verifica certificado, inventario, tamaños, SHA-256 y estado de assets,
+  revalida `main` inmediatamente antes de publicar y exige que la release publicada informe `immutable=true` (la
+  configuración nativa se verifica en GitHub antes de habilitar la publicación porque el token de Actions no puede leerla).
+  No reutiliza CI de otro commit ni
+  genera commits de versión. Firmar y publicar exige el contrato de secretos de ese entorno, nunca del repositorio;
+  conservar `applicationId` y clave y nunca usar firma debug en producción. `release` se restringe a `main` y no exige
+  revisores adicionales; `main` exige PR y el check `verify`, y en GitHub deben verificarse las protecciones de rama,
+  tags `v*` y releases inmutables nativas. El control local revisa solo los workflows versionados: no demuestra
+  protecciones remotas ni el alcance real de secretos.
+- `gradle.properties` es la única fuente de versión (`appVersionName` SemVer estable y `appVersionCode` entero positivo
+  estrictamente creciente); cada PR distribuible la actualiza y los cambios solo documentales no necesitan versión. Las
+  prerelease no se publican. Validar la versión contra las releases existentes antes de publicar, serializar el job
+  `publish`, revalidar el estado remoto antes de publicar y rechazar ejecuciones cuyo `main` haya avanzado, incluso en
+  recuperación manual. Las releases y tags publicados son inmutables: no sobrescribir APKs, metadatos ni tags, no
+  forzar tags, no reutilizar versiones ni re-subir releases públicas ni subir otra firma para la misma versión. El
+  borrador usa `--target` al SHA exacto y GitHub crea el tag al publicar; una publicación interrumpida solo recupera por
+  id un borrador incompleto propio tras verificar su estado, nunca elimina o modifica releases públicas ni tags, y
+  rechaza tags preexistentes. Las notas automáticas usan un mapeo curado en español desde la última release estable
+  realmente publicada, sin tags no publicados ni títulos internos.
+- Probar actualización preservando datos, rechazo de APK incompatible y rollback tras interrupción. Para instalar,
+  verificar la identidad del APK y exigir confirmación del usuario. Generar SHA-256 y publicar notas por release;
+  nunca incluir tokens en el APK.
 
 ## Documentación, skills y validación
 
