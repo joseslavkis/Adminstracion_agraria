@@ -39,7 +39,7 @@ class AndroidApkInspector(
         val application = archive.applicationInfo ?: return null
         // getPackageArchiveInfo collects certificates with signature verification when signing flags are requested.
         val signing = archive.signingInfo
-        val signers = signing?.apkContentsSigners?.map { hex(it.toByteArray()) }.orEmpty()
+        val signers = signing?.apkContentsSigners?.map { signerSha256(it.toByteArray()) }.orEmpty()
         return ApkInspection(
             applicationId = archive.packageName,
             versionCode = archive.longVersionCode,
@@ -78,6 +78,11 @@ private fun digestContent(
         }
     }
     return total
+}
+
+internal fun signerSha256(certificate: ByteArray): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    return hex(digest.digest(certificate))
 }
 
 private fun hex(bytes: ByteArray): String = bytes.joinToString("") { "%02X".format(it) }
