@@ -105,6 +105,55 @@ class AgroNavigatorTest {
     }
 
     @Test
+    fun newFieldReturnsToEitherOriginWithoutAnExtraPop() {
+        val (navController, navigator) = buildNavigator()
+        val home = AgroDestination.Inicio
+        val fields = AgroDestination.Fields
+        val form = AgroDestination.NewField
+
+        for (origin in listOf(home, fields)) {
+            if (origin == fields) assertTrue(navigator.navigate(home, fields))
+            val before = navController.currentBackStack.value.toList()
+
+            assertTrue(navigator.navigate(origin, form))
+            assertFalse(navigator.navigate(origin, form))
+            assertTrue(navigator.back(form))
+            assertFalse(navigator.back(form))
+            assertEquals(before, navController.currentBackStack.value)
+        }
+    }
+
+    @Test
+    fun blankFieldArgumentsReturnOneLevelWithoutASecondPop() {
+        val (navController, navigator) = buildNavigator()
+        val home = AgroDestination.Inicio
+        val fields = AgroDestination.Fields
+        val detail = AgroDestination.FieldDetail
+        val edit = AgroDestination.EditField
+
+        assertTrue(navigator.navigate(home, fields))
+        val invalidCases =
+            listOf(
+                Triple(fields, detail, "campos/%20"),
+                Triple(detail, edit, "campos/%20/editar"),
+            )
+        for ((origin, invalid, route) in invalidCases) {
+            if (origin == detail) {
+                assertTrue(navigator.navigate(fields, detail.withFieldId(FieldId.generate())))
+            }
+            val before = navController.currentBackStack.value.toList()
+
+            assertTrue(navigator.navigate(origin, route))
+            val argument = navController.currentBackStackEntry?.arguments?.getString("fieldId")
+            assertEquals(" ", argument)
+            assertEquals(null, FieldId.parse(requireNotNull(argument)))
+            assertTrue(navigator.back(invalid))
+            assertFalse(navigator.back(invalid))
+            assertEquals(before, navController.currentBackStack.value)
+        }
+    }
+
+    @Test
     fun repeatedNavigationAndBackKeepSingleDestinationsAndStartRoot() {
         val (navController, navigator) = buildNavigator()
 
