@@ -1,6 +1,7 @@
 <resources>
     <string name="updates_title">Actualizaciones</string>
-    <string name="updates_installed_version">Versión instalada: %1$s (%2$d)</string>
+    <string name="updates_installed_label">Versión instalada</string>
+    <string name="updates_installed_value">%1$s (%2$d)</string>
     <string name="updates_installed_unavailable">No se pudo consultar la versión instalada.</string>
     <string name="updates_not_configured_title">Actualizaciones sin configurar</string>
     <string name="updates_not_configured_body">Todavía no hay un repositorio público de distribución autorizado. No se pueden buscar actualizaciones.</string>
@@ -10,7 +11,8 @@
     <string name="updates_available">Actualización disponible: %1$s</string>
     <string name="updates_release_notes">Novedades</string>
     <string name="updates_download">Descargar actualización</string>
-    <string name="updates_downloading">Descargando… %1$d %%</string>
+    <string name="updates_downloading_label">Descargando…</string>
+    <string name="updates_downloading_percent">%1$d %%</string>
     <string name="updates_cancel_download">Cancelar descarga</string>
     <string name="updates_download_cancelled">Descarga cancelada.</string>
     <string name="updates_download_ready">Actualización descargada y lista para instalar.</string>

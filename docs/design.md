@@ -63,9 +63,13 @@ plano: al volver se conserva el borrador. Mientras el teclado está visible, el 
 para no restar espacio al formulario activo; al cerrarse reaparece y la oferta sigue disponible en `Actualizaciones`.
 Sin conexión o sin releases no aparece como error permanente en el shell. La oferta disponible se conserva al reabrir
 la aplicación dentro del cooldown y se descarta si la versión instalada ya la alcanzó o deja de ser válida.
-`Actualizaciones` muestra la versión instalada, la disponible y las novedades; la búsqueda manual sigue disponible
-después de una comprobación automática reciente, respetando los límites del proveedor, y la descarga, el progreso, la
-cancelación, los reintentos y la instalación mantienen la confirmación de Android.
+`Actualizaciones` muestra la versión instalada en una tarjeta con icono y la versión disponible con sus novedades en
+una tarjeta Tinta; la búsqueda manual sigue disponible después de una comprobación automática reciente, respetando los
+límites del proveedor. Estados y feedback son textuales con icono y tono semántico: búsqueda e instalación usan un
+indicador inline contextual (sin spinner con reducción de movimiento), la descarga muestra etapa, porcentaje y barra
+determinada de 8 dp sin punto final, las fallas conservan la oferta y ofrecen reintento, los permisos se explican como
+advertencia accionable y la instalación mantiene la confirmación de Android; la acción de notificaciones reutiliza
+`AgroTextButton` dentro de la misma pantalla.
 
 El formulario conserva su comportamiento y contrato de estado: restaura borrador y errores ante recreación, valida
 con el dominio, guarda de forma idempotente, bloquea la salida durante el guardado y pide confirmación antes de

@@ -4,6 +4,10 @@
 package com.joseslavkis.agro.mobile.core.designsystem
 
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,11 +20,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -29,6 +35,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,8 +46,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -50,6 +59,10 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+
+private const val PROGRESS_ANIMATION_MS = 280
+private val progressHeight = 8.dp
+private val progressCorner = 4.dp
 
 @Composable
 internal fun toneColors(tone: AgroTone): Pair<Color, Color> {
@@ -526,6 +539,88 @@ private fun NoticeText(
         text = body,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+@Composable
+fun AgroBanner(
+    text: String,
+    tone: AgroTone,
+    @DrawableRes icon: Int,
+    modifier: Modifier = Modifier,
+) {
+    val (background, foreground) = toneColors(tone)
+    Row(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(background, MaterialTheme.shapes.medium)
+                .padding(AgroSpacing.md)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Icon(painterResource(icon), null, Modifier.size(20.dp), tint = foreground)
+        Text(
+            text = text,
+            modifier = Modifier.weight(1f),
+            color = foreground,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+fun AgroInlineLoading(
+    text: String,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = rememberAgroReduceMotion()
+    Row(
+        modifier = modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
+    ) {
+        if (reduceMotion) {
+            Icon(
+                painter = painterResource(AgroIcons.Clock),
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+        } else {
+            CircularProgressIndicator(
+                modifier = Modifier.size(18.dp),
+                color = MaterialTheme.colorScheme.primary,
+                strokeWidth = 2.dp,
+            )
+        }
+        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+fun AgroLinearProgress(
+    progress: Float,
+    modifier: Modifier = Modifier,
+) {
+    val animated by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec =
+            if (rememberAgroReduceMotion()) {
+                snap()
+            } else {
+                tween(PROGRESS_ANIMATION_MS, easing = FastOutSlowInEasing)
+            },
+        label = "agro-progress",
+    )
+    LinearProgressIndicator(
+        progress = { animated },
+        modifier = modifier.fillMaxWidth().height(progressHeight).clip(RoundedCornerShape(progressCorner)),
+        color = MaterialTheme.colorScheme.primary,
+        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+        gapSize = 0.dp,
+        drawStopIndicator = {},
     )
 }
 
