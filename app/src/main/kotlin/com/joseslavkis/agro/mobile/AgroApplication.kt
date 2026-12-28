@@ -12,12 +12,18 @@ import com.joseslavkis.agro.mobile.core.data.updates.ApkDownloader
 import com.joseslavkis.agro.mobile.core.data.updates.SharedPreferencesUpdateCheckStore
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.updates.InstalledApp
+import com.joseslavkis.agro.mobile.notifications.AndroidNotificationPublisher
+import com.joseslavkis.agro.mobile.notifications.ForegroundTracker
+import com.joseslavkis.agro.mobile.notifications.NotificationPublisher
 import com.joseslavkis.agro.mobile.updates.InstalledVersion
+import com.joseslavkis.agro.mobile.updates.UpdateAlerts
 import com.joseslavkis.agro.mobile.updates.UpdateDependencies
 import com.joseslavkis.agro.mobile.updates.UpdateInstallService
 import com.joseslavkis.agro.mobile.updates.UpdateMonitor
+import com.joseslavkis.agro.mobile.updates.UpdateNotificationFactory
 import com.joseslavkis.agro.mobile.updates.UpdatesViewModel
 import com.joseslavkis.agro.mobile.updates.createUpdateDependencies
+import com.joseslavkis.agro.mobile.updates.updateNotificationChannel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -42,13 +48,20 @@ private fun configuredUpdateRepository(context: Context): String? =
     )
 
 class AgroApplication : Application() {
+    val foregroundTracker: ForegroundTracker by lazy { ForegroundTracker(this) }
     val container: AgroContainer by lazy { AgroContainer(this) }
+
+    override fun onCreate() {
+        super.onCreate()
+        AndroidNotificationPublisher(this).createChannel(updateNotificationChannel(this))
+    }
 }
 
 class AgroContainer(
     context: Context,
 ) {
     private val appContext = context.applicationContext
+    private val application = appContext as Application
 
     private val database: AgroDatabase =
         Room
@@ -56,6 +69,15 @@ class AgroContainer(
             .build()
 
     val fieldRepository: FieldRepository = RoomFieldRepository(database)
+
+    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val updateStore: SharedPreferencesUpdateCheckStore by lazy {
+        SharedPreferencesUpdateCheckStore(appContext)
+    }
+    private val foregroundTracker: ForegroundTracker =
+        (appContext as? AgroApplication)?.foregroundTracker ?: ForegroundTracker(application)
+    private val notificationPublisher: NotificationPublisher = AndroidNotificationPublisher(appContext)
+    private val updateNotificationFactory = UpdateNotificationFactory(appContext)
 
     val updateDependencies: UpdateDependencies by lazy {
         createUpdateDependencies(
@@ -69,12 +91,20 @@ class AgroContainer(
     val updateMonitor: UpdateMonitor by lazy {
         UpdateMonitor(
             dependenciesProvider = { updateDependencies },
-            storeProvider = { SharedPreferencesUpdateCheckStore(appContext) },
+            storeProvider = { updateStore },
             checkDispatcher = Dispatchers.IO,
         )
     }
 
-    private val updateScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val updateAlerts: UpdateAlerts =
+        UpdateAlerts(
+            monitor = updateMonitor,
+            storeProvider = { updateStore },
+            notifications = notificationPublisher,
+            foreground = foregroundTracker.isForeground,
+            notificationFactory = updateNotificationFactory,
+            scope = updateScope,
+        )
 
     fun checkUpdatesOnOpen() {
         updateScope.launch { updateMonitor.check(automatic = true) }

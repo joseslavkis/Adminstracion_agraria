@@ -154,6 +154,35 @@ class AgroNavigatorTest {
     }
 
     @Test
+    fun openUpdatesNavigatesFromAnyDestinationWithoutDuplicatingIt() {
+        val (navController, navigator) = buildNavigator()
+
+        assertTrue(navigator.openUpdates())
+        assertEquals(AgroDestination.Updates.route, navController.currentRoute())
+        assertEquals(2, navController.stackSize())
+        assertFalse(navigator.openUpdates())
+        assertEquals(2, navController.stackSize())
+        assertTrue(navigator.back(AgroDestination.Updates))
+        assertEquals(AgroDestination.Inicio.route, navController.currentRoute())
+
+        val fieldId = FieldId.generate()
+        assertTrue(navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields))
+        assertTrue(navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(fieldId)))
+        assertTrue(
+            navigator.navigate(
+                AgroDestination.FieldDetail,
+                AgroDestination.EditField.withFieldId(fieldId),
+            ),
+        )
+        val stackBefore = navController.stackSize()
+        assertTrue(navigator.openUpdates())
+        assertEquals(AgroDestination.Updates.route, navController.currentRoute())
+        assertEquals(stackBefore + 1, navController.stackSize())
+        assertTrue(navigator.back(AgroDestination.Updates))
+        assertEquals(AgroDestination.EditField.route, navController.currentRoute())
+    }
+
+    @Test
     fun repeatedNavigationAndBackKeepSingleDestinationsAndStartRoot() {
         val (navController, navigator) = buildNavigator()
 

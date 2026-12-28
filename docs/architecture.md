@@ -81,7 +81,13 @@ interacción es explícita: la búsqueda manual puede ejecutarse aunque haya una
 para ambas. Una comprobación manual no modifica `lastAutomaticCheckAt`, `automaticRetryAt` ni
 `automaticFailureCount`: no consume el cupo de 24 horas ni reinicia el backoff automático. Si hay una consulta en
 vuelo, ambas se coalescen sin escribir un intento previo; un fallo transitorio manual conserva la oferta sin programar
-reintento automático y uno automático programa el backoff sin borrar la oferta. `AgroContainer` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria`
+reintento automático y uno automático programa el backoff sin borrar la oferta. `UpdateAlerts` decide entre aviso interno y notificación nativa según
+`ForegroundTracker`, persiste por `versionCode` la última versión notificada y el aviso pospuesto, publica en el canal
+propio `updates` con `NotificationManager` y una `PendingIntent` explícita que abre `Actualizaciones`, y cancela
+notificaciones obsoletas, al volver a primer plano o cuando una oferta deja de estar disponible o fue pospuesta. La
+`PendingIntent` es inmutable y `MainActivity` `singleTop` consume la acción de apertura una sola vez, incluso al
+restaurar estado guardado, navegando a `Actualizaciones` sin descartar el formulario que quedó detrás. El trabajo sigue
+en el ámbito de aplicación, sin WorkManager, servicios permanentes ni polling. `AgroContainer` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria`
 desde el recurso `update_repository`; las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras
 que cualquier variante release no depurable puede configurar un canal controlado con ese recurso sin casos especiales por
 `applicationId`. `UpdatesViewModel` coordina la descarga y la instalación; `Inicio` solo muestra un aviso cuando existe una

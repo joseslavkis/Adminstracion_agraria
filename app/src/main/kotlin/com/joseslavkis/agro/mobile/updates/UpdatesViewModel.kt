@@ -99,7 +99,7 @@ class UpdatesViewModel(
             UpdatesUiState(
                 installed = dependencies.installed,
                 configured = dependencies.service != null,
-                phase = monitor?.status?.value?.toPhase() ?: UpdatePhase.Idle,
+                phase = monitor?.let { phaseFor(it.status.value, it.notice.value) } ?: UpdatePhase.Idle,
                 install = if (initialInstall.isOngoing()) initialInstall else InstallState.Idle,
             ),
         )
@@ -124,7 +124,7 @@ class UpdatesViewModel(
         monitor?.let { shared ->
             viewModelScope.launch {
                 shared.status.collect { status ->
-                    val phase = status.toPhase()
+                    val phase = phaseFor(status, shared.notice.value)
                     _uiState.update { state ->
                         if (state.phase.isCheckPhase()) state.copy(phase = phase) else state
                     }
@@ -149,8 +149,9 @@ class UpdatesViewModel(
                     }
                 ensureActive()
                 if (result != null) {
+                    val phase = phaseFor(UpdateStatus.Checked(result), monitor?.notice?.value)
                     _uiState.update { state ->
-                        if (state.phase == UpdatePhase.Checking) state.copy(phase = result.toPhase()) else state
+                        if (state.phase == UpdatePhase.Checking) state.copy(phase = phase) else state
                     }
                 }
             }
@@ -338,6 +339,20 @@ private fun UpdatePhase.isCheckPhase(): Boolean =
         this is UpdatePhase.Incompatible ||
         this is UpdatePhase.InvalidRelease ||
         this is UpdatePhase.CheckFailed
+
+private fun phaseFor(
+    status: UpdateStatus,
+    notice: UpdateNotice?,
+): UpdatePhase =
+    when {
+        status is UpdateStatus.Checked && status.check is UpdateCheck.Unavailable && notice != null -> {
+            UpdatePhase.Available(notice.available)
+        }
+
+        else -> {
+            status.toPhase()
+        }
+    }
 
 internal fun UpdateStatus.toPhase(): UpdatePhase =
     when (this) {

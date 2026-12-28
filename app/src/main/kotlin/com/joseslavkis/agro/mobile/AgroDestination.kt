@@ -13,9 +13,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -38,6 +40,7 @@ import com.joseslavkis.agro.mobile.home.HomeViewModel
 import com.joseslavkis.agro.mobile.updates.UpdateMonitor
 import com.joseslavkis.agro.mobile.updates.UpdatesScreen
 import com.joseslavkis.agro.mobile.updates.UpdatesViewModel
+import kotlinx.coroutines.flow.StateFlow
 
 private const val FIELD_ID_ARG = "fieldId"
 
@@ -60,9 +63,11 @@ fun AgroApp(
     repository: FieldRepository,
     createUpdates: () -> UpdatesViewModel,
     updateMonitor: UpdateMonitor? = null,
+    openUpdatesRequests: StateFlow<Int>? = null,
 ) {
     val navController = rememberNavController()
     val navigator = remember(navController) { AgroNavigator(navController) }
+    OpenUpdatesEffect(openUpdatesRequests, navigator)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
@@ -115,6 +120,18 @@ fun AgroApp(
     }
 }
 
+@Composable
+private fun OpenUpdatesEffect(
+    openUpdatesRequests: StateFlow<Int>?,
+    navigator: AgroNavigator,
+) {
+    if (openUpdatesRequests == null) return
+    val request by openUpdatesRequests.collectAsStateWithLifecycle()
+    LaunchedEffect(request) {
+        if (request > 0) navigator.openUpdates()
+    }
+}
+
 internal class AgroNavigator(
     private val navController: NavController,
 ) {
@@ -129,6 +146,12 @@ internal class AgroNavigator(
     ): Boolean {
         if (!isActive(from)) return false
         navController.navigate(toRoute) { launchSingleTop = true }
+        return true
+    }
+
+    fun openUpdates(): Boolean {
+        if (navController.currentDestination?.route == AgroDestination.Updates.route) return false
+        navController.navigate(AgroDestination.Updates.route) { launchSingleTop = true }
         return true
     }
 
