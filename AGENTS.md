@@ -113,9 +113,9 @@ modificarlo, copiar datos ni reutilizar credenciales.
   explícita de cambios en seguridad y workflows.
 - El [workflow de release](.github/workflows/release.yml) genera artefactos firmados manualmente desde `main`; solo
   crea una GitHub Release con `publish=true`, commit autorizado, notas del dispatch y el entorno protegido habilitado.
-  Antes de firmar o publicar, exigir autorización explícita y verificar **en GitHub** la protección de `main`,
-  los tags `v*` y el entorno `release` con revisores obligatorios. Guardar las credenciales de firma solo como
-  secretos de ese entorno, nunca del repositorio.
+  Antes de firmar o publicar, exigir autorización explícita y verificar **en GitHub** la protección de los tags `v*`
+  y del entorno `release` con revisores obligatorios. Guardar las credenciales de firma solo como secretos de ese
+  entorno, nunca del repositorio.
   El control local revisa los workflows versionados: no verifica protecciones remotas ni el alcance real de los secretos.
   Conservar `applicationId` y clave; nunca usar firma debug en producción.
 - Incrementar `versionCode`, usar SemVer y probar actualización preservando datos, rechazo de APK incompatible y
