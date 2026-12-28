@@ -74,9 +74,14 @@ consultar: la deduplicación de solicitudes en vuelo es en memoria y un proceso 
 monitor persiste en preferencias privadas la hora de la última comprobación automática exitosa, el `retryAt` de los rate
 limits, la espera acotada y creciente de fallos transitorios (sin consumir el plazo de 24 horas) y la última oferta
 disponible validada con la política de `UpdateService` (sin modificar el esquema Room); al reabrir dentro del cooldown
-reutiliza esa oferta si sigue siendo válida para la versión instalada y la descarta cuando la instalada ya la alcanzó. Serializa las consultas para evitar solicitudes concurrentes y
-comparte el estado con la búsqueda manual, que sigue disponible aunque haya una comprobación automática reciente y
-respeta los límites del proveedor. `AgroContainer` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria`
+reutiliza esa oferta si sigue siendo válida para la versión instalada y la descarta cuando la instalada ya la alcanzó.
+Serializa las consultas para evitar solicitudes concurrentes y comparte el estado con la búsqueda manual. La
+interacción es explícita: la búsqueda manual puede ejecutarse aunque haya una comprobación automática reciente o un
+`automaticRetryAt` futuro, pero respeta `rateLimitedUntil` igual que la automática y un rate limit manual lo persiste
+para ambas. Una comprobación manual no modifica `lastAutomaticCheckAt`, `automaticRetryAt` ni
+`automaticFailureCount`: no consume el cupo de 24 horas ni reinicia el backoff automático. Si hay una consulta en
+vuelo, ambas se coalescen sin escribir un intento previo; un fallo transitorio manual conserva la oferta sin programar
+reintento automático y uno automático programa el backoff sin borrar la oferta. `AgroContainer` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria`
 desde el recurso `update_repository`; las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras
 que cualquier variante release no depurable puede configurar un canal controlado con ese recurso sin casos especiales por
 `applicationId`. `UpdatesViewModel` coordina la descarga y la instalación; `Inicio` solo muestra un aviso cuando existe una
