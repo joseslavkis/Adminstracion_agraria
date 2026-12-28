@@ -34,4 +34,9 @@
     <string name="updates_install_invalid">El archivo de actualización no es válido y no se instaló.</string>
     <string name="updates_install_storage">No hay espacio suficiente para instalar la actualización.</string>
     <string name="updates_install_failed">No se pudo instalar la actualización.</string>
+    <string name="updates_notification_channel_name">Actualizaciones</string>
+    <string name="updates_notification_channel_description">Avisa cuando hay una nueva versión estable de Agro disponible.</string>
+    <string name="updates_notification_title">Nueva actualización disponible.</string>
+    <string name="updates_notification_body">Ya está disponible Agro %1$s.</string>
+    <string name="updates_action_view">Ver actualización</string>
 </resources>

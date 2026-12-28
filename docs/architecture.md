@@ -76,7 +76,13 @@ limits, la espera acotada y creciente de fallos transitorios (sin consumir el pl
 disponible validada con la política de `UpdateService` (sin modificar el esquema Room); al reabrir dentro del cooldown
 reutiliza esa oferta si sigue siendo válida para la versión instalada y la descarta cuando la instalada ya la alcanzó. Serializa las consultas para evitar solicitudes concurrentes y
 comparte el estado con la búsqueda manual, que sigue disponible aunque haya una comprobación automática reciente y
-respeta los límites del proveedor. `AgroContainer` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria`
+respeta los límites del proveedor. `UpdateAlerts` decide entre aviso interno y notificación nativa según
+`ForegroundTracker`, persiste por `versionCode` la última versión notificada y el aviso pospuesto, publica en el canal
+propio `updates` con `NotificationManager` y una `PendingIntent` explícita que abre `Actualizaciones`, y cancela
+notificaciones obsoletas, al volver a primer plano o cuando una oferta deja de estar disponible o fue pospuesta. La
+`PendingIntent` es inmutable y `MainActivity` `singleTop` consume la acción de apertura una sola vez, incluso al
+restaurar estado guardado, navegando a `Actualizaciones` sin descartar el formulario que quedó detrás. El trabajo sigue
+en el ámbito de aplicación, sin WorkManager, servicios permanentes ni polling. `AgroContainer` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria`
 desde el recurso `update_repository`; las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras
 que cualquier variante release no depurable puede configurar un canal controlado con ese recurso sin casos especiales por
 `applicationId`. `UpdatesViewModel` coordina la descarga y la instalación; `Inicio` solo muestra un aviso cuando existe una

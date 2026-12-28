@@ -201,6 +201,32 @@ class UpdatesViewModelMonitorTest {
         }
 
     @Test
+    fun failedManualCheckKeepsTheAvailableOfferVisibleAndDownloadable() =
+        runTest(dispatcher) {
+            val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(testMetadata()))))
+            val dependencies = testDependencies(service = UpdateService(source))
+            val monitor = UpdateMonitor(dependencies, InMemoryUpdateCheckStore(), MutableClock(now))
+            monitor.check(automatic = true)
+            val viewModel = UpdatesViewModel(dependencies, monitor)
+            backgroundScope.launch { viewModel.uiState.collect() }
+            runCurrent()
+            assertEquals(UpdatePhase.Available(testMetadata()), viewModel.uiState.value.phase)
+
+            source.feed = ReleaseFeed.Failed(ReleaseFailure.OFFLINE)
+            viewModel.check()
+            assertEquals(UpdatePhase.Checking, viewModel.uiState.value.phase)
+            runCurrent()
+
+            assertEquals(UpdatePhase.Available(testMetadata()), viewModel.uiState.value.phase)
+            assertEquals(UpdateStatus.Checked(UpdateCheck.Unavailable(ReleaseFailure.OFFLINE)), monitor.status.value)
+            assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), monitor.notice.value)
+
+            viewModel.download()
+            runCurrent()
+            assertIs<UpdatePhase.Downloaded>(viewModel.uiState.value.phase)
+        }
+
+    @Test
     fun withoutSharedMonitorManualCheckKeepsExistingDirectBehavior() =
         runTest(dispatcher) {
             val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(testMetadata()))))

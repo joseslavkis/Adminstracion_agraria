@@ -1,6 +1,7 @@
 package com.joseslavkis.agro.mobile.core.data.updates
 
 import android.content.Context
+import com.joseslavkis.agro.mobile.core.domain.updates.UpdateAlertState
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateCheckRecord
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateMetadata
 import org.junit.runner.RunWith
@@ -29,11 +30,35 @@ class SharedPreferencesUpdateCheckStoreTest {
 
     @Test
     fun freshStoreHasNoRecordedChecksOrRateLimit() {
-        val record = SharedPreferencesUpdateCheckStore(context).read()
+        val store = SharedPreferencesUpdateCheckStore(context)
+        val record = store.read()
         assertNull(record.lastAutomaticCheckAt)
         assertNull(record.rateLimitedUntil)
         assertNull(record.automaticRetryAt)
         assertEquals(0, record.automaticFailureCount)
+        assertEquals(UpdateAlertState(), store.readAlertState())
+    }
+
+    @Test
+    fun persistsAndClearsAlertDeduplicationStateAcrossStoreInstances() {
+        val state = UpdateAlertState(notifiedVersionCode = 4, dismissedNoticeVersionCode = 3)
+        SharedPreferencesUpdateCheckStore(context).writeAlertState(state)
+        assertEquals(state, SharedPreferencesUpdateCheckStore(context).readAlertState())
+
+        SharedPreferencesUpdateCheckStore(context).writeAlertState(UpdateAlertState())
+        assertEquals(UpdateAlertState(), SharedPreferencesUpdateCheckStore(context).readAlertState())
+    }
+
+    @Test
+    fun ignoresNonPositiveAlertVersionCodesFromCorruptPreferences() {
+        context
+            .getSharedPreferences(UPDATE_CHECK_PREFERENCES, Context.MODE_PRIVATE)
+            .edit()
+            .putLong("notifiedVersionCode", -1L)
+            .putLong("dismissedNoticeVersionCode", 0L)
+            .commit()
+
+        assertEquals(UpdateAlertState(), SharedPreferencesUpdateCheckStore(context).readAlertState())
     }
 
     @Test

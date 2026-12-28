@@ -3,6 +3,8 @@ package com.joseslavkis.agro.mobile.core.data.updates
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import com.joseslavkis.agro.mobile.core.domain.updates.UpdateAlertState
+import com.joseslavkis.agro.mobile.core.domain.updates.UpdateAlertStore
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateCheckRecord
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateCheckStore
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateMetadata
@@ -14,7 +16,8 @@ internal const val UPDATE_CHECK_PREFERENCES = "update_checks"
 
 class SharedPreferencesUpdateCheckStore(
     context: Context,
-) : UpdateCheckStore {
+) : UpdateCheckStore,
+    UpdateAlertStore {
     private val preferences =
         context.applicationContext.getSharedPreferences(UPDATE_CHECK_PREFERENCES, Context.MODE_PRIVATE)
 
@@ -38,12 +41,37 @@ class SharedPreferencesUpdateCheckStore(
             .putInt(KEY_AUTOMATIC_FAILURE_COUNT, record.automaticFailureCount.coerceAtLeast(0))
             .commit()
     }
+
+    override fun readAlertState(): UpdateAlertState =
+        UpdateAlertState(
+            notifiedVersionCode = preferences.positiveLong(KEY_NOTIFIED_VERSION_CODE),
+            dismissedNoticeVersionCode = preferences.positiveLong(KEY_DISMISSED_NOTICE_VERSION_CODE),
+        )
+
+    @SuppressLint("ApplySharedPref") // Notification deduplication must survive process death.
+    override fun writeAlertState(state: UpdateAlertState) {
+        preferences
+            .edit()
+            .putPositiveLong(KEY_NOTIFIED_VERSION_CODE, state.notifiedVersionCode)
+            .putPositiveLong(KEY_DISMISSED_NOTICE_VERSION_CODE, state.dismissedNoticeVersionCode)
+            .commit()
+    }
 }
 
 private fun SharedPreferences.instant(key: String): Instant? {
     if (!contains(key)) return null
     return Instant.ofEpochMilli(getLong(key, 0L))
 }
+
+private fun SharedPreferences.positiveLong(key: String): Long? {
+    if (!contains(key)) return null
+    return getLong(key, 0L).takeIf { it > 0L }
+}
+
+private fun SharedPreferences.Editor.putPositiveLong(
+    key: String,
+    value: Long?,
+): SharedPreferences.Editor = if (value == null) remove(key) else putLong(key, value)
 
 private fun SharedPreferences.availableUpdate(): UpdateMetadata? =
     getString(KEY_AVAILABLE_UPDATE, null)?.let { encoded ->
@@ -85,3 +113,5 @@ private const val KEY_RATE_LIMITED_UNTIL = "rateLimitedUntil"
 private const val KEY_AVAILABLE_UPDATE = "availableUpdate"
 private const val KEY_AUTOMATIC_RETRY_AT = "automaticRetryAt"
 private const val KEY_AUTOMATIC_FAILURE_COUNT = "automaticFailureCount"
+private const val KEY_NOTIFIED_VERSION_CODE = "notifiedVersionCode"
+private const val KEY_DISMISSED_NOTICE_VERSION_CODE = "dismissedNoticeVersionCode"
