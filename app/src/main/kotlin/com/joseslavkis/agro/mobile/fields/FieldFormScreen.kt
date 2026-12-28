@@ -182,7 +182,8 @@ private fun ActivityCheckbox(
 }
 
 @Composable
-fun NewFieldScreen(
+fun FieldFormScreen(
+    title: String,
     viewModel: FieldFormViewModel,
     onExit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -191,7 +192,7 @@ fun NewFieldScreen(
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
     val requestExit = {
         val current = viewModel.uiState.value
-        if (current.canEdit) {
+        if (current.canLeave) {
             if (current.isDirty) showDiscardDialog = true else onExit()
         }
     }
@@ -208,7 +209,7 @@ fun NewFieldScreen(
                 TextButton(
                     onClick = {
                         showDiscardDialog = false
-                        if (viewModel.uiState.value.canEdit) onExit()
+                        if (viewModel.uiState.value.canLeave) onExit()
                     },
                 ) { Text(stringResource(R.string.action_discard)) }
             },
@@ -218,7 +219,35 @@ fun NewFieldScreen(
         )
     }
     AgroScreen(modifier) {
-        ScreenHeader(stringResource(R.string.new_field_title), requestExit, backEnabled = state.canEdit)
-        FieldForm(state, viewModel)
+        ScreenHeader(title, requestExit, backEnabled = state.canLeave)
+        FieldFormContent(state, viewModel)
+    }
+}
+
+@Composable
+private fun FieldFormContent(
+    state: FieldFormUiState,
+    viewModel: FieldFormViewModel,
+) {
+    when (state.loadStatus) {
+        FieldFormLoadStatus.READY -> {
+            FieldForm(state, viewModel)
+        }
+
+        FieldFormLoadStatus.LOADING -> {
+            Text(
+                stringResource(R.string.loading),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+
+        FieldFormLoadStatus.NOT_FOUND -> {
+            FormErrorText(stringResource(R.string.field_not_found_error))
+        }
+
+        FieldFormLoadStatus.ERROR -> {
+            FormErrorText(stringResource(R.string.fields_load_error))
+        }
     }
 }

@@ -16,6 +16,13 @@
     <string name="field_classification_livestock">Ganadero</string>
     <string name="field_classification_mixed">Mixto</string>
     <string name="new_field_title">Nuevo campo</string>
+    <string name="edit_field_title">Editar campo</string>
+    <string name="field_detail_title">Detalle del campo</string>
+    <string name="field_detail_area_label">Superficie</string>
+    <string name="field_area_value">%1$s ha</string>
+    <string name="field_detail_classification_label">Clasificación productiva</string>
+    <string name="field_not_found_error">Este campo ya no está disponible.</string>
+    <string name="action_edit">Editar</string>
     <string name="field_name_label">Nombre</string>
     <string name="field_name_error">Ingresa un nombre para el campo.</string>
     <string name="field_area_label">Superficie en hectáreas</string>
