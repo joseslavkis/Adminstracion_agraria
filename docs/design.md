@@ -4,8 +4,9 @@ Tinta está integrada con Compose y Material 3. La aplicación abre `Inicio` dir
 estado vacío o el resumen real de establecimientos y superficie, permite abrir `Mis campos` y crear un `Nuevo campo`.
 Desde la lista se accede al detalle y a la edición; el detalle muestra nombre, superficie y clasificación productiva
 con acción `Editar`, y la edición reutiliza el formulario conservando identidad y fecha de creación. Los tokens y
-componentes viven en el módulo autónomo `:core:designsystem`; la navegación usa Navigation Compose con insets seguros y
-el botón Atrás del sistema.
+componentes viven en el módulo autónomo `:core:designsystem`; la navegación usa Navigation Compose con insets seguros,
+cambios de pantalla inmediatos sin animaciones de transición y el botón Atrás del sistema. Los callbacks de pantallas
+que ya no son el destino activo no modifican la pila y el destino raíz `Inicio` nunca se elimina.
 
 ## Identidad Tinta
 

@@ -3,6 +3,18 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+val robolectricSdk =
+    configurations.create("robolectricSdk") {
+        isCanBeResolved = true
+        isCanBeConsumed = false
+    }
+
+val prepareRobolectricSdk =
+    tasks.register<Copy>("prepareRobolectricSdk") {
+        from(robolectricSdk)
+        into(layout.buildDirectory.dir("robolectric-sdk"))
+    }
+
 android {
     namespace = "com.joseslavkis.agro.mobile"
     compileSdk =
@@ -39,6 +51,22 @@ android {
     }
 
     buildFeatures { compose = true }
+
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                it.dependsOn(prepareRobolectricSdk)
+                it.systemProperty(
+                    "robolectric.dependency.dir",
+                    layout.buildDirectory
+                        .dir("robolectric-sdk")
+                        .get()
+                        .asFile.absolutePath,
+                )
+            }
+        }
+    }
 }
 
 kotlin {
@@ -65,4 +93,6 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.robolectric)
+    add(robolectricSdk.name, libs.robolectric.sdk)
 }
