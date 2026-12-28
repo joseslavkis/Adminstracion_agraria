@@ -48,8 +48,10 @@ entorno `release`. Sin habilitación, no se publica. Antes de habilitarla, el pr
 [protecciones en GitHub](AGENTS.md#git-pull-requests-y-ci) y habilitar releases inmutables si el plan lo permite.
 
 La release incluye `agro-vX.Y.Z.apk`, su `.sha256`, `update.json` (`schemaVersion: 1`, generado desde el APK firmado) y
-las notas con enlace al commit. No se reemplazan tags ni releases existentes. Una preliminar reserva su tag y no se
-marca como última estable.
+las notas con enlace al commit. No se reemplazan tags ni releases existentes ni se publican versiones prerelease. La
+publicación crea un borrador con `--target` al SHA exacto, GitHub crea el tag al publicar, verifica el inventario,
+tamaño y SHA-256 de los assets y solo recupera borradores incompletos propios por id sin modificar releases ni tags
+públicos.
 
 Para la primera instalación, abrir la [última versión estable](https://github.com/joseslavkis/Adminstracion_agraria/releases/latest)
 y descargar `agro-vX.Y.Z.apk` cuando esté disponible. Tanto el APK como las actualizaciones se distribuyen desde

@@ -54,6 +54,7 @@ jobs:
         run: |
           bash scripts/test-delivery.sh
           bash scripts/test-release-management.sh
+          python3 scripts/test-release-publication.py
 
       - name: Run quality gates, tests, and debug build
         run: ./gradlew --dependency-verification strict resolveDependencies ktlintCheck detekt lint test assembleDebug
