@@ -3,4 +3,15 @@
     <string name="home_title">Inicio</string>
     <string name="home_empty_title">Todavía no hay campos registrados</string>
     <string name="home_empty_body">Cuando agregues tu primer campo, vas a ver aquí su superficie y su actividad.</string>
+    <string name="loading">Cargando…</string>
+    <string name="fields_load_error">No se pudieron cargar los campos.</string>
+    <string name="home_establishments">Establecimientos: %1$d</string>
+    <string name="home_total_area">Superficie total: %1$s ha</string>
+    <string name="action_open_fields">Ver mis campos</string>
+    <string name="action_back">Volver</string>
+    <string name="fields_title">Mis campos</string>
+    <string name="field_area_and_classification">%1$s ha · %2$s</string>
+    <string name="field_classification_agricultural">Agrícola</string>
+    <string name="field_classification_livestock">Ganadero</string>
+    <string name="field_classification_mixed">Mixto</string>
 </resources>

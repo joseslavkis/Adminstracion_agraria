@@ -1,8 +1,9 @@
 # Diseño, accesibilidad y navegación
 
-Tinta está integrada con Compose y Material 3. El shell abre `Inicio` directamente, sin autenticación, y muestra un
-estado vacío; todavía no incluye Campos ni otros flujos de negocio. Los tokens y componentes viven en el módulo
-autónomo `:core:designsystem`; la navegación usa Navigation Compose con insets seguros y el botón Atrás del sistema.
+Tinta está integrada con Compose y Material 3. La aplicación abre `Inicio` directamente, sin autenticación: muestra el
+estado vacío o el resumen real de establecimientos y superficie, y permite abrir `Mis campos`. El alta, detalle y edición
+siguen pendientes. Los tokens y componentes viven en el módulo autónomo `:core:designsystem`; la navegación usa
+Navigation Compose con insets seguros y el botón Atrás del sistema.
 
 ## Identidad Tinta
 
@@ -19,9 +20,9 @@ autónomo `:core:designsystem`; la navegación usa Navigation Compose con insets
 
 ## Navegación propuesta
 
-Validar con el productor antes de agregar destinos. El mapa futuro contempla `Inicio`, `Campos`, `Ganadería` y
-`Otras`. `Inicio` expone tareas frecuentes; `Otras` agrupa tareas menos frecuentes, con `Copias y recuperación`
-visible.
+Destinos integrados: `Inicio` y `Mis campos`. El mapa futuro contempla además `Nuevo campo`, detalle, edición,
+`Ganadería` y `Otras`; `Inicio` expone tareas frecuentes y `Otras` agrupará tareas menos frecuentes, con
+`Copias y recuperación`.
 
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación

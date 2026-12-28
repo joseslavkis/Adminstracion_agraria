@@ -10,34 +10,43 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.fields.FieldsScreen
+import com.joseslavkis.agro.mobile.fields.FieldsViewModel
 import com.joseslavkis.agro.mobile.home.HomeScreen
+import com.joseslavkis.agro.mobile.home.HomeViewModel
 
-sealed interface AgroDestination {
-    val route: String
-
-    data object Inicio : AgroDestination {
-        override val route: String = "inicio"
-    }
+enum class AgroDestination(
+    val route: String,
+) {
+    Inicio("inicio"),
+    Fields("campos"),
 }
 
 @Composable
-fun AgroApp() {
+fun AgroApp(repository: FieldRepository) {
     val navController = rememberNavController()
+    val openFields = { navController.navigate(AgroDestination.Fields.route) { launchSingleTop = true } }
+    val goBack: () -> Unit = { navController.popBackStack() }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
         NavHost(
-            navController = navController,
-            startDestination = AgroDestination.Inicio.route,
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            navController,
+            AgroDestination.Inicio.route,
+            Modifier.fillMaxSize().padding(innerPadding),
         ) {
             composable(AgroDestination.Inicio.route) {
-                HomeScreen()
+                HomeScreen(viewModel { HomeViewModel(repository) }, openFields)
+            }
+            composable(AgroDestination.Fields.route) {
+                FieldsScreen(viewModel { FieldsViewModel(repository) }, goBack)
             }
         }
     }

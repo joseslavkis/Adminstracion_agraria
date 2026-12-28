@@ -32,7 +32,8 @@ Decisiones relacionadas: [ADR 0004](adr/0004-modular-monolith.md) y [ADR 0010](a
 Room usa una única base SQLite (`agro.db`) y exporta el esquema v1 en `core/data/schemas`. La superficie se guarda como
 entero exacto de metros cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos.
 Crear y editar ejecutan la decisión del dominio y la escritura en una misma transacción; los reintentos son idempotentes
-y los rechazos no dejan escrituras parciales. La raíz de composición de `:app` será dueña de la única instancia.
+y los rechazos no dejan escrituras parciales. `AgroApplication` es la raíz manual de composición y dueña de la única
+instancia de base y repositorio; la presentación recibe el contrato de dominio y ViewModels/StateFlow.
 
 ## Contrato offline-first
 

@@ -2,51 +2,101 @@
 
 package com.joseslavkis.agro.mobile.home
 
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import com.joseslavkis.agro.mobile.FLOW_STOP_TIMEOUT_MS
+import com.joseslavkis.agro.mobile.LoadState
 import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.designsystem.AgroEmptyState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
+import com.joseslavkis.agro.mobile.core.designsystem.AgroSecondaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.designsystem.AgroWordmark
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.displayText
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+
+data class HomeSummary(
+    val fieldCount: Int,
+    val totalArea: Hectares,
+)
+
+class HomeViewModel(
+    fieldRepository: FieldRepository,
+) : ViewModel() {
+    val uiState: StateFlow<LoadState<HomeSummary>> =
+        combine(fieldRepository.count(), fieldRepository.totalArea()) { count, totalArea ->
+            when {
+                count == 0 -> LoadState.Empty
+                totalArea == null -> LoadState.Error
+                else -> LoadState.Content(HomeSummary(count, totalArea))
+            }
+        }.catch { emit(LoadState.Error) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
+}
 
 @Composable
-fun HomeScreen(modifier: Modifier = Modifier) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AgroSpacing.screenPadding)
-                .padding(top = AgroSpacing.md, bottom = AgroSpacing.xxl),
-    ) {
-        AgroWordmark(label = stringResource(R.string.app_name))
-        Spacer(Modifier.height(AgroSpacing.xl))
+fun HomeScreen(
+    viewModel: HomeViewModel,
+    onOpenFields: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val colors = MaterialTheme.colorScheme
+    val type = MaterialTheme.typography
+    AgroScreen(modifier) {
+        AgroWordmark(stringResource(R.string.app_name))
         Text(
-            text = stringResource(R.string.home_title),
-            modifier = Modifier.semantics { heading() },
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.headlineMedium,
+            stringResource(R.string.home_title),
+            Modifier.semantics { heading() },
+            color = colors.onBackground,
+            style = type.headlineMedium,
         )
+        HorizontalDivider()
+        when (val current = state) {
+            LoadState.Loading -> {
+                Text(stringResource(R.string.loading), color = colors.onSurfaceVariant, style = type.bodyLarge)
+            }
+
+            LoadState.Empty -> {
+                AgroEmptyState(stringResource(R.string.home_empty_title), stringResource(R.string.home_empty_body))
+            }
+
+            is LoadState.Content -> {
+                Text(
+                    stringResource(R.string.home_establishments, current.value.fieldCount),
+                    color = colors.onBackground,
+                    style = type.titleLarge,
+                )
+                Text(
+                    stringResource(R.string.home_total_area, current.value.totalArea.displayText()),
+                    color = colors.onSurfaceVariant,
+                    style = type.bodyLarge,
+                )
+                AgroSecondaryButton(stringResource(R.string.action_open_fields), onOpenFields)
+            }
+
+            LoadState.Error -> {
+                Text(stringResource(R.string.fields_load_error), color = colors.error, style = type.bodyLarge)
+            }
+        }
         Spacer(Modifier.height(AgroSpacing.xl))
-        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.colorScheme.outlineVariant)
-        Spacer(Modifier.height(AgroSpacing.xl))
-        AgroEmptyState(
-            title = stringResource(R.string.home_empty_title),
-            body = stringResource(R.string.home_empty_body),
-        )
     }
 }
