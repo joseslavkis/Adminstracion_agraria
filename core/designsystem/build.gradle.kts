@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -14,6 +15,7 @@ android {
                 .get()
                 .toInt()
     }
+    buildFeatures { compose = true }
 }
 
 kotlin {
@@ -22,4 +24,11 @@ kotlin {
             .get()
             .toInt(),
     )
+}
+
+dependencies {
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.ui)
+    testImplementation(kotlin("test-junit"))
 }

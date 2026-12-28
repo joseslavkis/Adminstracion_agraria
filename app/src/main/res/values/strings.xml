@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Agro</string>
+    <string name="home_title">Inicio</string>
+    <string name="home_empty_title">Todavía no hay campos registrados</string>
+    <string name="home_empty_body">Cuando agregues tu primer campo, vas a ver aquí su superficie y su actividad.</string>
+</resources>

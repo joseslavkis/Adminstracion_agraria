@@ -1,8 +1,8 @@
 # Diseño, accesibilidad y navegación
 
-`main` no incluye pantallas ni componentes. Tinta y el shell Android con Compose y Material 3 están implementados en
-una rama de trabajo, no integrados. Ese shell permite abrir `Inicio` y muestra un estado vacío; no incluye Campos ni
-otros flujos de negocio. Los tokens y componentes viven en el módulo autónomo `:core:designsystem`.
+Tinta está integrada con Compose y Material 3. El shell abre `Inicio` directamente, sin autenticación, y muestra un
+estado vacío; todavía no incluye Campos ni otros flujos de negocio. Los tokens y componentes viven en el módulo
+autónomo `:core:designsystem`; la navegación usa Navigation Compose con insets seguros y el botón Atrás del sistema.
 
 ## Identidad Tinta
 

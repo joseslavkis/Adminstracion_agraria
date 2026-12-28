@@ -2,8 +2,8 @@
 
 Aplicación Android nativa para la administración agropecuaria de uso individual. Debe funcionar sin conexión y conservar los datos del productor durante años.
 
-**En `main`: Fase 0 — Fundaciones de ingeniería.** Hay build modular y controles de entrega, no pantallas ni
-funciones de negocio. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
+La aplicación abre `Inicio` sin autenticación con el tema Tinta y conserva el build modular y los controles de entrega.
+Campos y otras funciones de negocio todavía no están integrados. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
 [compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
 
 ## Desarrollo

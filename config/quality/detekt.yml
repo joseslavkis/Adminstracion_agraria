@@ -2,6 +2,10 @@ build:
   maxIssues: 0
 config:
   validation: true
+naming:
+  # Compose UI functions use PascalCase by convention.
+  FunctionNaming:
+    ignoreAnnotated: [Composable]
 style:
   MaxLineLength:
     maxLineLength: 120
