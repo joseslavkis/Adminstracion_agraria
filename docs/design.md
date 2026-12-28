@@ -2,8 +2,10 @@
 
 Tinta está integrada con Compose y Material 3. La aplicación abre `Inicio` directamente, sin autenticación: muestra el
 estado vacío o el resumen real de establecimientos y superficie, permite abrir `Mis campos` y crear un `Nuevo campo`.
-Detalle y edición siguen pendientes. Los tokens y componentes viven en el módulo autónomo `:core:designsystem`; la
-navegación usa Navigation Compose con insets seguros y el botón Atrás del sistema.
+Desde la lista se accede al detalle y a la edición; el detalle muestra nombre, superficie y clasificación productiva
+con acción `Editar`, y la edición reutiliza el formulario conservando identidad y fecha de creación. Los tokens y
+componentes viven en el módulo autónomo `:core:designsystem`; la navegación usa Navigation Compose con insets seguros y
+el botón Atrás del sistema.
 
 ## Identidad Tinta
 
@@ -20,12 +22,14 @@ navegación usa Navigation Compose con insets seguros y el botón Atrás del sis
 
 ## Navegación propuesta
 
-Validar con el productor antes de agregar destinos. Destinos integrados: `Inicio`, `Mis campos` y `Nuevo campo`.
-El mapa futuro contempla además detalle, edición,
-`Ganadería` y `Otras`; `Inicio` expone tareas frecuentes y `Otras` agrupará tareas menos frecuentes, con
-`Copias y recuperación` visible. El formulario admite coma o punto decimal, teclado numérico, errores junto al dato
-afectado, protección contra guardados duplicados y confirmación antes de descartar cambios. Durante el guardado,
-Atrás y Volver no permiten salir; si falla, el borrador vuelve a estar disponible.
+Validar con el productor antes de agregar destinos. Destinos integrados: `Inicio`, `Mis campos`, `Nuevo campo`,
+detalle y edición.
+El mapa futuro contempla además `Ganadería` y `Otras`; `Inicio` expone tareas frecuentes y `Otras` agrupará tareas
+menos frecuentes, con `Copias y recuperación` visible. El formulario admite coma o punto decimal, teclado numérico,
+errores junto al dato afectado, protección contra guardados duplicados y confirmación antes de descartar cambios.
+Durante el guardado, Atrás y Volver no permiten salir; si falla, el borrador vuelve a estar disponible. La edición
+reutiliza el formulario y conserva la identidad; el borrador y el identificador de la operación de alta se restauran
+ante recreación de la pantalla.
 
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación

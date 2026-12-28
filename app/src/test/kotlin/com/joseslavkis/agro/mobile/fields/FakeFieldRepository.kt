@@ -30,12 +30,21 @@ class FakeFieldRepository(
         val values: FieldValues,
     )
 
+    data class EditRequest(
+        val id: FieldId,
+        val values: FieldValues,
+    )
+
     private val stored = MutableStateFlow(initialFields)
     val createRequests = mutableListOf<CreateRequest>()
+    val editRequests = mutableListOf<EditRequest>()
     var fieldsFailure: Exception? = null
     var createFailure: Exception? = null
+    var editFailure: Exception? = null
     var rejection: FieldSaveRejection? = null
+    var editRejection: FieldSaveRejection? = null
     var createGate: CompletableDeferred<FieldSaveResult>? = null
+    var editGate: CompletableDeferred<FieldSaveResult>? = null
 
     override fun fields(): Flow<List<Field>> =
         flow {
@@ -43,7 +52,15 @@ class FakeFieldRepository(
             emitAll(stored)
         }
 
-    override fun field(id: FieldId): Flow<Field?> = stored.map { fields -> fields.firstOrNull { it.id == id } }
+    override fun field(id: FieldId): Flow<Field?> =
+        flow {
+            fieldsFailure?.let { throw it }
+            emitAll(stored.map { fields -> fields.firstOrNull { it.id == id } })
+        }
+
+    fun replaceStored(field: Field) {
+        stored.value = stored.value.map { if (it.id == field.id) field else it }
+    }
 
     override fun count(): Flow<Int> =
         flow {
@@ -82,7 +99,20 @@ class FakeFieldRepository(
     override suspend fun edit(
         id: FieldId,
         values: FieldValues,
-    ): FieldSaveResult = editField(stored.value.firstOrNull { it.id == id }, id, values, clock.instant())
+    ): FieldSaveResult {
+        editRequests += EditRequest(id, values)
+        return editGate?.await()
+            ?: editFailure?.let { throw it }
+            ?: editRejection?.let { FieldSaveResult.Rejected(it) }
+            ?: run {
+                val existing = stored.value.firstOrNull { it.id == id }
+                editField(existing, id, values, clock.instant()).also { result ->
+                    if (result is FieldSaveResult.Saved && result.field != existing) {
+                        stored.value = stored.value.map { if (it.id == id) result.field else it }
+                    }
+                }
+            }
+    }
 }
 
 fun testField(

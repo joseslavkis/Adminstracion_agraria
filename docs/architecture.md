@@ -35,7 +35,9 @@ Crear y editar ejecutan la decisión del dominio y la escritura en una misma tra
 y los rechazos no dejan escrituras parciales. `AgroApplication` es la raíz manual de composición y dueña de la única
 instancia de base y repositorio; la presentación recibe el contrato de dominio y ViewModels/StateFlow. El alta valida
 con los tipos del dominio, conserva el identificador de la operación para reintentos sin duplicados y no confirma el
-guardado hasta que el repositorio responde `Saved`.
+guardado hasta que el repositorio responde `Saved`. La edición conserva identidad y fecha de creación; el formulario
+restaura el borrador y la operación de alta desde estado guardado al recrearse y no pisa cambios sin guardar ante
+emisiones del repositorio.
 
 ## Contrato offline-first
 
