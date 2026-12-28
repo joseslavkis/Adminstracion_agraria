@@ -15,8 +15,10 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.fields.FieldFormViewModel
 import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
+import com.joseslavkis.agro.mobile.fields.NewFieldScreen
 import com.joseslavkis.agro.mobile.home.HomeScreen
 import com.joseslavkis.agro.mobile.home.HomeViewModel
 
@@ -25,11 +27,13 @@ enum class AgroDestination(
 ) {
     Inicio("inicio"),
     Fields("campos"),
+    NewField("nuevo-campo"),
 }
 
 @Composable
 fun AgroApp(repository: FieldRepository) {
     val navController = rememberNavController()
+    val openNewField = { navController.navigate(AgroDestination.NewField.route) { launchSingleTop = true } }
     val openFields = { navController.navigate(AgroDestination.Fields.route) { launchSingleTop = true } }
     val goBack: () -> Unit = { navController.popBackStack() }
     Scaffold(
@@ -43,10 +47,13 @@ fun AgroApp(repository: FieldRepository) {
             Modifier.fillMaxSize().padding(innerPadding),
         ) {
             composable(AgroDestination.Inicio.route) {
-                HomeScreen(viewModel { HomeViewModel(repository) }, openFields)
+                HomeScreen(viewModel { HomeViewModel(repository) }, openNewField, openFields)
             }
             composable(AgroDestination.Fields.route) {
-                FieldsScreen(viewModel { FieldsViewModel(repository) }, goBack)
+                FieldsScreen(viewModel { FieldsViewModel(repository) }, goBack, openNewField)
+            }
+            composable(AgroDestination.NewField.route) {
+                NewFieldScreen(viewModel { FieldFormViewModel(repository) }, goBack)
             }
         }
     }

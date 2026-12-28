@@ -21,7 +21,7 @@ Monolito modular Android, local-first y de uso individual ([ADR 0001](adr/0001-n
 Reglas:
 
 - Las dependencias apuntan hacia el dominio. `:core:domain` nunca importa Android, Room, Compose ni infraestructura; `:core:data` nunca filtra tipos de persistencia; `:core:designsystem` no conoce dominio, datos ni reglas de negocio.
-- `:app` es la única raíz de composición que conoce implementaciones concretas y las conecta con contratos del dominio mediante inyección manual por constructores. La presentación futura recibe casos de uso/contratos y StateFlow, nunca DAOs.
+- `:app` es la única raíz de composición que conoce implementaciones concretas y las conecta con contratos del dominio mediante inyección manual por constructores. La presentación recibe contratos y StateFlow mediante ViewModels, nunca DAOs.
 - No hay ciclos, servidores internos, autenticación remota ni capas que solo deleguen. La aplicación corre en un único proceso Android.
 - Dividir un módulo solo cuando exista responsabilidad acotada, contrato explícito, consumidores o cambios independientes y beneficio mesurable de build, testing o propiedad. Fusionar si tiene un solo consumidor, contrato trivial o edición cruzada constante. No anticipar módulos por funcionalidades futuras.
 
@@ -33,7 +33,9 @@ Room usa una única base SQLite (`agro.db`) y exporta el esquema v1 en `core/dat
 entero exacto de metros cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos.
 Crear y editar ejecutan la decisión del dominio y la escritura en una misma transacción; los reintentos son idempotentes
 y los rechazos no dejan escrituras parciales. `AgroApplication` es la raíz manual de composición y dueña de la única
-instancia de base y repositorio; la presentación recibe el contrato de dominio y ViewModels/StateFlow.
+instancia de base y repositorio; la presentación recibe el contrato de dominio y ViewModels/StateFlow. El alta valida
+con los tipos del dominio, conserva el identificador de la operación para reintentos sin duplicados y no confirma el
+guardado hasta que el repositorio responde `Saved`.
 
 ## Contrato offline-first
 

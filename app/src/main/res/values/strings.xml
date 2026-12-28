@@ -7,6 +7,7 @@
     <string name="fields_load_error">No se pudieron cargar los campos.</string>
     <string name="home_establishments">Establecimientos: %1$d</string>
     <string name="home_total_area">Superficie total: %1$s ha</string>
+    <string name="action_add_field">Agregar campo</string>
     <string name="action_open_fields">Ver mis campos</string>
     <string name="action_back">Volver</string>
     <string name="fields_title">Mis campos</string>
@@ -14,4 +15,20 @@
     <string name="field_classification_agricultural">Agrícola</string>
     <string name="field_classification_livestock">Ganadero</string>
     <string name="field_classification_mixed">Mixto</string>
+    <string name="new_field_title">Nuevo campo</string>
+    <string name="field_name_label">Nombre</string>
+    <string name="field_name_error">Ingresa un nombre para el campo.</string>
+    <string name="field_area_label">Superficie en hectáreas</string>
+    <string name="field_area_error">Ingresa una superficie válida mayor que cero. Puedes usar coma o punto.</string>
+    <string name="field_activities_label">Actividades productivas</string>
+    <string name="field_activity_agriculture">Agricultura</string>
+    <string name="field_activity_livestock">Ganadería</string>
+    <string name="field_activities_error">Selecciona al menos una actividad.</string>
+    <string name="field_save_error">No se pudo guardar el campo. Intenta de nuevo.</string>
+    <string name="field_saving">Guardando…</string>
+    <string name="action_save">Guardar</string>
+    <string name="discard_title">¿Descartar cambios?</string>
+    <string name="discard_body">Si vuelves ahora, se perderán los datos que ingresaste.</string>
+    <string name="action_discard">Descartar</string>
+    <string name="action_keep_editing">Seguir editando</string>
 </resources>

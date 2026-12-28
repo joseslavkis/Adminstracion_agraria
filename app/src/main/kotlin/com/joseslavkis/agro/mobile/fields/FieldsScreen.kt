@@ -24,6 +24,7 @@ import com.joseslavkis.agro.mobile.FLOW_STOP_TIMEOUT_MS
 import com.joseslavkis.agro.mobile.LoadState
 import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.designsystem.AgroEmptyState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroPrimaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
@@ -66,6 +67,7 @@ class FieldsViewModel(
 fun FieldsScreen(
     viewModel: FieldsViewModel,
     onBack: () -> Unit,
+    onAddField: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -84,15 +86,19 @@ fun FieldsScreen(
 
             LoadState.Empty -> {
                 item {
-                    AgroEmptyState(
-                        stringResource(R.string.home_empty_title),
-                        stringResource(R.string.home_empty_body),
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.md)) {
+                        AgroEmptyState(
+                            stringResource(R.string.home_empty_title),
+                            stringResource(R.string.home_empty_body),
+                        )
+                        AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField)
+                    }
                 }
             }
 
             is LoadState.Content -> {
                 items(current.value, key = { it.id.value }) { FieldRow(it) }
+                item { AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField) }
             }
 
             LoadState.Error -> {
