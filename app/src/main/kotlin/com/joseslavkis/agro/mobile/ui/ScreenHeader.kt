@@ -19,10 +19,12 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 internal fun ScreenHeader(
     title: String,
     onBack: () -> Unit,
+    backEnabled: Boolean = true,
 ) {
     Column {
         TextButton(
             onClick = onBack,
+            enabled = backEnabled,
             modifier = Modifier.heightIn(min = AgroSpacing.minTouchTarget),
         ) {
             Text(stringResource(R.string.action_back))

@@ -28,9 +28,12 @@ data class FieldFormUiState(
     val activitiesError: Boolean = false,
     val saveStatus: FieldSaveStatus = FieldSaveStatus.IDLE,
 ) {
+    val canEdit: Boolean
+        get() = saveStatus != FieldSaveStatus.SAVING && saveStatus != FieldSaveStatus.SAVED
+
     val isDirty: Boolean
         get() =
-            saveStatus != FieldSaveStatus.SAVED &&
+            canEdit &&
                 (name.isNotEmpty() || area.isNotEmpty() || agriculture || livestock)
 }
 
@@ -52,7 +55,7 @@ class FieldFormViewModel(
 
     fun save() {
         val current = _uiState.value
-        if (current.saveStatus == FieldSaveStatus.SAVING || current.saveStatus == FieldSaveStatus.SAVED) return
+        if (!current.canEdit) return
         validationAttempted = true
         val (validated, values) = validate(current)
         _uiState.value =
@@ -78,7 +81,7 @@ class FieldFormViewModel(
 
     private fun edit(transform: (FieldFormUiState) -> FieldFormUiState) {
         val current = _uiState.value
-        if (current.saveStatus == FieldSaveStatus.SAVING || current.saveStatus == FieldSaveStatus.SAVED) return
+        if (!current.canEdit) return
         val transformed = transform(current)
         val next =
             if (transformed.saveStatus == FieldSaveStatus.FAILED) {

@@ -31,7 +31,7 @@ import com.joseslavkis.agro.mobile.displayText
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 data class HomeSummary(
@@ -43,13 +43,21 @@ class HomeViewModel(
     fieldRepository: FieldRepository,
 ) : ViewModel() {
     val uiState: StateFlow<LoadState<HomeSummary>> =
-        combine(fieldRepository.count(), fieldRepository.totalArea()) { count, totalArea ->
-            when {
-                count == 0 -> LoadState.Empty
-                totalArea == null -> LoadState.Error
-                else -> LoadState.Content(HomeSummary(count, totalArea))
-            }
-        }.catch { emit(LoadState.Error) }
+        fieldRepository
+            .fields()
+            .map { fields ->
+                // Count and area must describe the same SQLite snapshot.
+                if (fields.isEmpty()) {
+                    LoadState.Empty
+                } else {
+                    try {
+                        val total = fields.asSequence().map { it.area }.reduce(Hectares::plus)
+                        LoadState.Content(HomeSummary(fields.size, total))
+                    } catch (_: ArithmeticException) {
+                        LoadState.Error
+                    }
+                }
+            }.catch { emit(LoadState.Error) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
 }
 
@@ -94,12 +102,14 @@ fun HomeScreen(
                     style = type.bodyLarge,
                 )
                 AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField)
-                AgroSecondaryButton(stringResource(R.string.action_open_fields), onOpenFields)
             }
 
             LoadState.Error -> {
                 Text(stringResource(R.string.fields_load_error), color = colors.error, style = type.bodyLarge)
             }
+        }
+        if (state is LoadState.Content || state == LoadState.Error) {
+            AgroSecondaryButton(stringResource(R.string.action_open_fields), onOpenFields)
         }
         Spacer(Modifier.height(AgroSpacing.xl))
     }

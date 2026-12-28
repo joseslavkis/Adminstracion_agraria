@@ -20,10 +20,12 @@ navegación usa Navigation Compose con insets seguros y el botón Atrás del sis
 
 ## Navegación propuesta
 
-Destinos integrados: `Inicio`, `Mis campos` y `Nuevo campo`. El mapa futuro contempla además detalle, edición,
+Validar con el productor antes de agregar destinos. Destinos integrados: `Inicio`, `Mis campos` y `Nuevo campo`.
+El mapa futuro contempla además detalle, edición,
 `Ganadería` y `Otras`; `Inicio` expone tareas frecuentes y `Otras` agrupará tareas menos frecuentes, con
-`Copias y recuperación`. El formulario admite coma o punto decimal, teclado numérico, errores junto al dato afectado,
-protección contra guardados duplicados y confirmación antes de descartar cambios.
+`Copias y recuperación` visible. El formulario admite coma o punto decimal, teclado numérico, errores junto al dato
+afectado, protección contra guardados duplicados y confirmación antes de descartar cambios. Durante el guardado,
+Atrás y Volver no permiten salir; si falla, el borrador vuelve a estar disponible.
 
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación

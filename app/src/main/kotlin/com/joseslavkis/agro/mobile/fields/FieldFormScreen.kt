@@ -54,7 +54,7 @@ fun FieldForm(
     viewModel: FieldFormViewModel,
     modifier: Modifier = Modifier,
 ) {
-    val enabled = state.saveStatus != FieldSaveStatus.SAVING && state.saveStatus != FieldSaveStatus.SAVED
+    val enabled = state.canEdit
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(AgroSpacing.md),
@@ -189,12 +189,17 @@ fun NewFieldScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
-    val requestExit = { if (state.isDirty) showDiscardDialog = true else onExit() }
+    val requestExit = {
+        val current = viewModel.uiState.value
+        if (current.canEdit) {
+            if (current.isDirty) showDiscardDialog = true else onExit()
+        }
+    }
     LaunchedEffect(state.saveStatus) {
         if (state.saveStatus == FieldSaveStatus.SAVED) onExit()
     }
-    BackHandler(enabled = state.isDirty) { showDiscardDialog = true }
-    if (showDiscardDialog) {
+    BackHandler(onBack = requestExit)
+    if (showDiscardDialog && state.isDirty) {
         AlertDialog(
             onDismissRequest = { showDiscardDialog = false },
             title = { Text(stringResource(R.string.discard_title)) },
@@ -203,7 +208,7 @@ fun NewFieldScreen(
                 TextButton(
                     onClick = {
                         showDiscardDialog = false
-                        onExit()
+                        if (viewModel.uiState.value.canEdit) onExit()
                     },
                 ) { Text(stringResource(R.string.action_discard)) }
             },
@@ -213,7 +218,7 @@ fun NewFieldScreen(
         )
     }
     AgroScreen(modifier) {
-        ScreenHeader(stringResource(R.string.new_field_title), requestExit)
+        ScreenHeader(stringResource(R.string.new_field_title), requestExit, backEnabled = state.canEdit)
         FieldForm(state, viewModel)
     }
 }
