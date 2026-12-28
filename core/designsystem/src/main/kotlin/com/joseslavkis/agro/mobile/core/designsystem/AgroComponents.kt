@@ -125,6 +125,7 @@ fun AgroScreen(
         modifier =
             modifier
                 .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
         verticalArrangement = Arrangement.spacedBy(AgroSpacing.md),

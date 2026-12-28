@@ -2,6 +2,7 @@
 
 package com.joseslavkis.agro.mobile.fields
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -91,7 +92,7 @@ fun FieldsScreen(
     val colors = MaterialTheme.colorScheme
     val type = MaterialTheme.typography
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
         verticalArrangement = Arrangement.spacedBy(AgroSpacing.md),
     ) {

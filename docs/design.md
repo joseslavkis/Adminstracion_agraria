@@ -5,8 +5,11 @@ estado vacío o el resumen real de establecimientos y superficie, permite abrir 
 Desde la lista se accede al detalle y a la edición; el detalle muestra nombre, superficie y clasificación productiva
 con acción `Editar`, y la edición reutiliza el formulario conservando identidad y fecha de creación. Los tokens y
 componentes viven en el módulo autónomo `:core:designsystem`; la navegación usa Navigation Compose con insets seguros,
-cambios de pantalla inmediatos sin animaciones de transición y el botón Atrás del sistema. Los callbacks de pantallas
-que ya no son el destino activo no modifican la pila y el destino raíz `Inicio` nunca se elimina.
+cambios de pantalla inmediatos sin animaciones de transición y el botón Atrás del sistema. Cada destino pinta su propio
+fondo opaco con `MaterialTheme.colorScheme.background` (incluidas las pantallas basadas en `LazyColumn`), porque
+`NavHost` mantiene transitoriamente origen y destino durante el cambio y el fondo del `Scaffold` queda por debajo de
+ambos. Los callbacks de pantallas que ya no son el destino activo no modifican la pila y el destino raíz `Inicio` nunca
+se elimina.
 
 ## Identidad Tinta
 
