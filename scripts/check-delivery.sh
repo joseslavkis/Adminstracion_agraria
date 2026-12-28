@@ -4,7 +4,11 @@ set -eu
 exec ruby -rpsych - <<'RUBY'
 READ_ONLY = {'contents' => 'read'}.freeze
 PUBLISH = {'actions' => 'read', 'contents' => 'write'}.freeze
-MAIN_DISPATCH = "github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'"
+RELEASE_EVENTS = %w[push workflow_dispatch].freeze
+RELEASE_MAIN = "github.ref == 'refs/heads/main'"
+PUBLISH_CONDITION = "github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && needs.release.outputs.publish == 'true'"
+GATE_CONDITION = "steps.gate.outputs.enabled == 'true'"
+PUBLICATION_VAR = '${{ vars.ANDROID_RELEASE_PUBLICATION_ENABLED }}'
 STRICT = './gradlew --dependency-verification strict'
 QUALITY = "#{STRICT} resolveDependencies ktlintCheck detekt lint test assembleDebug"
 BUILD_RELEASE = "#{STRICT} :app:assembleRelease :app:bundleRelease"
@@ -75,24 +79,72 @@ def check_workflow(file)
   jobs.each do |name, job|
     expected = release && name == 'publish' ? PUBLISH : READ_ONLY
     raise "unexpected permissions for #{name}" unless job.fetch('permissions', READ_ONLY) == expected
+    if release
+      if %w[release publish].include?(name)
+        environment = job['environment']
+        raise "unexpected environment for #{name}" unless environment.is_a?(Hash) && environment['name'] == 'release'
+      elsif job.key?('environment')
+        raise "unexpected environment for #{name}"
+      end
+      if name == 'publish'
+        expected_concurrency = {'group' => 'release-main', 'cancel-in-progress' => 'false'}
+        raise 'publish job must serialize publications' unless job['concurrency'] == expected_concurrency
+      elsif job.key?('concurrency')
+        raise "unexpected job concurrency for #{name}"
+      end
+    end
   end
   raise 'missing strict verification tasks' unless jobs.fetch('verify').fetch('steps').any? { |step| step['run']&.strip == QUALITY }
 
   if release
-    raise 'release must be manual only' unless events == ['workflow_dispatch']
-    raise 'publication must be opt-in' unless workflow.dig('on', 'workflow_dispatch', 'inputs', 'publish', 'default') == 'false'
-    {'release' => ['verify', MAIN_DISPATCH], 'publish' => ['release', "inputs.publish && #{MAIN_DISPATCH}"]}.each do |name, (needs, condition)|
+    raise 'workflow concurrency must be limited to publication' if workflow.key?('concurrency')
+    raise 'release must run on main push and manual recovery' unless events.sort == RELEASE_EVENTS
+    push = triggers['push']
+    raise 'release push must target only main' unless push.is_a?(Hash) && push == {'branches' => ['main']}
+    dispatch = triggers['workflow_dispatch']
+    inputs = dispatch.is_a?(Hash) ? dispatch['inputs'] : nil
+    raise 'release requires manual recovery inputs' unless inputs.is_a?(Hash)
+    raise 'publication must be opt-in' unless inputs.dig('publish', 'default') == 'false'
+    raise 'release requires authorized commit and notes inputs' unless inputs.key?('authorized_commit') && inputs.key?('release_notes')
+    {'release' => ['verify', RELEASE_MAIN], 'publish' => ['release', PUBLISH_CONDITION]}.each do |name, (needs, condition)|
       job = jobs.fetch(name)
-      unless job.dig('environment', 'name') == 'release' && job['needs'] == needs && job['if'] == condition
-        raise "unexpected environment, dependency or condition for #{name}"
+      unless job['needs'] == needs && job['if'] == condition
+        raise "unexpected dependency or condition for #{name}"
       end
     end
-    gate = jobs.fetch('publish').fetch('steps').any? do |step|
-      step.dig('env', 'PUBLICATION_ENABLED') == '${{ vars.ANDROID_RELEASE_PUBLICATION_ENABLED }}' &&
-        step.dig('env', 'AUTHORIZED_COMMIT') == '${{ inputs.authorized_commit }}' &&
-        step['run']&.lines&.any? { |line| line.strip == 'bash scripts/publish-release.sh "$artifacts"' }
+    release_job = jobs.fetch('release')
+    unless release_job.dig('outputs', 'publish') == '${{ steps.preflight.outputs.publish }}'
+      raise 'release must expose the publication decision'
     end
-    raise 'publication must invoke the authorized release gate' unless gate
+    steps = release_job.fetch('steps')
+    preflight_index = steps.index { |step| step['id'] == 'preflight' }
+    raise 'missing pre-sign publication gate' unless preflight_index
+    preflight_run = steps[preflight_index]['run'].to_s
+    unless preflight_run.include?('gh api') && preflight_run.include?('scripts/publish-release.sh --gate')
+      raise 'pre-sign gate must verify remote state'
+    end
+    sign_index = steps.index { |step| step['name'].to_s.start_with?('Sign release') }
+    raise 'missing release signing' unless sign_index
+    raise 'pre-sign gate must run before signing' unless preflight_index < sign_index
+    raise 'signing must be gated by preflight' unless steps[sign_index]['if'] == "steps.preflight.outputs.enabled == 'true'"
+    publish_steps = jobs.fetch('publish').fetch('steps')
+    gate_index = publish_steps.index { |step| step['id'] == 'gate' }
+    raise 'missing publication gate' unless gate_index
+    gate = publish_steps[gate_index]
+    unless gate.dig('env', 'PUBLICATION_ENABLED') == PUBLICATION_VAR &&
+           gate.dig('env', 'PUBLISH_REQUESTED') == '${{ inputs.publish }}'
+      raise 'publication gate must read the environment toggle'
+    end
+    gated_steps = publish_steps[(gate_index + 1)..] || []
+    raise 'publication work must be gated' if gated_steps.empty? || gated_steps.any? { |step| step['if'] != GATE_CONDITION }
+    gate_step = gated_steps.find do |step|
+      step['run']&.lines&.any? { |line| line.strip == 'bash scripts/publish-release.sh "$artifacts"' }
+    end
+    raise 'publication must invoke the authorized release gate' unless gate_step
+    unless gate_step.dig('env', 'PUBLICATION_ENABLED') == PUBLICATION_VAR &&
+           gate_step.dig('env', 'AUTHORIZED_COMMIT') == '${{ inputs.authorized_commit }}'
+      raise 'publication must use the environment toggle and authorized commit'
+    end
   end
 
   inspect_fields(workflow, [], release)

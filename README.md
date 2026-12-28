@@ -7,9 +7,12 @@ localmente y permiten crear campos agrícolas, ganaderos o mixtos, ver su detall
 fecha de creación. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
 [compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
 
-Desde `Inicio` → `Actualizaciones` se puede consultar la versión instalada. La app oficial busca novedades al abrirse
-como máximo una vez cada 24 horas. También permite buscarlas manualmente. La descarga y la instalación requieren
-confirmación. Las compilaciones de depuración no consultan el canal oficial.
+Desde `Inicio` → `Actualizaciones` se consulta la versión instalada y se buscan releases públicas de
+`joseslavkis/Adminstracion_agraria` sin tokens. Al abrir la app puede comprobarse una actualización como máximo una vez
+cada 24 horas, en segundo plano y sin bloquear el inicio ni el uso offline; la comprobación manual sigue disponible. La
+descarga y la instalación siempre las confirma el usuario, conservan SQLite y el resto de los datos privados, y usan
+HTTPS con verificación de tamaño, SHA-256, `applicationId`, versión, compatibilidad, firma y un único certificado
+coincidente con el instalado. Las compilaciones de depuración no consultan el canal oficial.
 
 ## Desarrollo
 
@@ -25,6 +28,7 @@ sh scripts/check-delivery.sh
 bash scripts/check-toolchain.sh
 bash scripts/test-delivery.sh
 bash scripts/test-release-management.sh
+python3 scripts/test-release-publication.py
 ./gradlew --dependency-verification strict resolveDependencies ktlintCheck detekt lint test assembleDebug
 ./gradlew --dependency-verification strict :core:domain:build
 ```
@@ -39,19 +43,46 @@ bash scripts/test-release-management.sh
 
 Leer [AGENTS.md](AGENTS.md) antes de cambiar el proyecto. Informar incidentes y vulnerabilidades según [SECURITY.md](SECURITY.md).
 
-## Publicación manual
+## Releases y entrega continua
 
-El [workflow de release](.github/workflows/release.yml) se ejecuta con `workflow_dispatch` desde `main` para firmar y
-guardar los artefactos de ejecución. La publicación requiere `publish=true`, el SHA completo autorizado en
-`authorized_commit`, notas breves en español en `release_notes` y `ANDROID_RELEASE_PUBLICATION_ENABLED=true` en el
-entorno `release`. Sin habilitación, no se publica. Antes de habilitarla, el propietario debe verificar las
-[protecciones en GitHub](AGENTS.md#git-pull-requests-y-ci) y habilitar releases inmutables si el plan lo permite.
+Cada push a `main` ejecuta el [workflow de release](.github/workflows/release.yml) sobre ese mismo SHA: controles de
+entrega, toolchain estricto, calidad, pruebas y build debug; luego compila release sin claves y solo firma fuera de
+Gradle en el entorno `release` cuando un preflight previo lo habilita. No reutiliza el resultado de CI de otro commit.
+La publicación automática en GitHub Releases solo ocurre cuando `gradle.properties` tiene una versión nueva, la
+publicación está habilitada con `ANDROID_RELEASE_PUBLICATION_ENABLED=true` en `release` y `main` sigue apuntando a ese
+commit. Las releases inmutables nativas deben estar activas antes de habilitar la publicación; cada release publicada se
+verifica como inmutable (`immutable=true`) y un resultado contrario falla. Sin habilitación o con un `main` obsoleto, el
+push compila la variante release sin firmar y omite firma y publicación; una recuperación manual con `publish=true` sin
+habilitación falla. Si la versión ya existe como release pública inmutable, el preflight verifica inventario, tamaños,
+SHA-256, inmutabilidad y `latest`, y no vuelve a firmar ni subir; los conflictos fallan de forma cerrada. `release` está
+restringido a `main` y no exige revisores adicionales: el merge aprobado a `main` autoriza la publicación. `main` exige
+PR y el check `verify`; verificar esas protecciones, las releases inmutables nativas y el alcance de secretos en GitHub,
+no solo en los archivos locales.
 
-La release incluye `agro-vX.Y.Z.apk`, su `.sha256`, `update.json` (`schemaVersion: 1`, generado desde el APK firmado) y
-las notas con enlace al commit. No se reemplazan tags ni releases existentes ni se publican versiones prerelease. La
-publicación crea un borrador con `--target` al SHA exacto, GitHub crea el tag al publicar, verifica el inventario,
-tamaño y SHA-256 de los assets y solo recupera borradores incompletos propios por id sin modificar releases ni tags
-públicos.
+Habilitar la publicación requiere que el propietario haya verificado la custodia y recuperación de la clave de firma y
+las protecciones anteriores; la [compuerta de recuperación de datos](AGENTS.md#seguridad-y-persistencia) solo limita el
+uso con datos productivos y no impide publicar releases para pruebas e instalación real. Los cambios Android de
+actualizaciones deben integrarse en `main` antes de publicar desde el pipeline.
+
+`gradle.properties` es la única fuente de versión: `appVersionName` SemVer estable y `appVersionCode` entero positivo
+estrictamente creciente entre releases; nunca se generan commits automáticos ni contadores ocultos. Solo se publican
+versiones estables: las prerelease se rechazan. Los cambios sin incremento de versión compilan pero no crean una release
+duplicada; una versión ya publicada no se reemplaza ni se vuelve a subir, y un `main` avanzado rechaza ejecuciones
+obsoletas incluso en recuperación manual. Las publicaciones se serializan en el job `publish`, se revalida el estado
+remoto inmediatamente antes de publicar y una publicación interrumpida solo recupera por id un borrador incompleto
+propio tras verificar su estado; nunca elimina ni modifica una release pública ni un tag existente, y rechaza tags
+preexistentes. El borrador se crea con `--target` apuntando al SHA exacto y GitHub crea el tag atómicamente al
+publicar. La recuperación manual es `workflow_dispatch` desde `main` con `publish=true`, `authorized_commit` igual al
+SHA exacto, `release_notes` en español y la publicación habilitada.
+
+Cada release publica el tag `vX.Y.Z` con `agro-vX.Y.Z.apk`, su `.sha256`, `update.json` (`schemaVersion: 1`, generado
+desde el APK firmado) y notas breves en español con enlace al commit exacto. Las notas automáticas usan un mapeo curado
+de áreas modificadas en español desde la última release estable realmente publicada, ignoran tags locales no publicados
+y títulos internos o en inglés; la recuperación manual puede indicar notas. La última release estable queda como
+`latest`. La primera versión oficial prevista es `0.1.0` (`versionCode 1`, tag `v0.1.0`) e incluye la corrección de
+navegación del PR #22. Conservar el `applicationId` `com.joseslavkis.agro.mobile` y la identidad de firma: nunca usar
+firma debug en producción; el keystore y su copia cifrada viven fuera del repositorio y las credenciales solo se guardan
+como secretos del entorno `release`.
 
 Para la primera instalación, abrir la [última versión estable](https://github.com/joseslavkis/Adminstracion_agraria/releases/latest)
 y descargar `agro-vX.Y.Z.apk` cuando esté disponible. Tanto el APK como las actualizaciones se distribuyen desde

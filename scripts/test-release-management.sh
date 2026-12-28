@@ -541,4 +541,30 @@ meta
 reject 'Prerelease' publish
 reject 'Prerelease' gate "$GITHUB_SHA"
 
+notes_repo="$work/notes-repo"
+mkdir "$notes_repo"
+cd "$notes_repo"
+git init -q
+git config user.email test@example.com
+git config user.name Test
+mkdir -p app/src/main/kotlin/com/joseslavkis/agro/mobile core/domain/src/main/kotlin/fields .github/workflows
+echo base > app/src/main/kotlin/com/joseslavkis/agro/mobile/AgroApplication.kt
+git add .
+git commit -qm 'chore: base inicial'
+git tag v0.0.7
+echo nav > app/src/main/kotlin/com/joseslavkis/agro/mobile/AgroNavigator.kt
+git add .
+git commit -qm 'feat: Agregar alertas de heladas'
+git tag v0.0.8
+echo internal > .github/workflows/ci.yml
+git add .
+git commit -qm 'fix(build): Repair internal deployment pipeline'
+cp "$work/original.json" "$artifact_dir/update.json"
+cp "$work/stable-signed.apk" "$artifact_dir/app-release-signed.apk"
+export VERSION_NAME=0.1.0 VERSION_CODE=2 RELEASE_NOTES='' GITHUB_EVENT_NAME=push
+export PUBLISHED_TAGS=$'v0.0.7'
+meta
+notes=$(jq -r .releaseNotes "$artifact_dir/update.json")
+grep -Fq -- 'Navegación más simple y confiable' <<< "$notes"
+if grep -Fq 'Repair internal' <<< "$notes" || grep -Fq 'Sin cambios visibles' <<< "$notes"; then exit 1; fi
 echo 'Release management checks passed'

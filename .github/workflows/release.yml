@@ -1,10 +1,13 @@
-name: Release (manual signing and optional publication)
+name: Release (main delivery and manual recovery)
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       publish:
-        description: Publicar una GitHub Release después de las aprobaciones
+        description: Publicar una GitHub Release durante una recuperación manual
         type: boolean
         default: false
       authorized_commit:
@@ -19,27 +22,25 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: release-main
-  cancel-in-progress: false
-
 jobs:
   verify:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
-      - name: Require manual dispatch from main
+      - name: Require main push or authorized manual recovery
         shell: bash
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
           PUBLISH_REQUESTED: ${{ inputs.publish }}
           AUTHORIZED_COMMIT: ${{ inputs.authorized_commit }}
         run: |
           set -euo pipefail
-          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-            echo "::error::Release workflow requires workflow_dispatch on refs/heads/main (got ${GITHUB_EVENT_NAME} on ${GITHUB_REF})"
+          if [[ "$EVENT_NAME" != push && "$EVENT_NAME" != workflow_dispatch ]] || [ "$REF" != refs/heads/main ]; then
+            echo "::error::Release workflow requires push or workflow_dispatch on refs/heads/main (got ${EVENT_NAME} on ${REF})"
             exit 1
           fi
-          if [[ "$PUBLISH_REQUESTED" == true && "$AUTHORIZED_COMMIT" != "$GITHUB_SHA" ]]; then
+          if [ "$EVENT_NAME" = workflow_dispatch ] && [ "$PUBLISH_REQUESTED" = true ] && [ "$AUTHORIZED_COMMIT" != "$GITHUB_SHA" ]; then
             echo "::error::Publication requires the exact authorized main commit"
             exit 1
           fi
@@ -73,6 +74,7 @@ jobs:
           bash scripts/check-toolchain.sh
           bash scripts/test-delivery.sh
           bash scripts/test-release-management.sh
+          python3 scripts/test-release-publication.py
 
       - name: Run quality gates, tests, and debug build
         run: ./gradlew --dependency-verification strict resolveDependencies ktlintCheck detekt lint test assembleDebug
@@ -91,12 +93,13 @@ jobs:
 
   release:
     needs: verify
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
       version_name: ${{ steps.metadata.outputs.version_name }}
       version_code: ${{ steps.metadata.outputs.version_code }}
+      publish: ${{ steps.preflight.outputs.publish }}
     environment:
       name: release
     steps:
@@ -104,8 +107,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ "${GITHUB_EVENT_NAME}" != "workflow_dispatch" ] || [ "${GITHUB_REF}" != "refs/heads/main" ]; then
-            echo "::error::Release signing requires workflow_dispatch on refs/heads/main (got ${GITHUB_EVENT_NAME} on ${GITHUB_REF})"
+          if [[ "${GITHUB_EVENT_NAME}" != push && "${GITHUB_EVENT_NAME}" != workflow_dispatch ]] || [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::Release signing requires push or workflow_dispatch on refs/heads/main (got ${GITHUB_EVENT_NAME} on ${GITHUB_REF})"
             exit 1
           fi
 
@@ -113,7 +116,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
 
       - name: Validate Gradle wrapper
         uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
@@ -180,7 +183,24 @@ jobs:
           echo "apk_path=$apk" >> "$GITHUB_OUTPUT"
           echo "aab_path=$aab" >> "$GITHUB_OUTPUT"
 
+      - name: Preflight publication gate before signing
+        id: preflight
+        shell: bash
+        env:
+          AUTHORIZED_COMMIT: ${{ inputs.authorized_commit }}
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
+          PUBLICATION_ENABLED: ${{ vars.ANDROID_RELEASE_PUBLICATION_ENABLED }}
+          VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
+          VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
+          EXPECTED_CERT: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          main_sha="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/heads/main" --jq .object.sha)"
+          bash scripts/publish-release.sh --gate "$main_sha"
+
       - name: Sign release artifacts outside Gradle
+        if: steps.preflight.outputs.enabled == 'true'
         shell: bash
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -313,6 +333,7 @@ jobs:
           echo "Signed APK and AAB verified against expected certificate"
 
       - name: Write workflow artifact notes and checksums
+        if: steps.preflight.outputs.enabled == 'true'
         shell: bash
         env:
           VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
@@ -362,14 +383,16 @@ jobs:
           EOF
 
       - name: Prepare GitHub Release assets from the verified APK
-        if: inputs.publish
+        if: steps.preflight.outputs.enabled == 'true' && (github.event_name == 'push' || inputs.publish)
         env:
           VERSION_NAME: ${{ steps.metadata.outputs.version_name }}
           VERSION_CODE: ${{ steps.metadata.outputs.version_code }}
           RELEASE_NOTES: ${{ inputs.release_notes }}
+          GH_TOKEN: ${{ github.token }}
         run: python3 scripts/release-metadata.py "$RUNNER_TEMP/release-artifacts"
 
       - name: Upload signed release artifacts
+        if: steps.preflight.outputs.enabled == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-artifacts
@@ -379,23 +402,47 @@ jobs:
 
   publish:
     needs: release
-    if: inputs.publish && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.publish)) && needs.release.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    concurrency:
+      group: release-main
+      cancel-in-progress: false
     permissions:
       actions: read
       contents: write
     environment:
       name: release
     steps:
+      - name: Check publication gate
+        id: gate
+        shell: bash
+        env:
+          PUBLICATION_ENABLED: ${{ vars.ANDROID_RELEASE_PUBLICATION_ENABLED }}
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
+        run: |
+          set -euo pipefail
+          if [ "$PUBLICATION_ENABLED" = true ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          elif [ "${GITHUB_EVENT_NAME}" = workflow_dispatch ] && [ "$PUBLISH_REQUESTED" = true ]; then
+            echo "::error::Publication is disabled in the protected release environment"
+            exit 1
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Publication is disabled in the protected release environment; skipping automatic publication"
+          fi
+
       - name: Checkout authorized commit
+        if: steps.gate.outputs.enabled == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-          fetch-depth: 1
+          fetch-depth: 0
 
-      - name: Create and publish the immutable-ready release
+      - name: Create and publish the release when authorized
+        if: steps.gate.outputs.enabled == 'true'
+        shell: bash
         env:
           AUTHORIZED_COMMIT: ${{ inputs.authorized_commit }}
           PUBLICATION_ENABLED: ${{ vars.ANDROID_RELEASE_PUBLICATION_ENABLED }}
