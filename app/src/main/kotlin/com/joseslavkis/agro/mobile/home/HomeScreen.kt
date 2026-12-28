@@ -35,7 +35,6 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.displayText
 import com.joseslavkis.agro.mobile.updates.UpdateMonitor
 import com.joseslavkis.agro.mobile.updates.UpdateNotice
-import com.joseslavkis.agro.mobile.updates.UpdateStatus
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -70,16 +69,8 @@ class HomeViewModel(
             }.catch { emit(LoadState.Error) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
 
-    private val updateStatus = updates?.status ?: MutableStateFlow(UpdateStatus.Idle)
-
     val updateNotice: StateFlow<UpdateNotice?> =
-        updateStatus
-            .map { status -> updates?.notice(status) }
-            .stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS),
-                updates?.notice(updateStatus.value),
-            )
+        updates?.notice ?: MutableStateFlow(null)
 }
 
 @Composable

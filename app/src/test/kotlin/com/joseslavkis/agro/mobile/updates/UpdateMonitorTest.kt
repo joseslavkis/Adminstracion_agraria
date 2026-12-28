@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -41,7 +42,7 @@ class UpdateMonitorTest {
             val monitor = monitorFor(source, store, fixedClock)
 
             assertEquals(UpdateStatus.Idle, monitor.status.value)
-            assertNull(monitor.notice(monitor.status.value))
+            assertNull(monitor.notice.value)
 
             val result = monitor.check(automatic = true)
 
@@ -50,7 +51,11 @@ class UpdateMonitorTest {
             assertEquals(UpdateStatus.Checked(UpdateCheck.Available(testMetadata())), monitor.status.value)
             assertEquals(
                 UpdateNotice("0.1.0", 2, testMetadata()),
-                monitor.notice(monitor.status.value),
+                monitor.notice.value,
+            )
+            assertEquals(
+                UpdateOutcome(UpdateCheck.Available(testMetadata()), monitor.notice.value),
+                monitor.outcomes.first(),
             )
             assertEquals(now, store.record.lastAutomaticCheckAt)
         }
@@ -75,7 +80,7 @@ class UpdateMonitorTest {
             assertEquals(UpdateCheck.UpToDate, monitor.check(automatic = false))
             assertEquals(2, source.calls)
             assertEquals(UpdateStatus.Checked(UpdateCheck.UpToDate), monitor.status.value)
-            assertNull(monitor.notice(monitor.status.value))
+            assertNull(monitor.notice.value)
             assertEquals(now, store.record.lastAutomaticCheckAt)
 
             clock.now = now.plus(Duration.ofHours(24))
@@ -87,27 +92,71 @@ class UpdateMonitorTest {
         }
 
     @Test
-    fun temporaryFailuresConsumeTheDailyAutomaticSlotButAllowManualRetry() =
+    fun transientFailuresScheduleBoundedAutomaticRetryWithoutBlockingManualRetry() =
         runTest {
-            for (failure in listOf(ReleaseFailure.OFFLINE, ReleaseFailure.TIMEOUT, ReleaseFailure.UNAVAILABLE)) {
+            val failures =
+                listOf(
+                    ReleaseFailure.OFFLINE,
+                    ReleaseFailure.TIMEOUT,
+                    ReleaseFailure.UNAVAILABLE,
+                    ReleaseFailure.INVALID_RESPONSE,
+                )
+            for (failure in failures) {
                 val source = SuspendingReleaseSource(ReleaseFeed.Failed(failure))
                 val store = InMemoryUpdateCheckStore()
                 val clock = MutableClock(now)
                 val monitor = monitorFor(source, store, clock)
 
                 assertEquals(UpdateCheck.Unavailable(failure), monitor.check(automatic = true))
-                assertEquals(now, store.record.lastAutomaticCheckAt)
+                assertNull(store.record.lastAutomaticCheckAt)
+                assertEquals(1, store.record.automaticFailureCount)
+                assertEquals(now.plus(UpdateCheckPolicy.initialTransientBackoff), store.record.automaticRetryAt)
                 assertEquals(UpdateStatus.Checked(UpdateCheck.Unavailable(failure)), monitor.status.value)
-                assertNull(monitor.notice(monitor.status.value))
+                assertNull(monitor.notice.value)
 
-                clock.now = now.plus(Duration.ofHours(1))
+                clock.now = now.plusSeconds(60)
                 assertNull(monitor.check(automatic = true))
                 assertEquals(1, source.calls)
 
                 source.feed = ReleaseFeed.Published(emptyList())
                 assertEquals(UpdateCheck.UpToDate, monitor.check(automatic = false))
                 assertEquals(2, source.calls)
+                assertNull(store.record.lastAutomaticCheckAt)
+
+                val retryAt = requireNotNull(store.record.automaticRetryAt)
+                clock.now = retryAt
+                source.feed = ReleaseFeed.Published(listOf(testRelease(testMetadata())))
+                assertEquals(UpdateCheck.Available(testMetadata()), monitor.check(automatic = true))
+                assertEquals(3, source.calls)
+                assertEquals(retryAt, store.record.lastAutomaticCheckAt)
+                assertEquals(0, store.record.automaticFailureCount)
+                assertNull(store.record.automaticRetryAt)
+                assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), monitor.notice.value)
             }
+        }
+
+    @Test
+    fun transientRetryPersistsAcrossRestartWithoutConsumingDailyCooldown() =
+        runTest {
+            val source = SuspendingReleaseSource(ReleaseFeed.Failed(ReleaseFailure.OFFLINE))
+            val store = InMemoryUpdateCheckStore()
+            val clock = MutableClock(now)
+            assertEquals(
+                UpdateCheck.Unavailable(ReleaseFailure.OFFLINE),
+                monitorFor(source, store, clock).check(automatic = true),
+            )
+            assertEquals(1, source.calls)
+
+            clock.now = now.plusSeconds(60)
+            val restarted = monitorFor(source, store, clock)
+            assertNull(restarted.check(automatic = true))
+            assertEquals(1, source.calls)
+
+            clock.now = now.plus(UpdateCheckPolicy.initialTransientBackoff)
+            source.feed = ReleaseFeed.Published(emptyList())
+            assertEquals(UpdateCheck.UpToDate, restarted.check(automatic = true))
+            assertEquals(2, source.calls)
+            assertEquals(clock.now, store.record.lastAutomaticCheckAt)
         }
 
     @Test
@@ -138,7 +187,7 @@ class UpdateMonitorTest {
                 UpdateStatus.Checked(UpdateCheck.Unavailable(ReleaseFailure.RATE_LIMITED, retryAt)),
                 restarted.status.value,
             )
-            assertNull(restarted.notice(restarted.status.value))
+            assertNull(restarted.notice.value)
             assertEquals(1, source.calls)
 
             clock.now = retryAt
@@ -146,6 +195,7 @@ class UpdateMonitorTest {
             assertEquals(UpdateCheck.UpToDate, restarted.check(automatic = false))
             assertEquals(2, source.calls)
             assertNull(store.record.rateLimitedUntil)
+            assertNull(store.record.lastAutomaticCheckAt)
 
             assertEquals(UpdateCheck.UpToDate, restarted.check(automatic = true))
             assertEquals(3, source.calls)
@@ -182,6 +232,7 @@ class UpdateMonitorTest {
 
             assertEquals(UpdateCheck.Unavailable(ReleaseFailure.RATE_LIMITED), monitor.check(automatic = true))
             assertEquals(now.plus(UpdateCheckPolicy.defaultRateLimitBackoff), store.record.rateLimitedUntil)
+            assertNull(store.record.lastAutomaticCheckAt)
 
             clock.now = now.plus(UpdateCheckPolicy.defaultRateLimitBackoff).minusSeconds(1)
             assertEquals(
@@ -192,7 +243,7 @@ class UpdateMonitorTest {
         }
 
     @Test
-    fun concurrentChecksCoalesceIntoTheInFlightRequest() =
+    fun concurrentChecksCoalesceIntoTheInFlightRequestWithoutRecordingAnAttempt() =
         runTest {
             val gate = CompletableDeferred<Unit>()
             val source =
@@ -206,7 +257,8 @@ class UpdateMonitorTest {
             runCurrent()
             assertEquals(1, source.calls)
             assertEquals(UpdateStatus.Checking, monitor.status.value)
-            assertEquals(now, store.record.lastAutomaticCheckAt)
+            assertNull(store.record.lastAutomaticCheckAt)
+            assertTrue(store.writes.isEmpty())
 
             val manual = async { monitor.check(automatic = false) }
             val duplicateAutomatic = async { monitor.check(automatic = true) }
@@ -221,6 +273,8 @@ class UpdateMonitorTest {
             runCurrent()
             assertEquals(UpdateCheck.Available(testMetadata()), first.await())
             assertEquals(UpdateStatus.Checked(UpdateCheck.Available(testMetadata())), monitor.status.value)
+            assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), monitor.notice.value)
+            assertEquals(now, store.record.lastAutomaticCheckAt)
             assertEquals(1, source.calls)
         }
 
@@ -229,7 +283,8 @@ class UpdateMonitorTest {
         runTest {
             val gate = CompletableDeferred<Unit>()
             val source = SuspendingReleaseSource(ReleaseFeed.Published(emptyList())).apply { this.gate = gate }
-            val monitor = monitorFor(source, InMemoryUpdateCheckStore(), fixedClock)
+            val store = InMemoryUpdateCheckStore()
+            val monitor = monitorFor(source, store, fixedClock)
 
             val job = launch { monitor.check(automatic = false) }
             runCurrent()
@@ -237,6 +292,8 @@ class UpdateMonitorTest {
 
             job.cancelAndJoin()
             assertEquals(UpdateStatus.Idle, monitor.status.value)
+            assertNull(monitor.notice.value)
+            assertTrue(store.writes.isEmpty())
 
             source.gate = null
             assertEquals(UpdateCheck.UpToDate, monitor.check(automatic = false))
@@ -245,7 +302,7 @@ class UpdateMonitorTest {
         }
 
     @Test
-    fun unexpectedSourceFailureIsReportedHonestlyAndMissingConfigurationDoesNothing() =
+    fun unexpectedSourceFailureIsReportedHonestlyWithoutConsumingTheDailySlot() =
         runTest {
             val throwingSource = ReleaseSource { throw IOException("unexpected") }
             val store = InMemoryUpdateCheckStore()
@@ -255,8 +312,10 @@ class UpdateMonitorTest {
                 UpdateStatus.Checked(UpdateCheck.Unavailable(ReleaseFailure.UNAVAILABLE)),
                 monitor.status.value,
             )
-            assertEquals(now, store.record.lastAutomaticCheckAt)
-            assertNull(monitor.notice(monitor.status.value))
+            assertNull(store.record.lastAutomaticCheckAt)
+            assertEquals(1, store.record.automaticFailureCount)
+            assertEquals(now.plus(UpdateCheckPolicy.initialTransientBackoff), store.record.automaticRetryAt)
+            assertNull(monitor.notice.value)
 
             val unconfiguredStore = InMemoryUpdateCheckStore()
             val unconfigured =
@@ -273,6 +332,7 @@ class UpdateMonitorTest {
             assertNull(unconfigured.check(automatic = true))
             assertNull(unconfigured.check(automatic = false))
             assertEquals(UpdateStatus.Idle, unconfigured.status.value)
+            assertNull(unconfigured.notice.value)
             assertTrue(unconfiguredStore.writes.isEmpty())
 
             val missingInstalledStore = InMemoryUpdateCheckStore()
@@ -293,15 +353,41 @@ class UpdateMonitorTest {
             val source = SuspendingReleaseSource(ReleaseFeed.Published(emptyList()))
             val monitor = monitorFor(source, InMemoryUpdateCheckStore(), fixedClock)
             assertEquals(UpdateCheck.UpToDate, monitor.check(automatic = false))
-            assertNull(monitor.notice(monitor.status.value))
+            assertNull(monitor.notice.value)
 
             source.feed = ReleaseFeed.Published(listOf(testRelease(testMetadata(minSdk = 35))))
             assertEquals(UpdateCheck.Incompatible(35), monitor.check(automatic = false))
-            assertNull(monitor.notice(monitor.status.value))
+            assertNull(monitor.notice.value)
 
             source.feed = ReleaseFeed.Published(listOf(testRelease().copy(metadata = null)))
             assertEquals(UpdateCheck.InvalidRelease, monitor.check(automatic = false))
-            assertNull(monitor.notice(monitor.status.value))
+            assertNull(monitor.notice.value)
+        }
+
+    @Test
+    fun transientFailureKeepsThePersistedOfferAvailableForNotice() =
+        runTest {
+            val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(testMetadata()))))
+            val store = InMemoryUpdateCheckStore()
+            val clock = MutableClock(now)
+            val monitor = monitorFor(source, store, clock)
+            assertEquals(UpdateCheck.Available(testMetadata()), monitor.check(automatic = true))
+            assertEquals(testMetadata(), store.record.availableUpdate)
+
+            clock.now = now.plusSeconds(30)
+            source.feed = ReleaseFeed.Failed(ReleaseFailure.OFFLINE)
+            assertEquals(UpdateCheck.Unavailable(ReleaseFailure.OFFLINE), monitor.check(automatic = false))
+            assertEquals(testMetadata(), store.record.availableUpdate)
+            assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), monitor.notice.value)
+            assertEquals(
+                UpdateOutcome(UpdateCheck.Unavailable(ReleaseFailure.OFFLINE), monitor.notice.value),
+                monitor.outcomes.first(),
+            )
+
+            source.feed = ReleaseFeed.Published(emptyList())
+            assertEquals(UpdateCheck.UpToDate, monitor.check(automatic = false))
+            assertNull(store.record.availableUpdate)
+            assertNull(monitor.notice.value)
         }
 
     @Test
@@ -313,6 +399,7 @@ class UpdateMonitorTest {
             val first = monitorFor(source, store, clock)
             assertEquals(UpdateCheck.Available(testMetadata()), first.check(automatic = true))
             assertEquals(testMetadata(), store.record.availableUpdate)
+            assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), first.notice.value)
             assertEquals(1, source.calls)
 
             clock.now = now.plusSeconds(60)
@@ -320,7 +407,7 @@ class UpdateMonitorTest {
             assertNull(second.check(automatic = true))
             assertEquals(1, source.calls)
             assertEquals(UpdateStatus.Checked(UpdateCheck.Available(testMetadata())), second.status.value)
-            assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), second.notice(second.status.value))
+            assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), second.notice.value)
 
             clock.now = now.plusSeconds(120)
             val installed = InstalledVersion("1.1.0", testInstalledApp().copy(versionCode = 3L))
@@ -328,7 +415,7 @@ class UpdateMonitorTest {
             assertNull(third.check(automatic = true))
             assertEquals(1, source.calls)
             assertEquals(UpdateStatus.Checked(UpdateCheck.UpToDate), third.status.value)
-            assertNull(third.notice(third.status.value))
+            assertNull(third.notice.value)
             assertNull(store.record.availableUpdate)
         }
 
@@ -348,7 +435,7 @@ class UpdateMonitorTest {
             assertNull(monitor.check(automatic = true))
             assertEquals(0, source.calls)
             assertEquals(UpdateStatus.Checked(UpdateCheck.UpToDate), monitor.status.value)
-            assertNull(monitor.notice(monitor.status.value))
+            assertNull(monitor.notice.value)
             assertNull(store.record.availableUpdate)
         }
 
@@ -373,7 +460,7 @@ class UpdateMonitorTest {
                     clock = fixedClock,
                 )
 
-            assertNull(monitor.notice(monitor.status.value))
+            assertNull(monitor.notice.value)
             assertEquals(0, dependencyResolutions)
             assertEquals(0, storeResolutions)
 
@@ -396,7 +483,7 @@ class UpdateMonitorTest {
             val monitor = monitorFor(source, InMemoryUpdateCheckStore(), fixedClock, installed = installed)
 
             assertEquals(UpdateCheck.UpToDate, monitor.check(automatic = false))
-            assertNull(monitor.notice(monitor.status.value))
+            assertNull(monitor.notice.value)
         }
 
     private fun monitorFor(

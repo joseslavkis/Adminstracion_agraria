@@ -23,6 +23,8 @@ class SharedPreferencesUpdateCheckStore(
             lastAutomaticCheckAt = preferences.instant(KEY_LAST_AUTOMATIC_CHECK),
             rateLimitedUntil = preferences.instant(KEY_RATE_LIMITED_UNTIL),
             availableUpdate = preferences.availableUpdate(),
+            automaticRetryAt = preferences.instant(KEY_AUTOMATIC_RETRY_AT),
+            automaticFailureCount = preferences.getInt(KEY_AUTOMATIC_FAILURE_COUNT, 0).coerceAtLeast(0),
         )
 
     @SuppressLint("ApplySharedPref") // The cooldown must be durable before a request starts.
@@ -32,6 +34,8 @@ class SharedPreferencesUpdateCheckStore(
             .putInstant(KEY_LAST_AUTOMATIC_CHECK, record.lastAutomaticCheckAt)
             .putInstant(KEY_RATE_LIMITED_UNTIL, record.rateLimitedUntil)
             .putMetadata(KEY_AVAILABLE_UPDATE, record.availableUpdate)
+            .putInstant(KEY_AUTOMATIC_RETRY_AT, record.automaticRetryAt)
+            .putInt(KEY_AUTOMATIC_FAILURE_COUNT, record.automaticFailureCount.coerceAtLeast(0))
             .commit()
     }
 }
@@ -79,3 +83,5 @@ private fun UpdateMetadata.encode(): String =
 private const val KEY_LAST_AUTOMATIC_CHECK = "lastAutomaticCheckAt"
 private const val KEY_RATE_LIMITED_UNTIL = "rateLimitedUntil"
 private const val KEY_AVAILABLE_UPDATE = "availableUpdate"
+private const val KEY_AUTOMATIC_RETRY_AT = "automaticRetryAt"
+private const val KEY_AUTOMATIC_FAILURE_COUNT = "automaticFailureCount"

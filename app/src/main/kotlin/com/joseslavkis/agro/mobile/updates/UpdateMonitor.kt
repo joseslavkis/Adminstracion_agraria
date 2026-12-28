@@ -1,6 +1,5 @@
 package com.joseslavkis.agro.mobile.updates
 
-import com.joseslavkis.agro.mobile.core.domain.updates.InstalledApp
 import com.joseslavkis.agro.mobile.core.domain.updates.ReleaseFailure
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateChannel
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateCheck
@@ -12,8 +11,11 @@ import com.joseslavkis.agro.mobile.core.domain.updates.UpdateService
 import com.joseslavkis.agro.mobile.core.domain.updates.validFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -36,6 +38,11 @@ data class UpdateNotice(
     val available: UpdateMetadata,
 )
 
+data class UpdateOutcome(
+    val result: UpdateCheck,
+    val notice: UpdateNotice?,
+)
+
 class UpdateMonitor internal constructor(
     private val dependenciesProvider: () -> UpdateDependencies,
     private val storeProvider: () -> UpdateCheckStore,
@@ -52,6 +59,10 @@ class UpdateMonitor internal constructor(
     private val store: UpdateCheckStore by lazy(storeProvider)
     private val _status = MutableStateFlow<UpdateStatus>(UpdateStatus.Idle)
     val status: StateFlow<UpdateStatus> = _status.asStateFlow()
+    private val _notice = MutableStateFlow<UpdateNotice?>(null)
+    val notice: StateFlow<UpdateNotice?> = _notice.asStateFlow()
+    private val _outcomes = MutableSharedFlow<UpdateOutcome>(replay = 1, extraBufferCapacity = OUTCOME_BUFFER)
+    val outcomes: SharedFlow<UpdateOutcome> = _outcomes.asSharedFlow()
     private val preflight = Mutex()
 
     @Volatile
@@ -61,7 +72,7 @@ class UpdateMonitor internal constructor(
         withContext(checkDispatcher) {
             val current = dependencies
             val service = current.service
-            val installed = current.installed?.app
+            val installed = current.installed
             if (service == null || installed == null) {
                 null
             } else {
@@ -74,22 +85,14 @@ class UpdateMonitor internal constructor(
             }
         }
 
-    fun notice(status: UpdateStatus): UpdateNotice? =
-        ((status as? UpdateStatus.Checked)?.check as? UpdateCheck.Available)?.metadata?.let { metadata ->
-            dependencies.installed?.let { installed ->
-                UpdateNotice(installed.versionName, installed.app.versionCode, metadata)
-            }
-        }
-
     private fun prepare(
         automatic: Boolean,
-        installed: InstalledApp,
+        installed: InstalledVersion,
     ): CheckPlan {
         if (active) return CheckPlan.Skip
         val now = clock.instant()
         val record = store.read()
-        val manualBlocked = !automatic && !UpdateCheckPolicy.manualCheckAllowed(record, now)
-        val retryAt = if (manualBlocked) UpdateCheckPolicy.rateLimitedUntil(record, now) else null
+        val retryAt = if (!automatic) UpdateCheckPolicy.rateLimitedUntil(record, now) else null
         return when {
             automatic && !UpdateCheckPolicy.automaticCheckAllowed(record, now) -> {
                 restoreCachedOffer(record, installed)
@@ -103,42 +106,38 @@ class UpdateMonitor internal constructor(
             }
 
             else -> {
-                val started =
-                    if (automatic) {
-                        UpdateCheckPolicy.recordAutomaticAttempt(record, now).also(store::write)
-                    } else {
-                        record
-                    }
                 active = true
-                CheckPlan.Execute(started)
+                CheckPlan.Execute(record, automatic)
             }
         }
     }
 
     private fun restoreCachedOffer(
         record: UpdateCheckRecord,
-        installed: InstalledApp,
+        installed: InstalledVersion,
     ) {
         val saved = record.availableUpdate ?: return
-        val valid = saved.validFor(installed)
+        val valid = saved.validFor(installed.app)
         if (valid == null) {
             store.write(record.copy(availableUpdate = null))
             _status.value = UpdateStatus.Checked(UpdateCheck.UpToDate)
+            _notice.value = null
         } else {
             _status.value = UpdateStatus.Checked(UpdateCheck.Available(valid))
+            _notice.value = UpdateNotice(installed.versionName, installed.app.versionCode, valid)
         }
     }
 
     private suspend fun execute(
         service: UpdateService,
-        installed: InstalledApp,
+        installed: InstalledVersion,
         plan: CheckPlan.Execute,
     ): UpdateCheck {
         val previous = _status.value
         _status.value = UpdateStatus.Checking
         val result =
             try {
-                service.check(installed, UpdateChannel.STABLE)
+                service.check(installed.app, UpdateChannel.STABLE)
             } catch (cancelled: CancellationException) {
                 _status.value = previous
                 active = false
@@ -146,10 +145,29 @@ class UpdateMonitor internal constructor(
             } catch (_: Exception) {
                 UpdateCheck.Unavailable(ReleaseFailure.UNAVAILABLE)
             }
-        store.write(UpdateCheckPolicy.recordResult(plan.record, result, clock.instant()))
-        _status.value = UpdateStatus.Checked(result)
-        active = false
-        return result
+        return try {
+            val record = UpdateCheckPolicy.recordResult(plan.record, result, clock.instant(), plan.automatic)
+            store.write(record)
+            val notice = noticeFor(record.availableUpdate?.validFor(installed.app), installed)
+            _notice.value = notice
+            _status.value = UpdateStatus.Checked(result)
+            _outcomes.tryEmit(UpdateOutcome(result, notice))
+            result
+        } finally {
+            active = false
+        }
+    }
+
+    private fun noticeFor(
+        metadata: UpdateMetadata?,
+        installed: InstalledVersion,
+    ): UpdateNotice? {
+        if (metadata == null) return null
+        return UpdateNotice(installed.versionName, installed.app.versionCode, metadata)
+    }
+
+    private companion object {
+        const val OUTCOME_BUFFER = 8
     }
 }
 
@@ -162,5 +180,6 @@ private sealed interface CheckPlan {
 
     data class Execute(
         val record: UpdateCheckRecord,
+        val automatic: Boolean,
     ) : CheckPlan
 }

@@ -26,8 +26,20 @@ class UpdateCheckPolicyTest {
     }
 
     @Test
-    fun manualCheckRemainsAllowedDespiteARecentAutomaticCheck() {
-        val record = UpdateCheckRecord(lastAutomaticCheckAt = now.minusSeconds(60))
+    fun automaticCheckAllowedHonorsTransientRetryAt() {
+        val retryAt = now.plusSeconds(300)
+        val record = UpdateCheckRecord(lastAutomaticCheckAt = now.minus(Duration.ofDays(2)), automaticRetryAt = retryAt)
+        assertFalse(UpdateCheckPolicy.automaticCheckAllowed(record, retryAt.minusSeconds(1)))
+        assertTrue(UpdateCheckPolicy.automaticCheckAllowed(record, retryAt))
+    }
+
+    @Test
+    fun manualCheckRemainsAllowedDespiteARecentAutomaticCheckOrTransientRetry() {
+        val record =
+            UpdateCheckRecord(
+                lastAutomaticCheckAt = now.minusSeconds(60),
+                automaticRetryAt = now.plusSeconds(300),
+            )
         assertFalse(UpdateCheckPolicy.automaticCheckAllowed(record, now))
         assertTrue(UpdateCheckPolicy.manualCheckAllowed(record, now))
     }
@@ -49,13 +61,84 @@ class UpdateCheckPolicyTest {
     }
 
     @Test
-    fun automaticAttemptRecordsItsTimeWithoutChangingAnExistingLimit() {
-        val limit = now.plusSeconds(30)
-        val record = UpdateCheckRecord(lastAutomaticCheckAt = now.minus(Duration.ofDays(2)), rateLimitedUntil = limit)
-        assertEquals(
-            UpdateCheckRecord(lastAutomaticCheckAt = now, rateLimitedUntil = limit),
-            UpdateCheckPolicy.recordAutomaticAttempt(record, now),
-        )
+    fun successfulAutomaticCheckStartsCooldownAndClearsTransientFailures() {
+        val previous =
+            UpdateCheckRecord(
+                lastAutomaticCheckAt = now.minus(Duration.ofDays(2)),
+                automaticRetryAt = now.minusSeconds(30),
+                automaticFailureCount = 3,
+            )
+        val successful =
+            listOf(
+                UpdateCheck.UpToDate,
+                UpdateCheck.Available(metadata()),
+                UpdateCheck.Incompatible(35),
+                UpdateCheck.InvalidRelease,
+            )
+
+        successful.forEach { result ->
+            val updated = UpdateCheckPolicy.recordResult(previous, result, now, automatic = true)
+            assertEquals(now, updated.lastAutomaticCheckAt)
+            assertNull(updated.automaticRetryAt)
+            assertEquals(0, updated.automaticFailureCount)
+        }
+    }
+
+    @Test
+    fun transientAutomaticFailureSchedulesBackoffWithoutConsumingDailyCooldown() {
+        val previousSuccess = now.minus(Duration.ofDays(3))
+        val transientFailures =
+            listOf(
+                ReleaseFailure.OFFLINE,
+                ReleaseFailure.TIMEOUT,
+                ReleaseFailure.UNAVAILABLE,
+                ReleaseFailure.INVALID_RESPONSE,
+            )
+
+        transientFailures.forEach { failure ->
+            val record = UpdateCheckRecord(lastAutomaticCheckAt = previousSuccess)
+            val updated =
+                UpdateCheckPolicy.recordResult(
+                    record,
+                    UpdateCheck.Unavailable(failure),
+                    now,
+                    automatic = true,
+                )
+
+            assertEquals(previousSuccess, updated.lastAutomaticCheckAt)
+            assertEquals(1, updated.automaticFailureCount)
+            val retryAt = requireNotNull(updated.automaticRetryAt)
+            assertEquals(now.plus(UpdateCheckPolicy.initialTransientBackoff), retryAt)
+            assertFalse(UpdateCheckPolicy.automaticCheckAllowed(updated, retryAt.minusSeconds(1)))
+            assertTrue(UpdateCheckPolicy.automaticCheckAllowed(updated, retryAt))
+            assertTrue(UpdateCheckPolicy.manualCheckAllowed(updated, now))
+        }
+    }
+
+    @Test
+    fun repeatedTransientFailuresBackOffExponentiallyAndCapAtMaximum() {
+        assertEquals(Duration.ofMinutes(5), UpdateCheckPolicy.transientBackoff(1))
+        assertEquals(Duration.ofMinutes(10), UpdateCheckPolicy.transientBackoff(2))
+        assertEquals(Duration.ofMinutes(20), UpdateCheckPolicy.transientBackoff(3))
+        assertEquals(UpdateCheckPolicy.maxTransientBackoff, UpdateCheckPolicy.transientBackoff(20))
+
+        val first =
+            UpdateCheckPolicy.recordResult(
+                UpdateCheckRecord(),
+                UpdateCheck.Unavailable(ReleaseFailure.OFFLINE),
+                now,
+                automatic = true,
+            )
+        val firstRetryAt = requireNotNull(first.automaticRetryAt)
+        val second =
+            UpdateCheckPolicy.recordResult(
+                first,
+                UpdateCheck.Unavailable(ReleaseFailure.OFFLINE),
+                firstRetryAt,
+                automatic = true,
+            )
+        assertEquals(2, second.automaticFailureCount)
+        assertEquals(firstRetryAt.plus(Duration.ofMinutes(10)), second.automaticRetryAt)
     }
 
     @Test
@@ -95,6 +178,23 @@ class UpdateCheckPolicyTest {
     }
 
     @Test
+    fun rateLimitedAutomaticFailureDoesNotConsumeDailySlotOrScheduleTransientRetry() {
+        val previousSuccess = now.minus(Duration.ofHours(30))
+        val retryAt = now.plusSeconds(120)
+        val updated =
+            UpdateCheckPolicy.recordResult(
+                UpdateCheckRecord(lastAutomaticCheckAt = previousSuccess, automaticFailureCount = 2),
+                UpdateCheck.Unavailable(ReleaseFailure.RATE_LIMITED, retryAt),
+                now,
+                automatic = true,
+            )
+        assertEquals(previousSuccess, updated.lastAutomaticCheckAt)
+        assertEquals(retryAt, updated.rateLimitedUntil)
+        assertNull(updated.automaticRetryAt)
+        assertEquals(0, updated.automaticFailureCount)
+    }
+
+    @Test
     fun otherResultsClearAnExpiredLimitAndKeepAnActiveOne() {
         val expired = UpdateCheckRecord(rateLimitedUntil = now.minusSeconds(1))
         val active = UpdateCheckRecord(rateLimitedUntil = now.plusSeconds(30))
@@ -119,6 +219,15 @@ class UpdateCheckPolicyTest {
         assertEquals(UpdateCheckRecord(availableUpdate = metadata), available)
 
         assertEquals(
+            available.copy(automaticFailureCount = 1, automaticRetryAt = now.plus(Duration.ofMinutes(5))),
+            UpdateCheckPolicy.recordResult(
+                available,
+                UpdateCheck.Unavailable(ReleaseFailure.OFFLINE),
+                now,
+                automatic = true,
+            ),
+        )
+        assertEquals(
             available,
             UpdateCheckPolicy.recordResult(available, UpdateCheck.Unavailable(ReleaseFailure.OFFLINE), now),
         )
@@ -128,6 +237,31 @@ class UpdateCheckPolicyTest {
                 UpdateCheckPolicy.recordResult(available, result, now),
             )
         }
+    }
+
+    @Test
+    fun manualResultsDoNotConsumeAutomaticDailySlotOrScheduleAutomaticRetry() {
+        val previousSuccess = now.minus(Duration.ofDays(2))
+        val record =
+            UpdateCheckRecord(
+                lastAutomaticCheckAt = previousSuccess,
+                automaticRetryAt = now.minusSeconds(10),
+                automaticFailureCount = 2,
+            )
+        val updated =
+            UpdateCheckPolicy.recordResult(
+                record,
+                UpdateCheck.Unavailable(ReleaseFailure.OFFLINE),
+                now,
+                automatic = false,
+            )
+        assertEquals(record, updated)
+
+        val manualSuccess =
+            UpdateCheckPolicy.recordResult(record, UpdateCheck.UpToDate, now, automatic = false)
+        assertEquals(previousSuccess, manualSuccess.lastAutomaticCheckAt)
+        assertEquals(2, manualSuccess.automaticFailureCount)
+        assertEquals(record.automaticRetryAt, manualSuccess.automaticRetryAt)
     }
 
     private fun metadata(): UpdateMetadata =

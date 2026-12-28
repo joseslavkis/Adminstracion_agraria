@@ -57,11 +57,13 @@ desconocidas; no hay backend ni servidor auxiliar.
 
 `AgroContainer` crea las dependencias de actualizaciones y un `UpdateMonitor` compartido con dependencias perezosas que
 se resuelven en E/S. La comprobación automática se lanza al pasar la aplicación a primer plano (`onStart`) de forma
-asíncrona, solo sobre el canal estable y como máximo una vez cada 24 horas; no bloquea el inicio, no impide operar
-offline ni descarga APKs sin consentimiento. El monitor persiste en preferencias privadas la hora del último intento
-automático, el `retryAt` de los rate limits y la última oferta disponible validada con la política de `UpdateService` (sin
-modificar el esquema Room); al reabrir dentro del cooldown reutiliza esa oferta si sigue siendo válida para la versión
-instalada y la descarta cuando la instalada ya la alcanzó. Serializa las consultas para evitar solicitudes concurrentes y
+asíncrona, solo sobre el canal estable y como máximo una vez cada 24 horas entre comprobaciones automáticas exitosas; no
+bloquea el inicio, no impide operar offline ni descarga APKs sin consentimiento. El intento no se persiste antes de
+consultar: la deduplicación de solicitudes en vuelo es en memoria y un proceso interrumpido no consume el cooldown. El
+monitor persiste en preferencias privadas la hora de la última comprobación automática exitosa, el `retryAt` de los rate
+limits, la espera acotada y creciente de fallos transitorios (sin consumir el plazo de 24 horas) y la última oferta
+disponible validada con la política de `UpdateService` (sin modificar el esquema Room); al reabrir dentro del cooldown
+reutiliza esa oferta si sigue siendo válida para la versión instalada y la descarta cuando la instalada ya la alcanzó. Serializa las consultas para evitar solicitudes concurrentes y
 comparte el estado con la búsqueda manual, que sigue disponible aunque haya una comprobación automática reciente y
 respeta los límites del proveedor. `AgroContainer` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria`
 desde el recurso `update_repository`; las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras
