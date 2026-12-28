@@ -3,10 +3,10 @@
 package com.joseslavkis.agro.mobile.updates
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.joseslavkis.agro.mobile.R
@@ -22,6 +22,7 @@ data class UpdateNoticeUi(
     val onDismiss: () -> Unit,
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun UpdateNoticeBanner(
     notice: UpdateNotice,
@@ -40,15 +41,14 @@ internal fun UpdateNoticeBanner(
         modifier = modifier,
         icon = AgroIcons.Download,
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
         ) {
             AgroTonalButton(
                 text = stringResource(R.string.updates_action_view),
                 onClick = onOpenUpdates,
-                modifier = Modifier.weight(1f),
                 icon = AgroIcons.ArrowRight,
             )
             AgroTextButton(stringResource(R.string.update_notice_dismiss), onDismiss)
