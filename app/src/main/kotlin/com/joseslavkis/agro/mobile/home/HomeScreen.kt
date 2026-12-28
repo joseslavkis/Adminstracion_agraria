@@ -7,9 +7,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -37,6 +39,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroWordmark
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.displayText
+import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -70,6 +73,7 @@ class HomeViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
 }
 
+@Suppress("LongParameterList") // // Explicit screen callbacks plus optional saved-field feedback.
 @Composable
 fun HomeScreen(
     viewModel: HomeViewModel,
@@ -77,9 +81,13 @@ fun HomeScreen(
     onOpenFields: () -> Unit,
     onOpenUpdates: () -> Unit,
     modifier: Modifier = Modifier,
+    savedFieldName: String? = null,
+    onSavedFieldShown: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    AgroScreen(modifier) {
+    val snackbarHost = remember { SnackbarHostState() }
+    SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
+    AgroScreen(modifier, snackbarHostState = snackbarHost) {
         AgroWordmark(stringResource(R.string.app_name))
         Text(
             stringResource(R.string.home_title),

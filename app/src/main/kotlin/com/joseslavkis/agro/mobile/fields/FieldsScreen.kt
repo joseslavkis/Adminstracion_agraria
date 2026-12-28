@@ -17,10 +17,12 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModel
@@ -37,6 +39,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
 import com.joseslavkis.agro.mobile.core.designsystem.AgroListSkeleton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroPrimaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreenHeader
+import com.joseslavkis.agro.mobile.core.designsystem.AgroSnackbarHost
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
@@ -44,6 +47,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.displayText
+import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -87,6 +91,7 @@ class FieldDetailViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
 }
 
+@Suppress("LongParameterList") // // Explicit screen callbacks plus optional saved-field feedback.
 @Composable
 fun FieldsScreen(
     viewModel: FieldsViewModel,
@@ -94,14 +99,19 @@ fun FieldsScreen(
     onAddField: () -> Unit,
     onOpenField: (FieldId) -> Unit,
     modifier: Modifier = Modifier,
+    savedFieldName: String? = null,
+    onSavedFieldShown: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scheme = MaterialTheme.colorScheme
     val showCta = state != LoadState.Loading && state != LoadState.Error
+    val snackbarHost = remember { SnackbarHostState() }
+    SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = scheme.background,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        snackbarHost = { AgroSnackbarHost(snackbarHost) },
         bottomBar = { if (showCta) FieldsBottomBar(onAddField) },
     ) { innerPadding ->
         LazyColumn(

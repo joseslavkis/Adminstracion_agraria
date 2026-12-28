@@ -67,6 +67,15 @@ la aplicación dentro del cooldown y se descarta si la versión instalada ya la 
 después de una comprobación automática reciente, respetando los límites del proveedor, y la descarga, el progreso, la
 cancelación, los reintentos y la instalación mantienen la confirmación de Android.
 
+El formulario conserva su comportamiento y contrato de estado: restaura borrador y errores ante recreación, valida
+con el dominio, guarda de forma idempotente, bloquea la salida durante el guardado y pide confirmación antes de
+descartar cambios. Visualmente usa campos M3 con forma Tinta, opciones de actividad seleccionables de 56 dp con
+checkbox y borde/selección, chip dinámico de clasificación cuando hay una actividad elegida, errores con icono y texto
+anunciados, estado de guardado en el botón y un diálogo de descarte con icono de advertencia y acción destructiva
+diferenciada. El alta y la edición vuelven al destino anterior con el mensaje `Campo «nombre» guardado.` en snackbar;
+el detalle presenta el nombre como título, tarjeta de datos y `Editar`. En carga de edición o detalle se mantiene el
+placeholder diferido de 250 ms y los estados de campo inexistente o error usan sello iconográfico.
+
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación
 y restauración. No persistir interpretaciones automáticas sin confirmación humana.

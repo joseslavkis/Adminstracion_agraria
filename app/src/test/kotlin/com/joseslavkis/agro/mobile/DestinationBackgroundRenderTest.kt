@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
@@ -32,6 +33,19 @@ class DestinationBackgroundRenderTest {
         val bitmap =
             render {
                 AgroScreen {
+                    Text("Contenido")
+                }
+            }
+
+        assertBackgroundCoversViewport(bitmap)
+    }
+
+    @Test
+    fun agroScreenWithSnackbarHostKeepsOpaqueBackground() {
+        val host = SnackbarHostState()
+        val bitmap =
+            render {
+                AgroScreen(snackbarHostState = host) {
                     Text("Contenido")
                 }
             }

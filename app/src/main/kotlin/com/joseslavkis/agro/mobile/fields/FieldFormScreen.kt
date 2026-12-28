@@ -3,21 +3,27 @@
 package com.joseslavkis.agro.mobile.fields
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -26,6 +32,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -35,12 +44,22 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.joseslavkis.agro.mobile.R
+import com.joseslavkis.agro.mobile.core.designsystem.AgroDelayedLoading
+import com.joseslavkis.agro.mobile.core.designsystem.AgroEmptyState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroErrorState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroFormSkeleton
+import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
 import com.joseslavkis.agro.mobile.core.designsystem.AgroPrimaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
+import com.joseslavkis.agro.mobile.core.designsystem.AgroScreenHeader
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
-import com.joseslavkis.agro.mobile.ui.ScreenHeader
+import com.joseslavkis.agro.mobile.core.designsystem.AgroStatusPill
+import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
+import com.joseslavkis.agro.mobile.core.designsystem.AgroTone
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
 
 private data class FieldInput(
     val label: String,
@@ -92,6 +111,7 @@ fun FieldForm(
                 },
             onClick = viewModel::save,
             enabled = enabled,
+            loading = state.saveStatus == FieldSaveStatus.SAVING,
         )
     }
 }
@@ -109,6 +129,11 @@ private fun ActivityFields(
             color = MaterialTheme.colorScheme.onBackground,
             style = MaterialTheme.typography.titleMedium,
         )
+        Text(
+            stringResource(R.string.field_activities_helper),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
         ActivityCheckbox(
             stringResource(R.string.field_activity_agriculture),
             state.agriculture,
@@ -123,6 +148,14 @@ private fun ActivityFields(
         )
         if (state.activitiesError) {
             FormErrorText(stringResource(R.string.field_activities_error))
+        }
+        val classification = FieldActivities.of(state.agriculture, state.livestock)?.classification
+        if (classification != null) {
+            AgroStatusPill(
+                text = stringResource(R.string.field_classification_summary, classificationLabel(classification)),
+                tone = AgroTone.Info,
+                icon = AgroIcons.LandPlot,
+            )
         }
     }
 }
@@ -146,18 +179,27 @@ private fun FormTextField(
                 { Text(message, Modifier.semantics { liveRegion = LiveRegionMode.Polite }) }
             },
         singleLine = true,
+        shape = MaterialTheme.shapes.small,
+        textStyle = MaterialTheme.typography.bodyLarge,
         keyboardOptions = input.keyboardOptions,
     )
 }
 
 @Composable
 private fun FormErrorText(text: String) {
-    Text(
-        text,
-        Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        color = MaterialTheme.colorScheme.error,
-        style = MaterialTheme.typography.bodyMedium,
-    )
+    Row(
+        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+    ) {
+        Icon(
+            painter = painterResource(AgroIcons.Alert),
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = MaterialTheme.colorScheme.error,
+        )
+        Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+    }
 }
 
 @Composable
@@ -167,17 +209,47 @@ private fun ActivityCheckbox(
     enabled: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val scheme = MaterialTheme.colorScheme
+    val colors = AgroTheme.colors
+    val shape = MaterialTheme.shapes.medium
+    val borderColor =
+        when {
+            !enabled -> colors.disabledOutline
+            checked -> colors.selectedIndicator
+            else -> scheme.outline
+        }
     Row(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .heightIn(min = AgroSpacing.primaryControlHeight)
+                .clip(shape)
+                .background(if (checked) colors.selectedContainer else Color.Transparent)
+                .border(1.dp, borderColor, shape)
                 .toggleable(checked, enabled = enabled, role = Role.Checkbox, onValueChange = onCheckedChange)
-                .minimumInteractiveComponentSize(),
+                .padding(horizontal = AgroSpacing.sm, vertical = AgroSpacing.xs)
+                .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
     ) {
-        Checkbox(checked, onCheckedChange = null, enabled = enabled)
-        Spacer(Modifier.width(AgroSpacing.xs))
-        Text(label, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.bodyLarge)
+        Checkbox(
+            checked = checked,
+            onCheckedChange = null,
+            enabled = enabled,
+            colors =
+                CheckboxDefaults.colors(
+                    checkedColor = scheme.primary,
+                    checkmarkColor = scheme.onPrimary,
+                    uncheckedColor = scheme.outline,
+                    disabledCheckedColor = colors.disabledOutline,
+                    disabledUncheckedColor = colors.disabledOutline,
+                ),
+        )
+        Text(
+            label,
+            color = if (enabled) scheme.onBackground else colors.onDisabled,
+            style = MaterialTheme.typography.bodyLarge,
+        )
     }
 }
 
@@ -186,6 +258,7 @@ fun FieldFormScreen(
     title: String,
     viewModel: FieldFormViewModel,
     onExit: () -> Unit,
+    onSaved: (String) -> Unit = { onExit() },
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -197,31 +270,79 @@ fun FieldFormScreen(
         }
     }
     LaunchedEffect(state.saveStatus) {
-        if (state.saveStatus == FieldSaveStatus.SAVED) onExit()
+        if (state.saveStatus == FieldSaveStatus.SAVED) onSaved(state.name.trim())
     }
     BackHandler(onBack = requestExit)
     if (showDiscardDialog && state.isDirty) {
-        AlertDialog(
-            onDismissRequest = { showDiscardDialog = false },
-            title = { Text(stringResource(R.string.discard_title)) },
-            text = { Text(stringResource(R.string.discard_body)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        showDiscardDialog = false
-                        if (viewModel.uiState.value.canLeave) onExit()
-                    },
-                ) { Text(stringResource(R.string.action_discard)) }
+        DiscardChangesDialog(
+            onConfirm = {
+                if (viewModel.uiState.value.canLeave) {
+                    showDiscardDialog = false
+                    onExit()
+                }
             },
-            dismissButton = {
-                TextButton({ showDiscardDialog = false }) { Text(stringResource(R.string.action_keep_editing)) }
-            },
+            onDismiss = { showDiscardDialog = false },
         )
     }
     AgroScreen(modifier) {
-        ScreenHeader(title, requestExit, backEnabled = state.canLeave)
+        AgroScreenHeader(
+            title = title,
+            onBack = requestExit,
+            backLabel = stringResource(R.string.action_back),
+            backEnabled = state.canLeave,
+        )
         FieldFormContent(state, viewModel)
     }
+}
+
+@Composable
+private fun DiscardChangesDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        shape = MaterialTheme.shapes.extraLarge,
+        containerColor = MaterialTheme.colorScheme.surface,
+        icon = {
+            Icon(
+                painter = painterResource(AgroIcons.Warning),
+                contentDescription = null,
+                modifier = Modifier.size(28.dp),
+                tint = AgroTheme.colors.warning,
+            )
+        },
+        title = {
+            Text(
+                stringResource(R.string.discard_title),
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.headlineSmall,
+            )
+        },
+        text = {
+            Text(
+                stringResource(R.string.discard_body),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.heightIn(min = AgroSpacing.minTouchTarget),
+            ) {
+                Text(stringResource(R.string.action_discard), color = MaterialTheme.colorScheme.error)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = AgroSpacing.minTouchTarget),
+            ) {
+                Text(stringResource(R.string.action_keep_editing), color = MaterialTheme.colorScheme.primary)
+            }
+        },
+    )
 }
 
 @Composable
@@ -235,19 +356,22 @@ private fun FieldFormContent(
         }
 
         FieldFormLoadStatus.LOADING -> {
-            Text(
-                stringResource(R.string.loading),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            AgroDelayedLoading(stringResource(R.string.loading)) { AgroFormSkeleton() }
         }
 
         FieldFormLoadStatus.NOT_FOUND -> {
-            FormErrorText(stringResource(R.string.field_not_found_error))
+            AgroEmptyState(
+                title = stringResource(R.string.field_not_found_error),
+                body = stringResource(R.string.field_not_found_body),
+                icon = AgroIcons.LandPlot,
+            )
         }
 
         FieldFormLoadStatus.ERROR -> {
-            FormErrorText(stringResource(R.string.fields_load_error))
+            AgroErrorState(
+                stringResource(R.string.fields_load_error),
+                stringResource(R.string.load_error_body),
+            )
         }
     }
 }
