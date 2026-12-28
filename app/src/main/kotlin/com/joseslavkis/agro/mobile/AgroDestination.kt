@@ -5,8 +5,13 @@ package com.joseslavkis.agro.mobile
 import android.net.Uri
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.material3.MaterialTheme
@@ -22,11 +27,14 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.fields.FieldDetailScreen
@@ -37,12 +45,17 @@ import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
 import com.joseslavkis.agro.mobile.home.HomeScreen
 import com.joseslavkis.agro.mobile.home.HomeViewModel
-import com.joseslavkis.agro.mobile.updates.UpdateMonitor
+import com.joseslavkis.agro.mobile.updates.NotificationOptInState
+import com.joseslavkis.agro.mobile.updates.UpdateNotice
+import com.joseslavkis.agro.mobile.updates.UpdateNoticeBanner
+import com.joseslavkis.agro.mobile.updates.UpdateNoticeUi
 import com.joseslavkis.agro.mobile.updates.UpdatesScreen
 import com.joseslavkis.agro.mobile.updates.UpdatesViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private const val FIELD_ID_ARG = "fieldId"
+private val emptyNotice: StateFlow<UpdateNotice?> = MutableStateFlow(null)
 
 enum class AgroDestination(
     val route: String,
@@ -58,65 +71,104 @@ enum class AgroDestination(
     fun withFieldId(id: FieldId): String = route.replace("{$FIELD_ID_ARG}", Uri.encode(id.value))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun AgroApp(
     repository: FieldRepository,
     createUpdates: () -> UpdatesViewModel,
-    updateMonitor: UpdateMonitor? = null,
+    noticeUi: UpdateNoticeUi? = null,
+    notificationOptIn: NotificationOptInState = NotificationOptInState(),
     openUpdatesRequests: StateFlow<Int>? = null,
 ) {
     val navController = rememberNavController()
     val navigator = remember(navController) { AgroNavigator(navController) }
     OpenUpdatesEffect(openUpdatesRequests, navigator)
+    val notice by (noticeUi?.notice ?: emptyNotice).collectAsStateWithLifecycle()
+    val entry by navController.currentBackStackEntryAsState()
+    val visibleNotice = visibleUpdateNotice(notice, entry?.destination?.route, WindowInsets.isImeVisible)
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
-        NavHost(
-            navController = navController,
-            startDestination = AgroDestination.Inicio.route,
-            modifier = Modifier.fillMaxSize().padding(innerPadding),
-            enterTransition = { EnterTransition.None },
-            exitTransition = { ExitTransition.None },
-            popEnterTransition = { EnterTransition.None },
-            popExitTransition = { ExitTransition.None },
-            predictivePopEnterTransition = { EnterTransition.None },
-            predictivePopExitTransition = { ExitTransition.None },
-        ) {
-            composable(AgroDestination.Inicio.route) {
-                HomeScreen(
-                    viewModel { HomeViewModel(repository, updateMonitor) },
-                    onAddField = { navigator.navigate(AgroDestination.Inicio, AgroDestination.NewField) },
-                    onOpenFields = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields) },
-                    onOpenUpdates = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Updates) },
+        Column(Modifier.fillMaxSize().padding(innerPadding)) {
+            visibleNotice?.let { current ->
+                UpdateNoticeBanner(
+                    notice = current,
+                    onOpenUpdates = { navigator.openUpdates() },
+                    onDismiss = noticeUi?.onDismiss ?: {},
+                    modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
                 )
             }
-            composable(AgroDestination.Updates.route) {
-                UpdatesScreen(
-                    viewModel { createUpdates() },
-                    onBack = { navigator.back(AgroDestination.Updates) },
-                )
-            }
-            composable(AgroDestination.Fields.route) {
-                FieldsScreen(
-                    viewModel { FieldsViewModel(repository) },
-                    onBack = { navigator.back(AgroDestination.Fields) },
-                    onAddField = { navigator.navigate(AgroDestination.Fields, AgroDestination.NewField) },
-                    onOpenField = { id ->
-                        navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(id))
-                    },
-                )
-            }
-            composable(AgroDestination.NewField.route) {
-                FieldFormScreen(
-                    stringResource(R.string.new_field_title),
-                    viewModel { FieldFormViewModel(repository, createSavedStateHandle()) },
-                    onExit = { navigator.back(AgroDestination.NewField) },
-                )
-            }
-            fieldDestinations(repository, navigator)
+            AgroNavHost(
+                repository = repository,
+                createUpdates = createUpdates,
+                navController = navController,
+                navigator = navigator,
+                notificationOptIn = notificationOptIn,
+            )
         }
+    }
+}
+
+internal fun visibleUpdateNotice(
+    notice: UpdateNotice?,
+    route: String?,
+    imeVisible: Boolean,
+): UpdateNotice? = notice?.takeIf { route != AgroDestination.Updates.route && !imeVisible }
+
+@Composable
+private fun ColumnScope.AgroNavHost(
+    repository: FieldRepository,
+    createUpdates: () -> UpdatesViewModel,
+    navController: NavHostController,
+    navigator: AgroNavigator,
+    notificationOptIn: NotificationOptInState,
+) {
+    NavHost(
+        navController = navController,
+        startDestination = AgroDestination.Inicio.route,
+        modifier = Modifier.weight(1f).fillMaxWidth(),
+        enterTransition = { EnterTransition.None },
+        exitTransition = { ExitTransition.None },
+        popEnterTransition = { EnterTransition.None },
+        popExitTransition = { ExitTransition.None },
+        predictivePopEnterTransition = { EnterTransition.None },
+        predictivePopExitTransition = { ExitTransition.None },
+    ) {
+        composable(AgroDestination.Inicio.route) {
+            HomeScreen(
+                viewModel { HomeViewModel(repository) },
+                onAddField = { navigator.navigate(AgroDestination.Inicio, AgroDestination.NewField) },
+                onOpenFields = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields) },
+                onOpenUpdates = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Updates) },
+            )
+        }
+        composable(AgroDestination.Updates.route) {
+            UpdatesScreen(
+                viewModel { createUpdates() },
+                onBack = { navigator.back(AgroDestination.Updates) },
+                notificationOptIn = notificationOptIn,
+            )
+        }
+        composable(AgroDestination.Fields.route) {
+            FieldsScreen(
+                viewModel { FieldsViewModel(repository) },
+                onBack = { navigator.back(AgroDestination.Fields) },
+                onAddField = { navigator.navigate(AgroDestination.Fields, AgroDestination.NewField) },
+                onOpenField = { id ->
+                    navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(id))
+                },
+            )
+        }
+        composable(AgroDestination.NewField.route) {
+            FieldFormScreen(
+                stringResource(R.string.new_field_title),
+                viewModel { FieldFormViewModel(repository, createSavedStateHandle()) },
+                onExit = { navigator.back(AgroDestination.NewField) },
+            )
+        }
+        fieldDestinations(repository, navigator)
     }
 }
 

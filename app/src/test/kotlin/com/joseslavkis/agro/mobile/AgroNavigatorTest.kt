@@ -6,6 +6,8 @@ import androidx.navigation.NavDestinationBuilder
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.Navigator
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
+import com.joseslavkis.agro.mobile.updates.UpdateNotice
+import com.joseslavkis.agro.mobile.updates.testMetadata
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -13,6 +15,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -200,6 +203,16 @@ class AgroNavigatorTest {
         assertEquals(1, navController.stackSize())
         assertFalse(navigator.back(AgroDestination.Inicio))
         assertEquals(AgroDestination.Inicio.route, navController.currentRoute())
+    }
+
+    @Test
+    fun updateNoticeIsHiddenOnUpdatesAndWhileTheKeyboardIsVisible() {
+        val notice = UpdateNotice("0.1.0", 2, testMetadata())
+
+        assertEquals(notice, visibleUpdateNotice(notice, AgroDestination.Inicio.route, imeVisible = false))
+        assertNull(visibleUpdateNotice(notice, AgroDestination.Updates.route, imeVisible = false))
+        assertNull(visibleUpdateNotice(notice, AgroDestination.NewField.route, imeVisible = true))
+        assertNull(visibleUpdateNotice(null, AgroDestination.Inicio.route, imeVisible = false))
     }
 
     private fun buildNavigator(): Pair<NavController, AgroNavigator> {

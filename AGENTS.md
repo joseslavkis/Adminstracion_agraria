@@ -9,9 +9,15 @@ modificarlo, copiar datos ni reutilizar credenciales.
 - La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. `Inicio`, `Mis campos`, `Nuevo campo`,
   detalle y edición usan la persistencia Room de Campos, con esquema v1 exportado. `Actualizaciones` consulta la
   versión instalada y las releases públicas de `joseslavkis/Adminstracion_agraria` sin tokens: comprobación automática
-  al abrir como máximo cada 24 horas, asíncrona y sin bloquear el inicio ni el uso offline, más búsqueda manual. La
-  descarga y la solicitud de instalación son manuales, requieren confirmación Android y conservan los datos locales; las
-  compilaciones de depuración no consultan el canal oficial.
+  al abrir como máximo cada 24 horas entre comprobaciones exitosas, con reintentos acotados para fallos transitorios y
+  respeto de los rate limits, asíncrona y sin bloquear el inicio ni el uso offline, más búsqueda manual. Un aviso no
+  intrusivo del shell muestra la actualización disponible desde cualquier pantalla y, si la app queda en segundo plano,
+  puede emitirse una notificación nativa Android deduplicada por `versionCode` en su canal propio, con permiso
+  `POST_NOTIFICATIONS` solicitado de forma contextual y sin insistir; si se rechaza se conservan los avisos internos.
+  `Actualizaciones` permite activar notificaciones voluntariamente aunque no haya una oferta pendiente y, si el permiso
+  fue rechazado o revocado o el canal está desactivado, abre los ajustes del sistema. La descarga y la solicitud de
+  instalación son manuales, requieren confirmación Android y conservan los datos locales; las compilaciones de
+  depuración no consultan el canal oficial.
   Recuperación de datos sigue pendiente: una release oficial, incluida la primera `0.1.0` (`versionCode 1`, tag
   `v0.1.0`, con la corrección de navegación del PR #22), puede distribuirse para pruebas e instalación real sin acreditar
   esa compuerta, pero no habilitar uso con datos productivos hasta superarla.

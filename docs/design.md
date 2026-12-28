@@ -35,14 +35,20 @@ Durante el guardado, Atrás y Volver no permiten salir; si falla, el borrador vu
 reutiliza el formulario y conserva la identidad; el borrador y el identificador de la operación de alta se restauran
 ante recreación de la pantalla.
 
-`Inicio` también permite abrir `Actualizaciones` y, cuando la comprobación automática o manual encuentra una versión
-disponible, muestra un aviso breve y no intrusivo con fondo tonal discreto y tokens de Tinta, sin modales ni animaciones ni
-interrupción de formularios. El aviso indica la versión disponible y la instalada y permite abrir `Actualizaciones`; sin
-conexión o sin releases no aparece como error permanente en `Inicio`. La oferta disponible se conserva al reabrir la
-aplicación dentro del cooldown y se descarta si la versión instalada ya la alcanzó. `Actualizaciones` muestra la versión instalada, la
-disponible y las novedades; la búsqueda manual sigue disponible después de una comprobación automática reciente,
-respetando los límites del proveedor, y la descarga, el progreso, la cancelación, los reintentos y la instalación
-mantienen la confirmación de Android.
+`Inicio` también permite abrir `Actualizaciones`. Cuando la comprobación automática o manual encuentra una versión
+disponible, el shell de `AgroApp` muestra el mismo aviso en cualquier pantalla salvo `Actualizaciones` mediante
+`AgroNoticeCard` y `AgroTextButton` con fondo tonal discreto y tokens de Tinta, sin modales ni animaciones que
+interrumpan formularios. El aviso indica la versión disponible y la instalada, permite abrir `Actualizaciones` y
+`Posponer` lo oculta por `versionCode` sin eliminar la oferta. `Actualizaciones` ofrece `Activar notificaciones` de
+forma voluntaria aunque no haya una oferta pendiente; la solicitud de permiso es única y contextual, respeta el rechazo
+y, si el permiso o el canal fue desactivado, la acción abre los ajustes del sistema; sin permiso se conservan los avisos
+internos. Al volver a primer plano se cancela cualquier notificación nativa redundante. Abrir desde la notificación lleva
+a `Actualizaciones` sin descartar el formulario que quedó en segundo plano: al volver se conserva el borrador. Mientras el teclado está visible, el aviso del shell se oculta temporalmente para no restar espacio al formulario activo; al cerrarse reaparece y la oferta sigue disponible en `Actualizaciones`. Aun con texto al 200 % conserva el contenido completo y las acciones sin recortes. Sin
+conexión o sin releases no aparece como error permanente en el shell. La oferta disponible se conserva al reabrir la
+aplicación dentro del cooldown y se descarta si la versión instalada ya la alcanzó o deja de ser válida.
+`Actualizaciones` muestra la versión instalada, la disponible y las novedades; la búsqueda manual sigue disponible
+después de una comprobación automática reciente, respetando los límites del proveedor, y la descarga, el progreso, la
+cancelación, los reintentos y la instalación mantienen la confirmación de Android.
 
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación

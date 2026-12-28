@@ -14,8 +14,10 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.updates.InstalledApp
 import com.joseslavkis.agro.mobile.notifications.AndroidNotificationPublisher
 import com.joseslavkis.agro.mobile.notifications.ForegroundTracker
+import com.joseslavkis.agro.mobile.notifications.NotificationPermissionManager
 import com.joseslavkis.agro.mobile.notifications.NotificationPublisher
 import com.joseslavkis.agro.mobile.updates.InstalledVersion
+import com.joseslavkis.agro.mobile.updates.UPDATE_NOTIFICATION_CHANNEL_ID
 import com.joseslavkis.agro.mobile.updates.UpdateAlerts
 import com.joseslavkis.agro.mobile.updates.UpdateDependencies
 import com.joseslavkis.agro.mobile.updates.UpdateInstallService
@@ -78,6 +80,9 @@ class AgroContainer(
         (appContext as? AgroApplication)?.foregroundTracker ?: ForegroundTracker(application)
     private val notificationPublisher: NotificationPublisher = AndroidNotificationPublisher(appContext)
     private val updateNotificationFactory = UpdateNotificationFactory(appContext)
+    val notificationPermissions: NotificationPermissionManager by lazy {
+        NotificationPermissionManager(appContext)
+    }
 
     val updateDependencies: UpdateDependencies by lazy {
         createUpdateDependencies(
@@ -109,6 +114,8 @@ class AgroContainer(
     fun checkUpdatesOnOpen() {
         updateScope.launch { updateMonitor.check(automatic = true) }
     }
+
+    fun areUpdateNotificationsAvailable(): Boolean = notificationPublisher.canPost(UPDATE_NOTIFICATION_CHANNEL_ID)
 
     fun createUpdatesViewModel(): UpdatesViewModel = UpdatesViewModel(updateDependencies, updateMonitor)
 }

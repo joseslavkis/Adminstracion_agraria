@@ -91,4 +91,51 @@ class UpdatesCompositionTest {
         assertNull(updateRepositoryFor(debuggable = false, configured = null))
         assertEquals("owner/controlled", updateRepositoryFor(debuggable = false, configured = " owner/controlled "))
     }
+
+    @Test
+    fun notificationOptInRequestsPermissionVoluntarilyAndFallsBackToSettings() {
+        assertEquals(
+            NotificationOptInAction.RequestPermission,
+            notificationOptInAction(
+                notificationsAvailable = false,
+                permissionRequested = false,
+                canRequestPermission = true,
+                canOpenSettings = true,
+            ),
+        )
+        assertEquals(
+            NotificationOptInAction.OpenSettings,
+            notificationOptInAction(
+                notificationsAvailable = false,
+                permissionRequested = true,
+                canRequestPermission = true,
+                canOpenSettings = true,
+            ),
+        )
+        assertEquals(
+            NotificationOptInAction.OpenSettings,
+            notificationOptInAction(
+                notificationsAvailable = false,
+                permissionRequested = false,
+                canRequestPermission = false,
+                canOpenSettings = true,
+            ),
+        )
+        assertNull(
+            notificationOptInAction(
+                notificationsAvailable = true,
+                permissionRequested = false,
+                canRequestPermission = true,
+                canOpenSettings = true,
+            ),
+        )
+        assertNull(
+            notificationOptInAction(
+                notificationsAvailable = false,
+                permissionRequested = true,
+                canRequestPermission = false,
+                canOpenSettings = false,
+            ),
+        )
+    }
 }

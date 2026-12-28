@@ -38,8 +38,5 @@
     <string name="discard_body">Si vuelves ahora, se perderán los datos que ingresaste.</string>
     <string name="action_discard">Descartar</string>
     <string name="action_keep_editing">Seguir editando</string>
-    <string name="home_update_available_title">Actualización disponible: %1$s</string>
-    <string name="home_update_available_body">Tienes instalada la versión %1$s (%2$d).</string>
-    <string name="home_update_available_action">Ver actualización</string>
     <string name="update_repository" translatable="false">joseslavkis/Adminstracion_agraria</string>
 </resources>

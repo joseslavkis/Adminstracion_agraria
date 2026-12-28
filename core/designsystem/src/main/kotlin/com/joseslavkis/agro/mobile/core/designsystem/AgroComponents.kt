@@ -21,6 +21,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,6 +114,52 @@ fun AgroSecondaryButton(
         modifier = modifier.fillMaxWidth().heightIn(min = AgroSpacing.primaryControlHeight),
     ) {
         Text(text = text)
+    }
+}
+
+@Composable
+fun AgroTextButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.heightIn(min = AgroSpacing.minTouchTarget),
+    ) {
+        Text(text = text)
+    }
+}
+
+@Composable
+fun AgroNoticeCard(
+    title: String,
+    body: String,
+    modifier: Modifier = Modifier,
+    actions: @Composable ColumnScope.() -> Unit,
+) {
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.shapes.small)
+                .padding(AgroSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+    ) {
+        Text(
+            text = title,
+            modifier = Modifier.semantics { heading() },
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Text(
+            text = body,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        actions()
     }
 }
 
