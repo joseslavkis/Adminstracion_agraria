@@ -32,6 +32,31 @@ class SharedPreferencesUpdateCheckStoreTest {
         val record = SharedPreferencesUpdateCheckStore(context).read()
         assertNull(record.lastAutomaticCheckAt)
         assertNull(record.rateLimitedUntil)
+        assertNull(record.automaticRetryAt)
+        assertEquals(0, record.automaticFailureCount)
+    }
+
+    @Test
+    fun persistsAndClearsTransientAutomaticRetryStateAcrossStoreInstances() {
+        val automatic = Instant.parse("2026-12-28T12:00:00Z")
+        val retry = Instant.parse("2026-12-28T12:05:00Z")
+        val record =
+            UpdateCheckRecord(
+                lastAutomaticCheckAt = automatic,
+                automaticRetryAt = retry,
+                automaticFailureCount = 3,
+            )
+
+        SharedPreferencesUpdateCheckStore(context).write(record)
+        assertEquals(record, SharedPreferencesUpdateCheckStore(context).read())
+
+        SharedPreferencesUpdateCheckStore(context).write(
+            UpdateCheckRecord(lastAutomaticCheckAt = automatic),
+        )
+        val cleared = SharedPreferencesUpdateCheckStore(context).read()
+        assertEquals(automatic, cleared.lastAutomaticCheckAt)
+        assertNull(cleared.automaticRetryAt)
+        assertEquals(0, cleared.automaticFailureCount)
     }
 
     @Test
