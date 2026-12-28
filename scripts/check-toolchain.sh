@@ -10,8 +10,8 @@ java_version="$(java -version 2>&1)"
 grep -Eq 'version "21(\.|")' <<< "$java_version" || fail 'JDK 21 is required'
 sdk=${ANDROID_HOME:?Set ANDROID_HOME to the Android SDK}
 [[ -x "$sdk/build-tools/36.0.0/apksigner" ]] || fail 'Missing Android Build Tools 36.0.0'
-[[ -f "$sdk/platforms/android-37/android.jar" || -f "$sdk/platforms/android-37.0/android.jar" ]] ||
-    fail 'Missing Android SDK Platform 37'
+[[ -f "$sdk/platforms/android-37.1/android.jar" ]] ||
+    fail 'Missing Android SDK Platform 37.1'
 
 property() {
     local file=$1 key=$2

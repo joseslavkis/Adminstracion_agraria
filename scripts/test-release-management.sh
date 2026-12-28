@@ -7,8 +7,7 @@ trap 'rm -rf "$work"' EXIT
 export TMPDIR="$work/tmp"
 mkdir "$TMPDIR"
 sdk=${ANDROID_HOME:?}
-platform="$sdk/platforms/android-37/android.jar"
-[[ -f $platform ]] || platform="$sdk/platforms/android-37.0/android.jar"
+platform="$sdk/platforms/android-37.1/android.jar"
 aapt="$sdk/build-tools/36.0.0/aapt"
 root=$PWD
 export GITHUB_REPOSITORY=example/agro GITHUB_SHA=0123456789abcdef0123456789abcdef01234567
