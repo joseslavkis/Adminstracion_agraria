@@ -3,6 +3,8 @@
 package com.joseslavkis.agro.mobile
 
 import android.net.Uri
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -11,10 +13,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
@@ -56,57 +60,87 @@ fun AgroApp(
     createUpdates: () -> UpdatesViewModel,
 ) {
     val navController = rememberNavController()
-    val openNewField = { navController.navigate(AgroDestination.NewField.route) { launchSingleTop = true } }
-    val openFields = { navController.navigate(AgroDestination.Fields.route) { launchSingleTop = true } }
-    val openFieldDetail = { id: FieldId ->
-        navController.navigate(AgroDestination.FieldDetail.withFieldId(id)) { launchSingleTop = true }
-    }
-    val openEditField = { id: FieldId ->
-        navController.navigate(AgroDestination.EditField.withFieldId(id)) { launchSingleTop = true }
-    }
-    val goBack: () -> Unit = { navController.popBackStack() }
+    val navigator = remember(navController) { AgroNavigator(navController) }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
         NavHost(
-            navController,
-            AgroDestination.Inicio.route,
-            Modifier.fillMaxSize().padding(innerPadding),
+            navController = navController,
+            startDestination = AgroDestination.Inicio.route,
+            modifier = Modifier.fillMaxSize().padding(innerPadding),
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None },
+            predictivePopEnterTransition = { EnterTransition.None },
+            predictivePopExitTransition = { ExitTransition.None },
         ) {
             composable(AgroDestination.Inicio.route) {
                 HomeScreen(
                     viewModel { HomeViewModel(repository) },
-                    openNewField,
-                    openFields,
-                    onOpenUpdates = {
-                        navController.navigate(AgroDestination.Updates.route) { launchSingleTop = true }
-                    },
+                    onAddField = { navigator.navigate(AgroDestination.Inicio, AgroDestination.NewField) },
+                    onOpenFields = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields) },
+                    onOpenUpdates = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Updates) },
                 )
             }
             composable(AgroDestination.Updates.route) {
-                UpdatesScreen(viewModel { createUpdates() }, goBack)
+                UpdatesScreen(
+                    viewModel { createUpdates() },
+                    onBack = { navigator.back(AgroDestination.Updates) },
+                )
             }
             composable(AgroDestination.Fields.route) {
-                FieldsScreen(viewModel { FieldsViewModel(repository) }, goBack, openNewField, openFieldDetail)
+                FieldsScreen(
+                    viewModel { FieldsViewModel(repository) },
+                    onBack = { navigator.back(AgroDestination.Fields) },
+                    onAddField = { navigator.navigate(AgroDestination.Fields, AgroDestination.NewField) },
+                    onOpenField = { id ->
+                        navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(id))
+                    },
+                )
             }
             composable(AgroDestination.NewField.route) {
                 FieldFormScreen(
                     stringResource(R.string.new_field_title),
                     viewModel { FieldFormViewModel(repository, createSavedStateHandle()) },
-                    goBack,
+                    onExit = { navigator.back(AgroDestination.NewField) },
                 )
             }
-            fieldDestinations(repository, goBack, openEditField)
+            fieldDestinations(repository, navigator)
         }
     }
 }
 
+internal class AgroNavigator(
+    private val navController: NavController,
+) {
+    fun navigate(
+        from: AgroDestination,
+        to: AgroDestination,
+    ): Boolean = navigate(from, to.route)
+
+    fun navigate(
+        from: AgroDestination,
+        toRoute: String,
+    ): Boolean {
+        if (!isActive(from)) return false
+        navController.navigate(toRoute) { launchSingleTop = true }
+        return true
+    }
+
+    fun back(from: AgroDestination): Boolean {
+        if (!isActive(from) || navController.previousBackStackEntry == null) return false
+        return navController.popBackStack()
+    }
+
+    private fun isActive(from: AgroDestination): Boolean = navController.currentDestination?.route == from.route
+}
+
 private fun NavGraphBuilder.fieldDestinations(
     repository: FieldRepository,
-    goBack: () -> Unit,
-    onEdit: (FieldId) -> Unit,
+    navigator: AgroNavigator,
 ) {
     composable(
         AgroDestination.FieldDetail.route,
@@ -114,12 +148,14 @@ private fun NavGraphBuilder.fieldDestinations(
     ) { entry ->
         val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
         if (fieldId == null) {
-            LaunchedEffect(Unit) { goBack() }
+            LaunchedEffect(Unit) { navigator.back(AgroDestination.FieldDetail) }
         } else {
             FieldDetailScreen(
                 viewModel { FieldDetailViewModel(repository, fieldId) },
-                goBack,
-                onEdit = { onEdit(fieldId) },
+                onBack = { navigator.back(AgroDestination.FieldDetail) },
+                onEdit = {
+                    navigator.navigate(AgroDestination.FieldDetail, AgroDestination.EditField.withFieldId(fieldId))
+                },
             )
         }
     }
@@ -129,12 +165,12 @@ private fun NavGraphBuilder.fieldDestinations(
     ) { entry ->
         val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
         if (fieldId == null) {
-            LaunchedEffect(Unit) { goBack() }
+            LaunchedEffect(Unit) { navigator.back(AgroDestination.EditField) }
         } else {
             FieldFormScreen(
                 stringResource(R.string.edit_field_title),
                 viewModel { FieldFormViewModel(repository, createSavedStateHandle(), fieldId) },
-                goBack,
+                onExit = { navigator.back(AgroDestination.EditField) },
             )
         }
     }
