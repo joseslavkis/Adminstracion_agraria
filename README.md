@@ -9,7 +9,7 @@ funciones de negocio. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
 ## Desarrollo
 
 Instalar [JDK y Android SDK según la configuración](AGENTS.md#concurrencia-y-dependencias) y aceptar las licencias.
-Configurar `ANDROID_HOME` o `sdk.dir` en `local.properties` (no versionado).
+Configurar `ANDROID_HOME` o `sdk.dir` en `local.properties` (no versionado). Los controles de entrega locales requieren Ruby con Psych.
 
 Verificar la integridad del Gradle Wrapper contra los [checksums oficiales](https://gradle.org/release-checksums/) antes de la primera ejecución. Comandos esenciales:
 
@@ -19,6 +19,7 @@ export ANDROID_HOME="$HOME/Library/Android/sdk" # ajustar a la instalación loca
 sh scripts/check-delivery.sh
 bash scripts/check-toolchain.sh
 bash scripts/test-delivery.sh
+bash scripts/test-release-management.sh
 ./gradlew --dependency-verification strict resolveDependencies ktlintCheck detekt lint test assembleDebug
 ./gradlew --dependency-verification strict :core:domain:build
 ```
@@ -32,3 +33,18 @@ bash scripts/test-delivery.sh
 ## Contribución y seguridad
 
 Leer [AGENTS.md](AGENTS.md) antes de cambiar el proyecto. Informar incidentes y vulnerabilidades según [SECURITY.md](SECURITY.md).
+
+## Publicación manual
+
+El [workflow de release](.github/workflows/release.yml) se ejecuta con `workflow_dispatch` desde `main` para firmar y
+guardar los artefactos de ejecución. La publicación requiere `publish=true`, el SHA completo autorizado en
+`authorized_commit`, notas breves en español en `release_notes` y `ANDROID_RELEASE_PUBLICATION_ENABLED=true` en el
+entorno `release`. Sin habilitación, no se publica. Antes de habilitarla, el propietario debe verificar las
+[protecciones en GitHub](AGENTS.md#git-pull-requests-y-ci) y habilitar releases inmutables si el plan lo permite.
+
+La release incluye `agro-vX.Y.Z.apk`, su `.sha256`, `update.json` (`schemaVersion: 1`, generado desde el APK firmado) y
+las notas con enlace al commit. No se reemplazan tags ni releases existentes. Una preliminar reserva su tag y no se
+marca como última estable.
+
+El repositorio fuente privado no es un canal anónimo para la app. Un repositorio público separado para artefactos
+firmados requiere autorización y credenciales propias antes de configurar el cliente; nunca incluir tokens en el APK.
