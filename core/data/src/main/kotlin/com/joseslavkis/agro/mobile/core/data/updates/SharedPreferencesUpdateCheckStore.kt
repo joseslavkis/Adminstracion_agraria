@@ -32,14 +32,18 @@ class SharedPreferencesUpdateCheckStore(
 
     @SuppressLint("ApplySharedPref") // The cooldown must be durable before a request starts.
     override fun write(record: UpdateCheckRecord) {
-        preferences
-            .edit()
-            .putInstant(KEY_LAST_AUTOMATIC_CHECK, record.lastAutomaticCheckAt)
-            .putInstant(KEY_RATE_LIMITED_UNTIL, record.rateLimitedUntil)
-            .putMetadata(KEY_AVAILABLE_UPDATE, record.availableUpdate)
-            .putInstant(KEY_AUTOMATIC_RETRY_AT, record.automaticRetryAt)
-            .putInt(KEY_AUTOMATIC_FAILURE_COUNT, record.automaticFailureCount.coerceAtLeast(0))
-            .commit()
+        val editor =
+            preferences
+                .edit()
+                .putInstant(KEY_LAST_AUTOMATIC_CHECK, record.lastAutomaticCheckAt)
+                .putInstant(KEY_RATE_LIMITED_UNTIL, record.rateLimitedUntil)
+                .putMetadata(KEY_AVAILABLE_UPDATE, record.availableUpdate)
+                .putInstant(KEY_AUTOMATIC_RETRY_AT, record.automaticRetryAt)
+                .putInt(KEY_AUTOMATIC_FAILURE_COUNT, record.automaticFailureCount.coerceAtLeast(0))
+        // commit() false means the disk write failed; Android keeps the in-memory value, so the
+        // current process still honors the latest policy without blocking, retrying in a loop or
+        // touching SQLite user data.
+        editor.commit()
     }
 
     override fun readAlertState(): UpdateAlertState =
@@ -50,11 +54,14 @@ class SharedPreferencesUpdateCheckStore(
 
     @SuppressLint("ApplySharedPref") // Notification deduplication must survive process death.
     override fun writeAlertState(state: UpdateAlertState) {
-        preferences
-            .edit()
-            .putPositiveLong(KEY_NOTIFIED_VERSION_CODE, state.notifiedVersionCode)
-            .putPositiveLong(KEY_DISMISSED_NOTICE_VERSION_CODE, state.dismissedNoticeVersionCode)
-            .commit()
+        val editor =
+            preferences
+                .edit()
+                .putPositiveLong(KEY_NOTIFIED_VERSION_CODE, state.notifiedVersionCode)
+                .putPositiveLong(KEY_DISMISSED_NOTICE_VERSION_CODE, state.dismissedNoticeVersionCode)
+        // Best effort like write(): if disk persistence fails, in-memory deduplication still holds
+        // for this process and a later check or dismissal rewrites the full alert state.
+        editor.commit()
     }
 }
 
