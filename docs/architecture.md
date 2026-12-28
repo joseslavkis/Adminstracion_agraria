@@ -15,7 +15,7 @@ Monolito modular Android, local-first y de uso individual ([ADR 0001](adr/0001-n
 |---|---|---|
 | `:app` | Aplicación, composición de dependencias, navegación Compose y adaptadores de entrada | `:core:domain`, `:core:data`, `:core:designsystem` |
 | `:core:domain` | Entidades, reglas, casos de uso y contratos en Kotlin JVM puro | Biblioteca estándar de Kotlin y Coroutines para contratos `Flow` |
-| `:core:data` | Implementaciones de persistencia e integraciones, con mappers y DAOs cuando se adopte Room | `:core:domain` |
+| `:core:data` | Implementaciones de persistencia e integraciones, con mappers, Room y DAOs | `:core:domain` |
 | `:core:designsystem` | Tokens y componentes visuales reutilizables con Compose y Material 3, independientes del dominio | Nada del núcleo |
 
 Reglas:
@@ -27,9 +27,16 @@ Reglas:
 
 Decisiones relacionadas: [ADR 0004](adr/0004-modular-monolith.md) y [ADR 0010](adr/0010-dependency-management.md).
 
+## Persistencia de campos
+
+Room usa una única base SQLite (`agro.db`) y exporta el esquema v1 en `core/data/schemas`. La superficie se guarda como
+entero exacto de metros cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos.
+Crear y editar ejecutan la decisión del dominio y la escritura en una misma transacción; los reintentos son idempotentes
+y los rechazos no dejan escrituras parciales. La raíz de composición de `:app` será dueña de la única instancia.
+
 ## Contrato offline-first
 
-- La futura base SQLite local será la fuente de verdad. El registro y la consulta de datos centrales deben funcionar sin conexión, cuenta ni servidor.
+- La base SQLite local es la fuente de verdad de Campos; el registro y la consulta de datos centrales deben funcionar sin conexión, cuenta ni servidor.
 - No inventar historial ni movimientos faltantes. Los traslados serán manuales, sin sincronización automática; ver [seguridad y persistencia](../AGENTS.md#seguridad-y-persistencia).
 - Datos remotos opcionales (clima, cotizaciones) son enriquecimiento: se cachean con timestamp UTC, fuente y versión; tienen TTL, timeout de lectura, reintentos acotados y estados explícitos `vigente`, `obsoleto` y `ausente`. Un fallo de red no bloquea tareas locales ni sobrescribe datos del usuario.
 - La interfaz futura debe mostrar la antigüedad del dato remoto y permitir reintento manual; no hacer polling ni trabajo de red en segundo plano no solicitado.

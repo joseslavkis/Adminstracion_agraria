@@ -6,10 +6,10 @@ modificarlo, copiar datos ni reutilizar credenciales.
 
 ## Estado y alcance
 
-- La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. El build modular, CI y los servicios
-  internos de actualización se conservan; la interfaz de actualizaciones, Campos, Room y recuperación siguen pendientes.
-  El workflow de release solo publica con autorización explícita y entorno protegido.
-- No avanzar de fase sin autorización explícita. Priorizar persistencia, recuperación y navegación accesible antes de habilitar
+- La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. La persistencia Room de Campos usa el
+  esquema v1 exportado; su interfaz, la interfaz de actualizaciones, recuperación e instalación desde la UI siguen
+  pendientes. El workflow de release solo publica con autorización explícita y entorno protegido.
+- No avanzar de fase sin autorización explícita. Priorizar recuperación y navegación accesible antes de habilitar
   datos reales o ampliar los dominios.
 
 ## Código y principios de ingeniería
