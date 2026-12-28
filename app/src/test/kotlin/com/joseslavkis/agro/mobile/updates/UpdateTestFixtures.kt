@@ -11,6 +11,8 @@ import com.joseslavkis.agro.mobile.core.domain.updates.UpdateDownloadResult
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateDownloader
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateMetadata
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateService
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -110,10 +112,12 @@ internal fun testDependencies(
     installed: InstalledVersion? = testInstalledVersion(),
     downloader: ControlledDownloader = ControlledDownloader(),
     installer: ControlledInstaller = ControlledInstaller(),
+    ioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
 ): UpdateDependencies =
     UpdateDependencies(
         installed = installed,
         service = service,
         downloader = downloader,
         installer = installer,
+        ioDispatcher = ioDispatcher,
     )

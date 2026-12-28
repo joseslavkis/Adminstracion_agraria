@@ -1,0 +1,37 @@
+<resources>
+    <string name="updates_title">Actualizaciones</string>
+    <string name="updates_installed_version">Versión instalada: %1$s (%2$d)</string>
+    <string name="updates_installed_unavailable">No se pudo consultar la versión instalada.</string>
+    <string name="updates_not_configured_title">Actualizaciones sin configurar</string>
+    <string name="updates_not_configured_body">Todavía no hay un repositorio público de distribución autorizado. No se pueden buscar actualizaciones.</string>
+    <string name="updates_check">Buscar actualizaciones</string>
+    <string name="updates_checking">Buscando actualizaciones…</string>
+    <string name="updates_up_to_date">No hay actualizaciones disponibles. Estás usando la última versión.</string>
+    <string name="updates_available">Actualización disponible: %1$s</string>
+    <string name="updates_release_notes">Novedades</string>
+    <string name="updates_download">Descargar actualización</string>
+    <string name="updates_downloading">Descargando… %1$d %%</string>
+    <string name="updates_cancel_download">Cancelar descarga</string>
+    <string name="updates_download_cancelled">Descarga cancelada.</string>
+    <string name="updates_download_ready">Actualización descargada y lista para instalar.</string>
+    <string name="updates_install">Instalar actualización</string>
+    <string name="updates_installing">Instalando actualización…</string>
+    <string name="updates_confirmation">Confirma la instalación en el cuadro de diálogo de Android.</string>
+    <string name="updates_installed">Actualización instalada.</string>
+    <string name="updates_permission_required">Para instalar la actualización, habilita la instalación de fuentes desconocidas para Agro.</string>
+    <string name="updates_open_settings">Abrir ajustes de instalación</string>
+    <string name="updates_incompatible">La actualización disponible requiere Android API %1$d o superior.</string>
+    <string name="updates_invalid_release">La información de la actualización publicada no es válida.</string>
+    <string name="updates_check_connection">Sin conexión o la conexión falló. Intenta de nuevo.</string>
+    <string name="updates_check_rate_limited">Se alcanzó el límite de consultas. Intenta más tarde.</string>
+    <string name="updates_check_unavailable">No se pudo consultar el servidor de actualizaciones. Intenta de nuevo.</string>
+    <string name="updates_download_connection">Sin conexión o la conexión se interrumpió. Intenta de nuevo.</string>
+    <string name="updates_download_storage">No hay espacio suficiente para guardar la actualización.</string>
+    <string name="updates_download_invalid">No se pudo completar la descarga: el archivo no es válido o fue rechazado.</string>
+    <string name="updates_download_failed">No se pudo descargar la actualización.</string>
+    <string name="updates_install_permission">Android no permitió instalar la actualización.</string>
+    <string name="updates_install_rejected">La instalación fue rechazada.</string>
+    <string name="updates_install_invalid">El archivo de actualización no es válido y no se instaló.</string>
+    <string name="updates_install_storage">No hay espacio suficiente para instalar la actualización.</string>
+    <string name="updates_install_failed">No se pudo instalar la actualización.</string>
+</resources>

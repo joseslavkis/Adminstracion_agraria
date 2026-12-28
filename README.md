@@ -7,6 +7,9 @@ localmente y permiten crear campos agrícolas, ganaderos o mixtos, ver su detall
 fecha de creación. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
 [compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
 
+Desde `Inicio` → `Actualizaciones` se puede consultar la versión instalada. La búsqueda manual de versiones requiere
+configurar un repositorio público de distribución autorizado, todavía pendiente.
+
 ## Desarrollo
 
 Instalar [JDK y Android SDK según la configuración](AGENTS.md#concurrencia-y-dependencias) y aceptar las licencias.

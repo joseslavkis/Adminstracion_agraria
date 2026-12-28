@@ -1,5 +1,9 @@
 package com.joseslavkis.agro.mobile.updates
 
+import android.content.Intent
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
 import com.joseslavkis.agro.mobile.core.domain.updates.DownloadedUpdate
 import com.joseslavkis.agro.mobile.core.domain.updates.ReleaseFailure
 import com.joseslavkis.agro.mobile.core.domain.updates.ReleaseFeed
@@ -11,20 +15,27 @@ import com.joseslavkis.agro.mobile.core.domain.updates.UpdateService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -331,6 +342,195 @@ class UpdatesViewModelTest {
             runCurrent()
             assertEquals(UpdatePhase.Available(newer), viewModel.uiState.value.phase)
         }
+
+    @Test
+    fun cancelledAttemptCannotCompleteOrAdvanceARetryOfTheSameRelease() =
+        updatesTest {
+            val metadata = testMetadata()
+            val source = ControlledReleaseSource(ReleaseFeed.Published(listOf(testRelease(metadata))))
+            val downloader = ControlledDownloader()
+            val firstRelease = CompletableDeferred<Unit>()
+            var attempts = 0
+            downloader.onDownload = { requested, onProgress ->
+                attempts += 1
+                if (attempts == 1) {
+                    withContext(NonCancellable) {
+                        firstRelease.await()
+                        onProgress(99)
+                        UpdateDownloadResult.Downloaded(DownloadedUpdate(requested, "/cache/first.apk"))
+                    }
+                } else {
+                    onProgress(10)
+                    awaitCancellation()
+                }
+            }
+            val viewModel = UpdatesViewModel(testDependencies(UpdateService(source), downloader = downloader))
+            viewModel.check()
+            runCurrent()
+            viewModel.download()
+            runCurrent()
+            viewModel.cancelDownload()
+            runCurrent()
+            viewModel.download()
+            runCurrent()
+            assertEquals(UpdatePhase.Downloading(metadata, 10), viewModel.uiState.value.phase)
+
+            firstRelease.complete(Unit)
+            runCurrent()
+            assertEquals(UpdatePhase.Downloading(metadata, 10), viewModel.uiState.value.phase)
+        }
+
+    @Test
+    fun confirmationIntentIsConsumedOnceAndNotRepeatedOnRecreation() =
+        updatesTest {
+            val installer = ControlledInstaller()
+            val source = ControlledReleaseSource(ReleaseFeed.Published(listOf(testRelease())))
+            val viewModel =
+                UpdatesViewModel(
+                    testDependencies(UpdateService(source), downloader = ControlledDownloader(), installer = installer),
+                )
+            viewModel.check()
+            runCurrent()
+            viewModel.download()
+            runCurrent()
+            installer.installState.value = InstallState.Installing
+            runCurrent()
+            val intent = Intent("com.joseslavkis.agro.mobile.action.CONFIRM")
+            installer.installState.value = InstallState.ConfirmationRequired(intent)
+            runCurrent()
+            val confirmation = assertIs<InstallState.ConfirmationRequired>(viewModel.uiState.value.install)
+            assertSame(intent, confirmation.intent)
+            assertSame(intent, viewModel.uiState.value.confirmation)
+
+            viewModel.confirmationLaunched(intent)
+            assertNull(viewModel.uiState.value.confirmation)
+            runCurrent()
+            assertNull(viewModel.uiState.value.confirmation)
+
+            val reopened =
+                UpdatesViewModel(
+                    testDependencies(UpdateService(source), downloader = ControlledDownloader(), installer = installer),
+                )
+            runCurrent()
+            val reopenedConfirmation = assertIs<InstallState.ConfirmationRequired>(reopened.uiState.value.install)
+            assertSame(intent, reopenedConfirmation.intent)
+            assertNull(reopened.uiState.value.confirmation)
+        }
+
+    @Test
+    fun reopenedScreenObservesActiveSharedInstallerAndDoesNotSubmitAnother() =
+        updatesTest {
+            val installer =
+                ControlledInstaller().apply {
+                    canRequestPackageInstalls = true
+                    installState.value = InstallState.Installing
+                }
+            val source = ControlledReleaseSource(ReleaseFeed.Published(listOf(testRelease())))
+            val viewModel =
+                UpdatesViewModel(
+                    testDependencies(UpdateService(source), downloader = ControlledDownloader(), installer = installer),
+                )
+            assertEquals(InstallState.Installing, viewModel.uiState.value.install)
+            viewModel.check()
+            runCurrent()
+            viewModel.download()
+            runCurrent()
+            assertIs<UpdatePhase.Downloaded>(viewModel.uiState.value.phase)
+            viewModel.install()
+            runCurrent()
+            assertTrue(installer.installs.isEmpty())
+        }
+
+    @Test
+    fun leavingScreenKeepsDownloadedFileWhileSharedInstallIsActive() =
+        updatesTest {
+            val installer =
+                ControlledInstaller().apply {
+                    canRequestPackageInstalls = true
+                    installState.value = InstallState.Installing
+                }
+            val downloader = ControlledDownloader()
+            val viewModel =
+                UpdatesViewModel(
+                    testDependencies(
+                        UpdateService(ControlledReleaseSource(ReleaseFeed.Published(listOf(testRelease())))),
+                        downloader = downloader,
+                        installer = installer,
+                    ),
+                )
+            viewModel.check()
+            runCurrent()
+            viewModel.download()
+            runCurrent()
+            assertIs<UpdatePhase.Downloaded>(viewModel.uiState.value.phase)
+            clearViaStore(viewModel)
+            assertTrue(downloader.discarded.isEmpty())
+
+            val idleDownloader = ControlledDownloader()
+            val idleViewModel =
+                UpdatesViewModel(
+                    testDependencies(
+                        UpdateService(ControlledReleaseSource(ReleaseFeed.Published(listOf(testRelease())))),
+                        downloader = idleDownloader,
+                    ),
+                )
+            idleViewModel.check()
+            runCurrent()
+            idleViewModel.download()
+            runCurrent()
+            assertIs<UpdatePhase.Downloaded>(idleViewModel.uiState.value.phase)
+            clearViaStore(idleViewModel)
+            assertEquals(1, idleDownloader.discarded.size)
+        }
+
+    @Test
+    fun leavingScreenWhileInstallerVerifiesKeepsDownloadedFile() =
+        updatesTest {
+            val installer = ControlledInstaller()
+            val started = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            installer.onInstall = { _, _ ->
+                started.countDown()
+                release.await()
+                InstallState.Installing
+            }
+            val downloader = ControlledDownloader()
+            val viewModel =
+                UpdatesViewModel(
+                    testDependencies(
+                        UpdateService(ControlledReleaseSource(ReleaseFeed.Published(listOf(testRelease())))),
+                        downloader = downloader,
+                        installer = installer,
+                        ioDispatcher = Dispatchers.IO,
+                    ),
+                )
+            viewModel.check()
+            runCurrent()
+            viewModel.download()
+            runCurrent()
+            assertIs<UpdatePhase.Downloaded>(viewModel.uiState.value.phase)
+            val installJob = launch { viewModel.install() }
+            runCurrent()
+            withContext(Dispatchers.IO) { started.await(5, TimeUnit.SECONDS) }
+            clearViaStore(viewModel)
+            assertTrue(downloader.discarded.isEmpty())
+            release.countDown()
+            installJob.join()
+        }
+
+    private fun clearViaStore(viewModel: UpdatesViewModel) {
+        val store = ViewModelStore()
+        val provider =
+            ViewModelProvider(
+                store,
+                object : ViewModelProvider.Factory {
+                    @Suppress("UNCHECKED_CAST")
+                    override fun <T : ViewModel> create(modelClass: Class<T>): T = viewModel as T
+                },
+            )
+        assertSame(viewModel, provider[UpdatesViewModel::class.java])
+        store.clear()
+    }
 
     private fun updatesTest(block: suspend TestScope.() -> Unit) {
         runTest(dispatcher) { block() }
