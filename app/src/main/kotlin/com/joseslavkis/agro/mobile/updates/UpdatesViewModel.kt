@@ -15,6 +15,8 @@ import com.joseslavkis.agro.mobile.core.domain.updates.UpdateDownloader
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateMetadata
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,6 +25,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicBoolean
 
 data class InstalledVersion(
     val versionName: String,
@@ -34,6 +38,7 @@ data class UpdateDependencies(
     val service: UpdateService?,
     val downloader: UpdateDownloader,
     val installer: UpdateInstaller,
+    val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 )
 
 sealed interface UpdatePhase {
@@ -81,26 +86,37 @@ data class UpdatesUiState(
     val configured: Boolean,
     val phase: UpdatePhase = UpdatePhase.Idle,
     val install: InstallState = InstallState.Idle,
+    val confirmation: Intent? = null,
 )
 
 class UpdatesViewModel(
     private val dependencies: UpdateDependencies,
 ) : ViewModel() {
+    private val initialInstall = dependencies.installer.state.value
     private val _uiState =
         MutableStateFlow(
             UpdatesUiState(
                 installed = dependencies.installed,
                 configured = dependencies.service != null,
+                install = if (initialInstall.isOngoing()) initialInstall else InstallState.Idle,
             ),
         )
     val uiState: StateFlow<UpdatesUiState> = _uiState.asStateFlow()
     private var job: Job? = null
-    private var observeInstall = false
+    private var observeInstall = initialInstall.isOngoing()
+
+    @Volatile
+    private var downloadAttempt = 0L
+
+    private val installInProgress = AtomicBoolean(false)
 
     init {
         viewModelScope.launch {
             dependencies.installer.state.collect { state ->
-                if (observeInstall) _uiState.update { it.copy(install = state) }
+                if (observeInstall || state.isOngoing()) {
+                    observeInstall = true
+                    _uiState.applyInstallState(state)
+                }
             }
         }
     }
@@ -109,7 +125,7 @@ class UpdatesViewModel(
         val service = dependencies.service
         val installed = dependencies.installed?.app
         if (service == null || installed == null) return
-        if (isBusyForCheck(_uiState.value) || job?.isActive == true) return
+        if (_uiState.value.isBusyForCheck() || job?.isActive == true) return
         _uiState.update { it.copy(phase = UpdatePhase.Checking) }
         job =
             viewModelScope.launch {
@@ -136,25 +152,29 @@ class UpdatesViewModel(
                 is UpdatePhase.DownloadCancelled -> phase.metadata
                 else -> return
             }
-        if (job?.isActive == true || _uiState.value.install.isOngoing()) return
+        if (job?.isActive == true) return
+        val attempt = ++downloadAttempt
         _uiState.update { it.copy(phase = UpdatePhase.Downloading(metadata, 0)) }
         job =
             viewModelScope.launch {
                 val result =
                     try {
-                        dependencies.downloader.download(metadata) { bytes -> updateProgress(metadata, bytes) }
+                        dependencies.downloader.download(metadata) { bytes ->
+                            updateProgress(attempt, metadata, bytes)
+                        }
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (_: Exception) {
                         null
                     }
                 ensureActive()
-                applyDownload(metadata, result)
+                applyDownload(attempt, metadata, result)
             }
     }
 
     fun cancelDownload() {
         val metadata = (_uiState.value.phase as? UpdatePhase.Downloading)?.metadata ?: return
+        downloadAttempt++
         job?.cancel()
         job = null
         _uiState.update { state ->
@@ -167,20 +187,32 @@ class UpdatesViewModel(
         }
     }
 
-    fun install() {
+    suspend fun install() {
         val update = (_uiState.value.phase as? UpdatePhase.Downloaded)?.update
         val installed = dependencies.installed?.app
         if (update == null || installed == null) return
-        if (_uiState.value.install.isOngoing()) return
+        val shared = dependencies.installer.state.value
+        val busy = shared.isOngoing() || _uiState.value.install.isOngoing()
+        if (busy || !installInProgress.compareAndSet(false, true)) return
         observeInstall = true
-        val next =
-            try {
+        try {
+            withContext(dependencies.ioDispatcher) {
                 dependencies.installer.install(update, installed)
-                dependencies.installer.state.value
-            } catch (_: Exception) {
-                InstallState.Failed(InstallFailure.UNKNOWN)
             }
-        _uiState.update { it.copy(install = next) }
+            _uiState.applyInstallState(dependencies.installer.state.value)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            _uiState.applyInstallState(InstallState.Failed(InstallFailure.UNKNOWN))
+        } finally {
+            installInProgress.set(false)
+        }
+    }
+
+    fun confirmationLaunched(intent: Intent) {
+        _uiState.update { state ->
+            if (state.confirmation === intent) state.copy(confirmation = null) else state
+        }
     }
 
     fun refreshInstallPermission() {
@@ -193,26 +225,24 @@ class UpdatesViewModel(
     fun permissionSettingsIntent(): Intent = dependencies.installer.permissionSettingsIntent()
 
     override fun onCleared() {
+        downloadAttempt++
         job?.cancel()
         val downloaded = (_uiState.value.phase as? UpdatePhase.Downloaded)?.update
-        if (downloaded != null && !_uiState.value.install.isOngoing()) {
-            dependencies.downloader.discard(downloaded)
-        }
+        val shared = dependencies.installer.state.value
+        val installing = installInProgress.get() || shared.isOngoing()
+        val busy = installing || _uiState.value.install.isOngoing()
+        if (downloaded == null || busy) return
+        dependencies.downloader.discard(downloaded)
     }
 
-    private fun isBusyForCheck(state: UpdatesUiState): Boolean =
-        state.phase is UpdatePhase.Checking ||
-            state.phase is UpdatePhase.Downloading ||
-            state.phase is UpdatePhase.Downloaded ||
-            state.install.isOngoing()
-
     private fun updateProgress(
+        attempt: Long,
         metadata: UpdateMetadata,
         bytes: Long,
     ) {
         _uiState.update { state ->
             val phase = state.phase
-            if (phase is UpdatePhase.Downloading && phase.metadata == metadata) {
+            if (attempt == downloadAttempt && phase is UpdatePhase.Downloading && phase.metadata == metadata) {
                 state.copy(phase = phase.copy(downloadedBytes = bytes.coerceAtLeast(0)))
             } else {
                 state
@@ -221,15 +251,28 @@ class UpdatesViewModel(
     }
 
     private fun applyDownload(
+        attempt: Long,
         metadata: UpdateMetadata,
         result: UpdateDownloadResult?,
     ) {
+        if (attempt != downloadAttempt) return
         val current = _uiState.value.phase
         if (current !is UpdatePhase.Downloading || current.metadata != metadata) return
         when (result) {
             is UpdateDownloadResult.Downloaded -> {
-                observeInstall = false
-                _uiState.update { it.copy(phase = UpdatePhase.Downloaded(result.update), install = InstallState.Idle) }
+                val shared = dependencies.installer.state.value
+                observeInstall = shared.isOngoing()
+                _uiState.update { state ->
+                    if (observeInstall) {
+                        state.copy(phase = UpdatePhase.Downloaded(result.update), install = shared)
+                    } else {
+                        state.copy(
+                            phase = UpdatePhase.Downloaded(result.update),
+                            install = InstallState.Idle,
+                            confirmation = null,
+                        )
+                    }
+                }
             }
 
             is UpdateDownloadResult.Failed -> {
@@ -243,7 +286,25 @@ class UpdatesViewModel(
     }
 }
 
+private fun MutableStateFlow<UpdatesUiState>.applyInstallState(state: InstallState) {
+    update { current ->
+        if (current.install == state) {
+            current
+        } else {
+            current.copy(
+                install = state,
+                confirmation = if (state is InstallState.ConfirmationRequired) state.intent else null,
+            )
+        }
+    }
+}
+
 internal fun InstallState.isOngoing() = this is InstallState.Installing || this is InstallState.ConfirmationRequired
+
+private fun UpdatesUiState.isBusyForCheck(): Boolean =
+    phase is UpdatePhase.Checking ||
+        phase is UpdatePhase.Downloading ||
+        phase is UpdatePhase.Downloaded
 
 private fun UpdateCheck.toPhase(): UpdatePhase =
     when (this) {

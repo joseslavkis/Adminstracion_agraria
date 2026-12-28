@@ -66,6 +66,7 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onAddField: () -> Unit,
     onOpenFields: () -> Unit,
+    onOpenUpdates: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -111,6 +112,7 @@ fun HomeScreen(
         if (state is LoadState.Content || state == LoadState.Error) {
             AgroSecondaryButton(stringResource(R.string.action_open_fields), onOpenFields)
         }
+        AgroSecondaryButton(stringResource(R.string.updates_title), onOpenUpdates)
         Spacer(Modifier.height(AgroSpacing.xl))
     }
 }

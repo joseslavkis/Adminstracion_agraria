@@ -31,6 +31,8 @@ import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
 import com.joseslavkis.agro.mobile.home.HomeScreen
 import com.joseslavkis.agro.mobile.home.HomeViewModel
+import com.joseslavkis.agro.mobile.updates.UpdatesScreen
+import com.joseslavkis.agro.mobile.updates.UpdatesViewModel
 
 private const val FIELD_ID_ARG = "fieldId"
 
@@ -42,13 +44,17 @@ enum class AgroDestination(
     NewField("nuevo-campo"),
     FieldDetail("campos/{$FIELD_ID_ARG}"),
     EditField("campos/{$FIELD_ID_ARG}/editar"),
+    Updates("actualizaciones"),
     ;
 
     fun withFieldId(id: FieldId): String = route.replace("{$FIELD_ID_ARG}", Uri.encode(id.value))
 }
 
 @Composable
-fun AgroApp(repository: FieldRepository) {
+fun AgroApp(
+    repository: FieldRepository,
+    createUpdates: () -> UpdatesViewModel,
+) {
     val navController = rememberNavController()
     val openNewField = { navController.navigate(AgroDestination.NewField.route) { launchSingleTop = true } }
     val openFields = { navController.navigate(AgroDestination.Fields.route) { launchSingleTop = true } }
@@ -70,7 +76,17 @@ fun AgroApp(repository: FieldRepository) {
             Modifier.fillMaxSize().padding(innerPadding),
         ) {
             composable(AgroDestination.Inicio.route) {
-                HomeScreen(viewModel { HomeViewModel(repository) }, openNewField, openFields)
+                HomeScreen(
+                    viewModel { HomeViewModel(repository) },
+                    openNewField,
+                    openFields,
+                    onOpenUpdates = {
+                        navController.navigate(AgroDestination.Updates.route) { launchSingleTop = true }
+                    },
+                )
+            }
+            composable(AgroDestination.Updates.route) {
+                UpdatesScreen(viewModel { createUpdates() }, goBack)
             }
             composable(AgroDestination.Fields.route) {
                 FieldsScreen(viewModel { FieldsViewModel(repository) }, goBack, openNewField, openFieldDetail)

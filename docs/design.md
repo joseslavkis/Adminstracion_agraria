@@ -23,13 +23,17 @@ el botón Atrás del sistema.
 ## Navegación propuesta
 
 Validar con el productor antes de agregar destinos. Destinos integrados: `Inicio`, `Mis campos`, `Nuevo campo`,
-detalle y edición.
+detalle, edición y `Actualizaciones`.
 El mapa futuro contempla además `Ganadería` y `Otras`; `Inicio` expone tareas frecuentes y `Otras` agrupará tareas
 menos frecuentes, con `Copias y recuperación` visible. El formulario admite coma o punto decimal, teclado numérico,
 errores junto al dato afectado, protección contra guardados duplicados y confirmación antes de descartar cambios.
 Durante el guardado, Atrás y Volver no permiten salir; si falla, el borrador vuelve a estar disponible. La edición
 reutiliza el formulario y conserva la identidad; el borrador y el identificador de la operación de alta se restauran
 ante recreación de la pantalla.
+
+`Inicio` también permite abrir `Actualizaciones`. Esta pantalla muestra la versión instalada y avisa si falta
+configurar la distribución. Con distribución configurada, la búsqueda y la descarga son manuales; se muestran
+las novedades, el progreso, la cancelación y los errores. Android solicita la confirmación de instalación.
 
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación
