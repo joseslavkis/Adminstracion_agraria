@@ -28,6 +28,8 @@ class NotificationPermissionManager(
     @SuppressLint("ApplySharedPref") // The one-time request decision must survive process death.
     fun markRequested() {
         _requested.value = true
+        // If commit() returns false the disk write failed; the in-memory update still prevents
+        // duplicate prompts in this process, and after process death the request may be offered again.
         preferences.edit().putBoolean(KEY_PERMISSION_REQUESTED, true).commit()
     }
 }
