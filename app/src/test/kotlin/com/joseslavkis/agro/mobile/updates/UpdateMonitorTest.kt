@@ -61,7 +61,7 @@ class UpdateMonitorTest {
         }
 
     @Test
-    fun automaticCheckRunsOncePerDayWhileManualCheckStillRunsAndSharesStatus() =
+    fun automaticCheckRunsAtTwoHoursWhileManualCheckStillRunsAndSharesStatus() =
         runTest {
             val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(testMetadata()))))
             val store = InMemoryUpdateCheckStore()
@@ -71,7 +71,7 @@ class UpdateMonitorTest {
             assertEquals(UpdateCheck.Available(testMetadata()), monitor.check(automatic = true))
             assertEquals(1, source.calls)
 
-            clock.now = now.plus(Duration.ofHours(23))
+            clock.now = now.plus(Duration.ofHours(2)).minusSeconds(1)
             source.feed = ReleaseFeed.Published(emptyList())
             assertNull(monitor.check(automatic = true))
             assertEquals(1, source.calls)
@@ -83,7 +83,7 @@ class UpdateMonitorTest {
             assertNull(monitor.notice.value)
             assertEquals(now, store.record.lastAutomaticCheckAt)
 
-            clock.now = now.plus(Duration.ofHours(24))
+            clock.now = now.plus(Duration.ofHours(2))
             val newer = testMetadata(versionName = "1.2.0", versionCode = 4)
             source.feed = ReleaseFeed.Published(listOf(testRelease(newer)))
             assertEquals(UpdateCheck.Available(newer), monitor.check(automatic = true))
@@ -217,7 +217,7 @@ class UpdateMonitorTest {
             assertEquals(1, source.calls)
             assertEquals(UpdateStatus.Idle, restarted.status.value)
 
-            clock.now = now.plus(Duration.ofHours(24))
+            clock.now = now.plus(Duration.ofHours(2))
             assertEquals(UpdateCheck.UpToDate, restarted.check(automatic = true))
             assertEquals(2, source.calls)
         }

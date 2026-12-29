@@ -11,7 +11,7 @@ sobrescribir la superficie declarada salvo elección explícita. Ver [estado y a
 
 Desde `Inicio` → `Actualizaciones` se consulta la versión instalada y se buscan releases públicas de
 `joseslavkis/Adminstracion_agraria` sin tokens. Al abrir la app puede comprobarse una actualización como máximo una vez
-cada 24 horas entre comprobaciones exitosas, con reintentos acotados para fallos transitorios, en segundo plano y sin
+cada dos horas entre comprobaciones exitosas, con reintentos acotados para fallos transitorios, en segundo plano y sin
 bloquear el inicio ni el uso offline; la comprobación manual sigue disponible. Si hay una actualización, un aviso no
 intrusivo aparece en el shell desde cualquier pantalla y, si la app quedó en segundo plano al terminar la consulta,
 puede mostrarse una notificación nativa Android (canal propio, deduplicada por `versionCode`, permiso

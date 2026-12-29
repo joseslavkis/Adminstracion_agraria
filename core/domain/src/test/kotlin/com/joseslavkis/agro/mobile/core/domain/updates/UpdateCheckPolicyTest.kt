@@ -12,16 +12,16 @@ class UpdateCheckPolicyTest {
     private val now = Instant.parse("2026-12-28T12:00:00Z")
 
     @Test
-    fun automaticCheckIsAllowedOnlyOncePerTwentyFourHours() {
+    fun automaticCheckIsAllowedAtTwoHoursAfterTheLastSuccess() {
         assertTrue(UpdateCheckPolicy.automaticCheckAllowed(UpdateCheckRecord(), now))
 
-        val recent = UpdateCheckRecord(lastAutomaticCheckAt = now.minus(Duration.ofHours(23)))
+        val recent = UpdateCheckRecord(lastAutomaticCheckAt = now.minus(Duration.ofHours(1)))
         assertFalse(UpdateCheckPolicy.automaticCheckAllowed(recent, now))
 
-        val justBefore = UpdateCheckRecord(lastAutomaticCheckAt = now.minus(Duration.ofHours(24)).plusSeconds(1))
+        val justBefore = UpdateCheckRecord(lastAutomaticCheckAt = now.minus(Duration.ofHours(2)).plusSeconds(1))
         assertFalse(UpdateCheckPolicy.automaticCheckAllowed(justBefore, now))
 
-        val due = UpdateCheckRecord(lastAutomaticCheckAt = now.minus(Duration.ofHours(24)))
+        val due = UpdateCheckRecord(lastAutomaticCheckAt = now.minus(Duration.ofHours(2)))
         assertTrue(UpdateCheckPolicy.automaticCheckAllowed(due, now))
     }
 

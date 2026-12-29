@@ -96,7 +96,7 @@ object UpdateCheckPolicy {
     }
 }
 
-private const val AUTOMATIC_CHECK_HOURS = 24L
+private const val AUTOMATIC_CHECK_HOURS = 2L
 private const val DEFAULT_RATE_LIMIT_SECONDS = 60L
 private const val INITIAL_TRANSIENT_BACKOFF_MINUTES = 5L
 private const val MAX_TRANSIENT_BACKOFF_HOURS = 6L

@@ -14,7 +14,7 @@ modificarlo, copiar datos ni reutilizar credenciales.
   de forma orientativa; guarda un perímetro WGS84 opcional sin sobrescribir la superficie declarada salvo elección
   explícita. `Actualizaciones` consulta la
   versión instalada y las releases públicas de `joseslavkis/Adminstracion_agraria` sin tokens: comprobación automática
-  al abrir como máximo cada 24 horas entre comprobaciones exitosas, con reintentos acotados para fallos transitorios y
+  al abrir como máximo cada dos horas entre comprobaciones exitosas, con reintentos acotados para fallos transitorios y
   respeto de los rate limits, asíncrona y sin bloquear el inicio ni el uso offline, más búsqueda manual. Un aviso no
   intrusivo del shell muestra la actualización disponible desde cualquier pantalla y, si la app queda en segundo plano,
   puede emitirse una notificación nativa Android deduplicada por `versionCode` en su canal propio, con permiso
