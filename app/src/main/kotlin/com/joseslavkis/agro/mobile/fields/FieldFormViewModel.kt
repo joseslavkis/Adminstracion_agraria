@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
@@ -35,6 +36,8 @@ data class FieldFormUiState(
     val saveStatus: FieldSaveStatus = FieldSaveStatus.IDLE,
     val loadStatus: FieldFormLoadStatus = FieldFormLoadStatus.READY,
     val baseValues: FieldValues? = null,
+    val boundary: FieldBoundary? = null,
+    val baseBoundary: FieldBoundary? = null,
 ) {
     val canEdit: Boolean
         get() =
@@ -49,9 +52,9 @@ data class FieldFormUiState(
         get() =
             canLeave &&
                 if (baseValues == null) {
-                    name.isNotEmpty() || area.isNotEmpty() || agriculture || livestock
+                    name.isNotEmpty() || area.isNotEmpty() || agriculture || livestock || boundary != null
                 } else {
-                    parsedValues != baseValues
+                    parsedValues != baseValues || boundary != baseBoundary
                 }
 
     val parsedValues: FieldValues?
@@ -65,6 +68,7 @@ data class FieldFormUiState(
             }
 }
 
+@Suppress("TooManyFunctions") // Form, draft and suggested-area actions share one state machine.
 class FieldFormViewModel(
     private val fieldRepository: FieldRepository,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
@@ -92,8 +96,15 @@ class FieldFormViewModel(
                 savedStateHandle.get<Boolean>(KEY_OPERATION_AGRICULTURE),
                 savedStateHandle.get<Boolean>(KEY_OPERATION_LIVESTOCK),
             )
+        val pendingBoundary = boundaryFromEncoded(savedStateHandle.get(KEY_OPERATION_BOUNDARY))
         pendingOperation =
-            if (pendingId != null && pendingValues != null) PendingOperation(pendingId, pendingValues) else null
+            if (pendingId != null && pendingValues != null) {
+                PendingOperation(pendingId, pendingValues, pendingBoundary)
+            } else {
+                null
+            }
+        val restoredBoundary = boundaryFromEncoded(savedStateHandle.get(KEY_BOUNDARY))
+        val restoredBaseBoundary = boundaryFromEncoded(savedStateHandle.get(KEY_BASE_BOUNDARY))
         val hasDraft = savedStateHandle.contains(KEY_NAME)
         val restored =
             when {
@@ -111,11 +122,13 @@ class FieldFormViewModel(
                         livestock = savedStateHandle.get<Boolean>(KEY_LIVESTOCK) ?: false,
                         loadStatus = loadStatus,
                         baseValues = base,
+                        boundary = restoredBoundary,
+                        baseBoundary = restoredBaseBoundary,
                     )
                 }
 
                 editFieldId == null -> {
-                    FieldFormUiState()
+                    FieldFormUiState(boundary = restoredBoundary)
                 }
 
                 else -> {
@@ -135,6 +148,25 @@ class FieldFormViewModel(
 
     fun onLivestockChange(checked: Boolean) = edit { it.copy(livestock = checked) }
 
+    fun applyDraftBoundary(boundary: FieldBoundary?) {
+        if (editFieldId != null) return
+        val current = _uiState.value
+        if (!current.canEdit) return
+        val prefilledArea =
+            if (boundary != null && current.area.isBlank()) boundary.area.displayText() else current.area
+        val saveStatus =
+            if (current.saveStatus == FieldSaveStatus.FAILED) FieldSaveStatus.IDLE else current.saveStatus
+        val next = current.copy(area = prefilledArea, boundary = boundary, saveStatus = saveStatus)
+        setState(if (validationAttempted) validate(next).first else next)
+    }
+
+    fun clearDraftBoundary() = applyDraftBoundary(null)
+
+    fun useMeasuredArea() {
+        val boundary = _uiState.value.boundary ?: return
+        onAreaChange(boundary.area.displayText())
+    }
+
     fun save() {
         val current = _uiState.value
         if (!current.canEdit) return
@@ -146,43 +178,64 @@ class FieldFormViewModel(
         }
         setState(validated.copy(saveStatus = FieldSaveStatus.SAVING))
         val targetId = editFieldId
-        val createOperation =
-            if (targetId == null) {
-                pendingOperation?.takeIf { it.values == values }
-                    ?: PendingOperation(FieldId.generate(), values).also { operation ->
-                        pendingOperation = operation
-                        savedStateHandle[KEY_OPERATION_ID] = operation.id.value
-                        savedStateHandle[KEY_OPERATION_NAME] = operation.values.name.value
-                        savedStateHandle[KEY_OPERATION_AREA] = operation.values.area.toString()
-                        savedStateHandle[KEY_OPERATION_AGRICULTURE] = operation.values.activities.agriculture
-                        savedStateHandle[KEY_OPERATION_LIVESTOCK] = operation.values.activities.livestock
-                    }
-            } else {
-                null
-            }
+        val boundary = validated.boundary
+        val createOperation = if (targetId == null) resolveCreateOperation(values, boundary) else null
         viewModelScope.launch {
-            val status =
-                try {
-                    val result =
-                        if (targetId != null) {
-                            fieldRepository.edit(targetId, values)
-                        } else {
-                            fieldRepository.create(requireNotNull(createOperation).id, values)
-                        }
-                    when (result) {
-                        is FieldSaveResult.Saved -> FieldSaveStatus.SAVED
-                        is FieldSaveResult.Rejected -> FieldSaveStatus.FAILED
-                    }
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (_: Exception) {
-                    FieldSaveStatus.FAILED
+            val status = persistField(targetId, values, boundary, createOperation)
+            finishSave(status, targetId, values)
+        }
+    }
+
+    private fun resolveCreateOperation(
+        values: FieldValues,
+        boundary: FieldBoundary?,
+    ): PendingOperation {
+        pendingOperation?.takeIf { it.values == values && it.boundary == boundary }?.let { existing ->
+            return existing
+        }
+        val operation = PendingOperation(FieldId.generate(), values, boundary)
+        pendingOperation = operation
+        savedStateHandle[KEY_OPERATION_ID] = operation.id.value
+        savedStateHandle[KEY_OPERATION_NAME] = operation.values.name.value
+        savedStateHandle[KEY_OPERATION_AREA] = operation.values.area.toString()
+        savedStateHandle[KEY_OPERATION_AGRICULTURE] = operation.values.activities.agriculture
+        savedStateHandle[KEY_OPERATION_LIVESTOCK] = operation.values.activities.livestock
+        savedStateHandle[KEY_OPERATION_BOUNDARY] = operation.boundary.encodedVertices()
+        return operation
+    }
+
+    private suspend fun persistField(
+        targetId: FieldId?,
+        values: FieldValues,
+        boundary: FieldBoundary?,
+        createOperation: PendingOperation?,
+    ): FieldSaveStatus =
+        try {
+            val result =
+                if (targetId != null) {
+                    fieldRepository.edit(targetId, values)
+                } else {
+                    fieldRepository.create(requireNotNull(createOperation).id, values, boundary)
                 }
-            val latest = _uiState.value
-            if (latest.saveStatus == FieldSaveStatus.SAVING) {
-                val base = if (status == FieldSaveStatus.SAVED && targetId != null) values else latest.baseValues
-                setState(latest.copy(saveStatus = status, baseValues = base))
+            when (result) {
+                is FieldSaveResult.Saved -> FieldSaveStatus.SAVED
+                is FieldSaveResult.Rejected -> FieldSaveStatus.FAILED
             }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            FieldSaveStatus.FAILED
+        }
+
+    private fun finishSave(
+        status: FieldSaveStatus,
+        targetId: FieldId?,
+        values: FieldValues,
+    ) {
+        val latest = _uiState.value
+        if (latest.saveStatus == FieldSaveStatus.SAVING) {
+            val base = if (status == FieldSaveStatus.SAVED && targetId != null) values else latest.baseValues
+            setState(latest.copy(saveStatus = status, baseValues = base))
         }
     }
 
@@ -220,7 +273,12 @@ class FieldFormViewModel(
                 current.name.isNotEmpty() || current.area.isNotEmpty() || current.agriculture || current.livestock
             val next =
                 if (keepDraft) {
-                    current.copy(baseValues = loaded, loadStatus = FieldFormLoadStatus.READY)
+                    current.copy(
+                        baseValues = loaded,
+                        loadStatus = FieldFormLoadStatus.READY,
+                        boundary = field.boundary,
+                        baseBoundary = field.boundary,
+                    )
                 } else {
                     current.copy(
                         name = field.name.value,
@@ -229,6 +287,8 @@ class FieldFormViewModel(
                         livestock = field.activities.livestock,
                         baseValues = loaded,
                         loadStatus = FieldFormLoadStatus.READY,
+                        boundary = field.boundary,
+                        baseBoundary = field.boundary,
                     )
                 }
             setState(if (validationAttempted) validate(next).first else next)
@@ -244,11 +304,15 @@ class FieldFormViewModel(
                     agriculture = field.activities.agriculture,
                     livestock = field.activities.livestock,
                     baseValues = loaded,
+                    boundary = field.boundary,
+                    baseBoundary = field.boundary,
                     nameError = false,
                     areaError = false,
                     activitiesError = false,
                 ),
             )
+        } else if (current.boundary != field.boundary || current.baseBoundary != field.boundary) {
+            setState(current.copy(boundary = field.boundary, baseBoundary = field.boundary))
         }
     }
 
@@ -264,6 +328,19 @@ class FieldFormViewModel(
             savedStateHandle[KEY_BASE_AREA] = base.area.toString()
             savedStateHandle[KEY_BASE_AGRICULTURE] = base.activities.agriculture
             savedStateHandle[KEY_BASE_LIVESTOCK] = base.activities.livestock
+        }
+        saveBoundary(KEY_BOUNDARY, state.boundary)
+        saveBoundary(KEY_BASE_BOUNDARY, state.baseBoundary)
+    }
+
+    private fun saveBoundary(
+        key: String,
+        boundary: FieldBoundary?,
+    ) {
+        if (boundary == null) {
+            savedStateHandle.remove<DoubleArray>(key)
+        } else {
+            savedStateHandle[key] = boundary.encodedVertices()
         }
     }
 
@@ -298,6 +375,7 @@ private fun fieldValuesOf(
 private data class PendingOperation(
     val id: FieldId,
     val values: FieldValues,
+    val boundary: FieldBoundary?,
 )
 
 private const val KEY_NAME = "fieldForm.name"
@@ -314,3 +392,7 @@ private const val KEY_OPERATION_NAME = "fieldForm.operation.name"
 private const val KEY_OPERATION_AREA = "fieldForm.operation.area"
 private const val KEY_OPERATION_AGRICULTURE = "fieldForm.operation.agriculture"
 private const val KEY_OPERATION_LIVESTOCK = "fieldForm.operation.livestock"
+private const val KEY_OPERATION_BOUNDARY = "fieldForm.operation.boundary"
+internal const val FIELD_FORM_BOUNDARY_KEY = "fieldForm.boundary"
+private const val KEY_BOUNDARY = FIELD_FORM_BOUNDARY_KEY
+private const val KEY_BASE_BOUNDARY = "fieldForm.baseBoundary"

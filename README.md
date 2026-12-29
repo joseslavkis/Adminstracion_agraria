@@ -4,7 +4,9 @@ Aplicación Android nativa para la administración agropecuaria de uso individua
 
 La aplicación abre `Inicio` sin autenticación con el tema Tinta. `Inicio` y `Mis campos` consultan los campos guardados
 localmente y permiten crear campos agrícolas, ganaderos o mixtos, ver su detalle y editarlos conservando identidad y
-fecha de creación. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
+fecha de creación. Cada campo admite un perímetro opcional dibujado o ajustado sobre un mapa de referencia, o
+importado desde KML/GeoJSON mediante el selector de archivos de Android, con medición geodésica orientativa y sin
+sobrescribir la superficie declarada salvo elección explícita. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
 [compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
 
 Desde `Inicio` → `Actualizaciones` se consulta la versión instalada y se buscan releases públicas de

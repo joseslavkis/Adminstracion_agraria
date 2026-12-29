@@ -31,6 +31,7 @@ class FakeFieldRepository(
     data class CreateRequest(
         val id: FieldId,
         val values: FieldValues,
+        val boundary: FieldBoundary? = null,
     )
 
     data class EditRequest(
@@ -48,6 +49,7 @@ class FakeFieldRepository(
     var editRejection: FieldSaveRejection? = null
     var createGate: CompletableDeferred<FieldSaveResult>? = null
     var editGate: CompletableDeferred<FieldSaveResult>? = null
+    var boundaryFailure: Exception? = null
 
     override fun fields(): Flow<List<Field>> =
         flow {
@@ -86,7 +88,7 @@ class FakeFieldRepository(
         values: FieldValues,
         boundary: FieldBoundary?,
     ): FieldSaveResult {
-        createRequests += CreateRequest(id, values)
+        createRequests += CreateRequest(id, values, boundary)
         return createGate?.await()
             ?: createFailure?.let { throw it }
             ?: rejection?.let { FieldSaveResult.Rejected(it) }
@@ -121,15 +123,18 @@ class FakeFieldRepository(
     override suspend fun setBoundary(
         id: FieldId,
         boundary: FieldBoundary,
-    ): FieldSaveResult =
-        setFieldBoundary(stored.value.firstOrNull { it.id == id }, id, boundary, clock.instant()).also { result ->
-            if (result is FieldSaveResult.Saved) replaceStored(result.field)
-        }
+    ): FieldSaveResult {
+        boundaryFailure?.let { throw it }
+        val result = setFieldBoundary(stored.value.firstOrNull { it.id == id }, id, boundary, clock.instant())
+        return result.also { saved -> if (saved is FieldSaveResult.Saved) replaceStored(saved.field) }
+    }
 
-    override suspend fun clearBoundary(id: FieldId): FieldSaveResult =
-        clearFieldBoundary(stored.value.firstOrNull { it.id == id }, id, clock.instant()).also { result ->
+    override suspend fun clearBoundary(id: FieldId): FieldSaveResult {
+        boundaryFailure?.let { throw it }
+        return clearFieldBoundary(stored.value.firstOrNull { it.id == id }, id, clock.instant()).also { result ->
             if (result is FieldSaveResult.Saved) replaceStored(result.field)
         }
+    }
 }
 
 fun testField(

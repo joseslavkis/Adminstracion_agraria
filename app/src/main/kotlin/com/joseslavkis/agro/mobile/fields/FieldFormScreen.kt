@@ -60,6 +60,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroStatusPill
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTone
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 
 private data class FieldInput(
     val label: String,
@@ -72,6 +73,7 @@ fun FieldForm(
     state: FieldFormUiState,
     viewModel: FieldFormViewModel,
     modifier: Modifier = Modifier,
+    onEditBoundary: () -> Unit = {},
 ) {
     val enabled = state.canEdit
     Column(
@@ -97,6 +99,15 @@ fun FieldForm(
                 KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
             ),
             enabled,
+        )
+        FieldBoundarySection(
+            boundary = state.boundary,
+            declaredArea = Hectares.parse(state.area),
+            isNew = state.baseValues == null,
+            enabled = enabled,
+            onEditBoundary = onEditBoundary,
+            onUseMeasuredArea = viewModel::useMeasuredArea,
+            onRemoveDraft = viewModel::clearDraftBoundary,
         )
         ActivityFields(state, enabled, viewModel)
         if (state.saveStatus == FieldSaveStatus.FAILED) {
@@ -253,6 +264,7 @@ private fun ActivityCheckbox(
     }
 }
 
+@Suppress("LongParameterList") // Explicit screen callbacks plus optional boundary editor.
 @Composable
 fun FieldFormScreen(
     title: String,
@@ -260,6 +272,7 @@ fun FieldFormScreen(
     onExit: () -> Unit,
     onSaved: (String) -> Unit = { onExit() },
     modifier: Modifier = Modifier,
+    onEditBoundary: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
@@ -291,7 +304,7 @@ fun FieldFormScreen(
             backLabel = stringResource(R.string.action_back),
             backEnabled = state.canLeave,
         )
-        FieldFormContent(state, viewModel)
+        FieldFormContent(state, viewModel, onEditBoundary)
     }
 }
 
@@ -349,10 +362,11 @@ private fun DiscardChangesDialog(
 private fun FieldFormContent(
     state: FieldFormUiState,
     viewModel: FieldFormViewModel,
+    onEditBoundary: () -> Unit,
 ) {
     when (state.loadStatus) {
         FieldFormLoadStatus.READY -> {
-            FieldForm(state, viewModel)
+            FieldForm(state, viewModel, onEditBoundary = onEditBoundary)
         }
 
         FieldFormLoadStatus.LOADING -> {

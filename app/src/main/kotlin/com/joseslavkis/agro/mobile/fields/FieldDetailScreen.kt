@@ -4,15 +4,20 @@ package com.joseslavkis.agro.mobile.fields
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -32,6 +37,8 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreenHeader
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSecondaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
+import com.joseslavkis.agro.mobile.core.designsystem.AgroTonalButton
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.displayText
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 
@@ -44,6 +51,7 @@ fun FieldDetailScreen(
     modifier: Modifier = Modifier,
     savedFieldName: String? = null,
     onSavedFieldShown: () -> Unit = {},
+    onEditBoundary: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
@@ -54,7 +62,7 @@ fun FieldDetailScreen(
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
         )
-        FieldDetailContent(state, onBack, onEdit)
+        FieldDetailContent(state, onBack, onEdit, onEditBoundary)
     }
 }
 
@@ -63,6 +71,7 @@ private fun FieldDetailContent(
     state: LoadState<FieldListItem>,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onEditBoundary: () -> Unit,
 ) {
     when (val current = state) {
         LoadState.Loading -> {
@@ -110,12 +119,63 @@ private fun FieldDetailContent(
                     classificationLabel(item.classification),
                 )
             }
+            BoundaryDetailCard(item.boundary, onEditBoundary)
             AgroPrimaryButton(
                 stringResource(R.string.action_edit),
                 onEdit,
                 icon = AgroIcons.Edit,
             )
         }
+    }
+}
+
+@Composable
+private fun BoundaryDetailCard(
+    boundary: FieldBoundary?,
+    onEditBoundary: () -> Unit,
+) {
+    AgroCard {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+        ) {
+            Icon(
+                painter = painterResource(AgroIcons.LandPlot),
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+                tint = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                stringResource(R.string.field_boundary_section_title),
+                modifier = Modifier.semantics { heading() },
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        if (boundary == null) {
+            Text(
+                stringResource(R.string.field_boundary_none),
+                modifier = Modifier.padding(top = AgroSpacing.xs, bottom = AgroSpacing.xs),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        } else {
+            BoundaryFacts(boundary, Modifier.padding(top = AgroSpacing.xs, bottom = AgroSpacing.xs))
+        }
+        AgroTonalButton(
+            text =
+                stringResource(
+                    if (boundary == null) R.string.field_boundary_add else R.string.field_boundary_edit,
+                ),
+            onClick = onEditBoundary,
+            icon = AgroIcons.Map,
+        )
+        Text(
+            stringResource(R.string.boundary_disclaimer),
+            modifier = Modifier.padding(top = AgroSpacing.xs),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 

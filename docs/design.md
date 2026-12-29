@@ -80,6 +80,26 @@ diferenciada. El alta y la edición vuelven al destino anterior con el mensaje `
 el detalle presenta el nombre como título, tarjeta de datos y `Editar`. En carga de edición o detalle se mantiene el
 placeholder diferido de 250 ms y los estados de campo inexistente o error usan sello iconográfico.
 
+La delimitación se abre desde `Perímetro` en `Nuevo campo`/`Editar campo` y desde el detalle, como destino dedicado
+`Delimitar campo`/`Editar perímetro`. La pantalla combina un mapa Tinta con el borde discreto y un panel inferior
+desplazable; la acción principal de confirmación queda fija al pie (`Usar este perímetro` para un alta y `Guardar
+perímetro` para un campo existente). El resumen anuncia superficie geodésica, perímetro y cantidad de puntos, o un
+error textual si el anillo no es válido; el aviso de medición orientativa permanece visible. Los modos `Explorar`,
+`Mira`, `Toque` y `Vértice` se eligen con chips de 48 dp; `Mira` usa una cruz central y `Agregar punto en la mira`,
+`Toque` agrega tocando el mapa sin doble toque de zoom, y `Vértice` permite seleccionar un vértice o abrir la lista
+accesible de vértices para `Mover a la mira`, `Editar coordenadas` o `Eliminar vértice`. `Deshacer` revierte cambios,
+`Acercar`/`Alejar` y gestos de paneo/zoom quedan disponibles, e `Ir a coordenadas` valida latitud/longitud WGS84 sin
+geocoder. `Importar KML o GeoJSON` usa el selector nativo de Android (SAF), muestra nombre, formato, puntos, superficie
+y perímetro, y exige confirmar antes de reemplazar el borrador; los rechazos se explican con un mensaje accionable.
+`Mapa base` se puede ocultar conservando la geometría; la atribución `Mapa © OpenStreetMap` abre la licencia. El editor
+pide confirmación para descartar cambios o eliminar un perímetro guardado y bloquea la salida durante el guardado.
+En formulario y detalle, los datos de perímetro usan `BoundaryFacts` y `FieldBoundarySection`: se muestra la superficie
+medida y la declarada sin reemplazarla automáticamente; `Usar superficie medida` es una elección explícita del
+productor. El alta guarda el perímetro junto con el campo; en un campo existente, guardar el perímetro no cambia la
+superficie declarada ni la identidad, y eliminarlo conserva el campo y su área. El detalle mantiene la tarjeta liviana
+sin SDK de mapa. El borrador del editor y del formulario sobrevive la recreación de la pantalla con tamaño acotado, y
+las pruebas cubren estados vacío, inválido, importación, edición, borrado y fallos sin perder trabajo.
+
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación
 y restauración. No persistir interpretaciones automáticas sin confirmación humana.

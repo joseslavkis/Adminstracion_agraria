@@ -7,7 +7,10 @@ import androidx.navigation.NavDestinationBuilder
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.Navigator
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
+import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.fields.boundaryFromEncoded
 import com.joseslavkis.agro.mobile.updates.UpdateNotice
 import com.joseslavkis.agro.mobile.updates.testMetadata
 import org.junit.runner.RunWith
@@ -126,6 +129,36 @@ class AgroNavigatorTest {
             assertFalse(navigator.back(form))
             assertEquals(before, navController.currentBackStack.value)
         }
+    }
+
+    @Test
+    fun boundaryResultPopsAndStoresTheEncodedPerimeterOnThePreviousDestination() {
+        val (navController, navigator) = buildNavigator()
+        val fieldId = FieldId.generate()
+        assertTrue(navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields))
+        assertTrue(navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(fieldId)))
+        assertTrue(
+            navigator.navigate(
+                AgroDestination.FieldDetail,
+                AgroDestination.FieldBoundary.withFieldId(fieldId),
+            ),
+        )
+        val boundary =
+            requireNotNull(
+                FieldBoundary.create(
+                    listOf(
+                        GeoPoint(-37.82, -58.28),
+                        GeoPoint(-37.82, -58.27),
+                        GeoPoint(-37.81, -58.27),
+                        GeoPoint(-37.81, -58.28),
+                    ),
+                ),
+            )
+        assertTrue(navigator.backWithBoundary(AgroDestination.FieldBoundary, boundary))
+        assertEquals(AgroDestination.FieldDetail.route, navController.currentRoute())
+        val encoded = navController.currentBackStackEntry?.savedStateHandle?.get<DoubleArray>("boundaryResult")
+        assertEquals(boundary, boundaryFromEncoded(encoded))
+        assertFalse(navigator.backWithBoundary(AgroDestination.FieldBoundary, boundary))
     }
 
     @Test
@@ -250,8 +283,10 @@ class AgroNavigatorTest {
             AgroDestination.Inicio,
             AgroDestination.Fields,
             AgroDestination.NewField,
+            AgroDestination.NewFieldBoundary,
             AgroDestination.FieldDetail,
             AgroDestination.EditField,
+            AgroDestination.FieldBoundary,
             AgroDestination.Updates,
         ).forEach { destination ->
             graph.addDestination(NavDestinationBuilder(testNavigator, destination.route).build())

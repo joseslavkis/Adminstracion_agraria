@@ -42,6 +42,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroScreenHeader
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSnackbarHost
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
@@ -59,9 +60,13 @@ data class FieldListItem(
     val name: String,
     val area: Hectares,
     val classification: FieldClassification,
+    val boundary: FieldBoundary? = null,
 )
 
-internal fun Field.toListItem(): FieldListItem = FieldListItem(id, name.value, area, activities.classification)
+internal fun Field.toListItem(): FieldListItem {
+    val boundary = boundary
+    return FieldListItem(id, name.value, area, activities.classification, boundary)
+}
 
 class FieldsViewModel(
     fieldRepository: FieldRepository,
