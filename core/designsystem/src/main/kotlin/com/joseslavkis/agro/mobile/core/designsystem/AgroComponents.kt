@@ -32,6 +32,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -49,7 +52,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 
 @Composable
-private fun toneColors(tone: AgroTone): Pair<Color, Color> {
+internal fun toneColors(tone: AgroTone): Pair<Color, Color> {
     val scheme = MaterialTheme.colorScheme
     val colors = AgroTheme.colors
     return when (tone) {
@@ -253,6 +256,35 @@ fun AgroTextButton(
     ) {
         ButtonIcon(icon, size = 18)
         Text(text = text, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+fun AgroStatusPill(
+    text: String,
+    tone: AgroTone,
+    modifier: Modifier = Modifier,
+    @DrawableRes icon: Int? = null,
+) {
+    val (background, foreground) = toneColors(tone)
+    Row(
+        modifier =
+            modifier
+                .background(background, MaterialTheme.shapes.small)
+                .padding(horizontal = AgroSpacing.xs, vertical = AgroSpacing.xxs)
+                .semantics(mergeDescendants = true) {},
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+    ) {
+        if (icon != null) {
+            Icon(
+                painter = painterResource(icon),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = foreground,
+            )
+        }
+        Text(text = text, color = foreground, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -498,6 +530,16 @@ private fun NoticeText(
 }
 
 @Composable
+fun AgroSnackbarHost(
+    hostState: SnackbarHostState,
+    modifier: Modifier = Modifier,
+) {
+    SnackbarHost(hostState, modifier) { data ->
+        Snackbar(snackbarData = data, shape = MaterialTheme.shapes.medium)
+    }
+}
+
+@Composable
 fun AgroDivider(modifier: Modifier = Modifier) {
     HorizontalDivider(modifier = modifier, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
 }
@@ -505,16 +547,21 @@ fun AgroDivider(modifier: Modifier = Modifier) {
 @Composable
 fun AgroScreen(
     modifier: Modifier = Modifier,
+    snackbarHostState: SnackbarHostState? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(AgroSpacing.md),
-        content = content,
-    )
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AgroSpacing.md),
+            content = content,
+        )
+        if (snackbarHostState != null) {
+            AgroSnackbarHost(snackbarHostState, Modifier.align(Alignment.BottomCenter))
+        }
+    }
 }

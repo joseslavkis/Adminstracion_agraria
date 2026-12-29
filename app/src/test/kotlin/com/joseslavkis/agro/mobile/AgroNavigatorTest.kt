@@ -1,9 +1,11 @@
 package com.joseslavkis.agro.mobile
 
+import androidx.lifecycle.ViewModelStore
 import androidx.navigation.NavController
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestinationBuilder
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavHostController
 import androidx.navigation.Navigator
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.updates.UpdateNotice
@@ -127,6 +129,22 @@ class AgroNavigatorTest {
     }
 
     @Test
+    fun savedFieldResultPopsAndStoresTheMessageOnThePreviousDestination() {
+        val (navController, navigator) = buildNavigator()
+        assertTrue(navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields))
+        assertTrue(navigator.navigate(AgroDestination.Fields, AgroDestination.NewField))
+
+        assertTrue(navigator.backWithResult(AgroDestination.NewField, "La Esperanza"))
+        assertEquals(AgroDestination.Fields.route, navController.currentRoute())
+        assertEquals(
+            "La Esperanza",
+            navController.currentBackStackEntry?.savedStateHandle?.get<String>("savedFieldName"),
+        )
+        assertFalse(navigator.backWithResult(AgroDestination.NewField, "Tarde"))
+        assertEquals(AgroDestination.Fields.route, navController.currentRoute())
+    }
+
+    @Test
     fun blankFieldArgumentsReturnOneLevelWithoutASecondPop() {
         val (navController, navigator) = buildNavigator()
         val home = AgroDestination.Inicio
@@ -216,7 +234,10 @@ class AgroNavigatorTest {
     }
 
     private fun buildNavigator(): Pair<NavController, AgroNavigator> {
-        val navController = NavController(RuntimeEnvironment.getApplication())
+        val navController =
+            NavHostController(RuntimeEnvironment.getApplication()).apply {
+                setViewModelStore(ViewModelStore())
+            }
         val testNavigator = TestNavigator()
         navController.navigatorProvider.addNavigator(TEST_NAVIGATOR, testNavigator)
         val graph: NavGraphBuilder =

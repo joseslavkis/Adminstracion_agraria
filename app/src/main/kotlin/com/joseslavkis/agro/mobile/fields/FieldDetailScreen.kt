@@ -5,74 +5,134 @@ package com.joseslavkis.agro.mobile.fields
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.joseslavkis.agro.mobile.LoadState
 import com.joseslavkis.agro.mobile.R
+import com.joseslavkis.agro.mobile.core.designsystem.AgroCard
+import com.joseslavkis.agro.mobile.core.designsystem.AgroDelayedLoading
+import com.joseslavkis.agro.mobile.core.designsystem.AgroDetailSkeleton
+import com.joseslavkis.agro.mobile.core.designsystem.AgroDivider
+import com.joseslavkis.agro.mobile.core.designsystem.AgroEmptyState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroErrorState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
 import com.joseslavkis.agro.mobile.core.designsystem.AgroPrimaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
+import com.joseslavkis.agro.mobile.core.designsystem.AgroScreenHeader
+import com.joseslavkis.agro.mobile.core.designsystem.AgroSecondaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.displayText
-import com.joseslavkis.agro.mobile.ui.ScreenHeader
+import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 
+@Suppress("LongParameterList") // // Explicit screen callbacks plus optional saved-field feedback.
 @Composable
 fun FieldDetailScreen(
     viewModel: FieldDetailViewModel,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
+    savedFieldName: String? = null,
+    onSavedFieldShown: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
-    AgroScreen(modifier) {
-        ScreenHeader(stringResource(R.string.field_detail_title), onBack)
-        when (val current = state) {
-            LoadState.Loading -> {
-                Text(stringResource(R.string.loading), color = colors.onSurfaceVariant, style = type.bodyLarge)
-            }
+    val snackbarHost = remember { SnackbarHostState() }
+    SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
+    AgroScreen(modifier, snackbarHostState = snackbarHost) {
+        AgroScreenHeader(
+            title = stringResource(R.string.field_detail_title),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
+        )
+        FieldDetailContent(state, onBack, onEdit)
+    }
+}
 
-            LoadState.Empty -> {
-                Text(stringResource(R.string.field_not_found_error), color = colors.error, style = type.bodyLarge)
-            }
+@Composable
+private fun FieldDetailContent(
+    state: LoadState<FieldListItem>,
+    onBack: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    when (val current = state) {
+        LoadState.Loading -> {
+            AgroDelayedLoading(stringResource(R.string.loading)) { AgroDetailSkeleton() }
+        }
 
-            LoadState.Error -> {
-                Text(stringResource(R.string.fields_load_error), color = colors.error, style = type.bodyLarge)
-            }
+        LoadState.Empty -> {
+            AgroEmptyState(
+                title = stringResource(R.string.field_not_found_error),
+                body = stringResource(R.string.field_not_found_body),
+                icon = AgroIcons.LandPlot,
+                action = {
+                    AgroSecondaryButton(
+                        stringResource(R.string.action_back),
+                        onBack,
+                        icon = AgroIcons.Back,
+                    )
+                },
+            )
+        }
 
-            is LoadState.Content -> {
-                val item = current.value
-                DetailRow(stringResource(R.string.field_name_label), item.name)
-                DetailRow(
+        LoadState.Error -> {
+            AgroErrorState(
+                stringResource(R.string.fields_load_error),
+                stringResource(R.string.load_error_body),
+            )
+        }
+
+        is LoadState.Content -> {
+            val item = current.value
+            Text(
+                text = item.name,
+                modifier = Modifier.semantics { heading() },
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.headlineLarge,
+            )
+            AgroCard {
+                DetailValue(
                     stringResource(R.string.field_detail_area_label),
                     stringResource(R.string.field_area_value, item.area.displayText()),
                 )
-                DetailRow(
+                AgroDivider(Modifier.padding(vertical = AgroSpacing.sm))
+                DetailValue(
                     stringResource(R.string.field_detail_classification_label),
                     classificationLabel(item.classification),
                 )
-                AgroPrimaryButton(stringResource(R.string.action_edit), onEdit)
             }
+            AgroPrimaryButton(
+                stringResource(R.string.action_edit),
+                onEdit,
+                icon = AgroIcons.Edit,
+            )
         }
     }
 }
 
 @Composable
-private fun DetailRow(
+private fun DetailValue(
     label: String,
     value: String,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Text(label, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        Text(
+            label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
         Text(value, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
     }
 }

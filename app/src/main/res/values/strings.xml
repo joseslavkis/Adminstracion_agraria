@@ -23,6 +23,10 @@
     <string name="field_area_value">%1$s ha</string>
     <string name="field_detail_classification_label">Clasificación productiva</string>
     <string name="field_not_found_error">Este campo ya no está disponible.</string>
+    <string name="field_not_found_body">Puede que se haya quitado del listado. Vuelve a Mis campos para ver los campos actuales.</string>
+    <string name="field_activities_helper">Puedes seleccionar ambas.</string>
+    <string name="field_classification_summary">Clasificación: %1$s</string>
+    <string name="field_saved_message">Campo «%1$s» guardado.</string>
     <string name="action_edit">Editar</string>
     <string name="field_name_label">Nombre</string>
     <string name="field_name_error">Ingresa un nombre para el campo.</string>

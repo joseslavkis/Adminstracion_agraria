@@ -55,6 +55,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 private const val FIELD_ID_ARG = "fieldId"
+private const val SAVED_FIELD_KEY = "savedFieldName"
 private val emptyNotice: StateFlow<UpdateNotice?> = MutableStateFlow(null)
 
 enum class AgroDestination(
@@ -136,12 +137,16 @@ private fun ColumnScope.AgroNavHost(
         predictivePopEnterTransition = { EnterTransition.None },
         predictivePopExitTransition = { ExitTransition.None },
     ) {
-        composable(AgroDestination.Inicio.route) {
+        composable(AgroDestination.Inicio.route) { entry ->
+            val savedFieldName by
+                entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
             HomeScreen(
                 viewModel { HomeViewModel(repository) },
                 onAddField = { navigator.navigate(AgroDestination.Inicio, AgroDestination.NewField) },
                 onOpenFields = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields) },
                 onOpenUpdates = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Updates) },
+                savedFieldName = savedFieldName,
+                onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
             )
         }
         composable(AgroDestination.Updates.route) {
@@ -151,7 +156,9 @@ private fun ColumnScope.AgroNavHost(
                 notificationOptIn = notificationOptIn,
             )
         }
-        composable(AgroDestination.Fields.route) {
+        composable(AgroDestination.Fields.route) { entry ->
+            val savedFieldName by
+                entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
             FieldsScreen(
                 viewModel { FieldsViewModel(repository) },
                 onBack = { navigator.back(AgroDestination.Fields) },
@@ -159,6 +166,8 @@ private fun ColumnScope.AgroNavHost(
                 onOpenField = { id ->
                     navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(id))
                 },
+                savedFieldName = savedFieldName,
+                onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
             )
         }
         composable(AgroDestination.NewField.route) {
@@ -166,6 +175,7 @@ private fun ColumnScope.AgroNavHost(
                 stringResource(R.string.new_field_title),
                 viewModel { FieldFormViewModel(repository, createSavedStateHandle()) },
                 onExit = { navigator.back(AgroDestination.NewField) },
+                onSaved = { name -> navigator.backWithResult(AgroDestination.NewField, name) },
             )
         }
         fieldDestinations(repository, navigator)
@@ -212,6 +222,16 @@ internal class AgroNavigator(
         return navController.popBackStack()
     }
 
+    fun backWithResult(
+        from: AgroDestination,
+        fieldName: String,
+    ): Boolean {
+        val previous = navController.previousBackStackEntry
+        if (!isActive(from) || previous == null) return false
+        previous.savedStateHandle[SAVED_FIELD_KEY] = fieldName
+        return navController.popBackStack()
+    }
+
     private fun isActive(from: AgroDestination): Boolean = navController.currentDestination?.route == from.route
 }
 
@@ -227,12 +247,16 @@ private fun NavGraphBuilder.fieldDestinations(
         if (fieldId == null) {
             LaunchedEffect(Unit) { navigator.back(AgroDestination.FieldDetail) }
         } else {
+            val savedFieldName by
+                entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
             FieldDetailScreen(
                 viewModel { FieldDetailViewModel(repository, fieldId) },
                 onBack = { navigator.back(AgroDestination.FieldDetail) },
                 onEdit = {
                     navigator.navigate(AgroDestination.FieldDetail, AgroDestination.EditField.withFieldId(fieldId))
                 },
+                savedFieldName = savedFieldName,
+                onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
             )
         }
     }
@@ -248,6 +272,7 @@ private fun NavGraphBuilder.fieldDestinations(
                 stringResource(R.string.edit_field_title),
                 viewModel { FieldFormViewModel(repository, createSavedStateHandle(), fieldId) },
                 onExit = { navigator.back(AgroDestination.EditField) },
+                onSaved = { name -> navigator.backWithResult(AgroDestination.EditField, name) },
             )
         }
     }

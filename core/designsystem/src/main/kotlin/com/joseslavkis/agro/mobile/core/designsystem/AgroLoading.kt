@@ -45,6 +45,11 @@ private val skeletonTitleHeight = 18.dp
 private val skeletonSubtitleHeight = 14.dp
 private val skeletonTileSize = 40.dp
 private val homeSummaryHeight = 96.dp
+private val detailTitleHeight = 34.dp
+private val detailCardHeight = 160.dp
+private val formSectionLabelHeight = 20.dp
+private const val SKELETON_SHORT_FRACTION = 0.6f
+private const val SKELETON_LABEL_FRACTION = 0.45f
 
 /**
  * Muestra el placeholder solo si la carga supera un umbral breve, para evitar
@@ -140,6 +145,27 @@ fun AgroHomeSkeleton(modifier: Modifier = Modifier) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AgroSpacing.md)) {
         SkeletonBlock(Modifier.fillMaxWidth().height(homeSummaryHeight), MaterialTheme.shapes.medium)
         SkeletonBlock(Modifier.fillMaxWidth().height(AgroSpacing.primaryControlHeight), MaterialTheme.shapes.medium)
+        SkeletonBlock(Modifier.fillMaxWidth().height(AgroSpacing.primaryControlHeight), MaterialTheme.shapes.medium)
+    }
+}
+
+@Composable
+fun AgroDetailSkeleton(modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AgroSpacing.md)) {
+        SkeletonBlock(Modifier.fillMaxWidth(SKELETON_SHORT_FRACTION).height(detailTitleHeight))
+        SkeletonBlock(Modifier.fillMaxWidth().height(detailCardHeight), MaterialTheme.shapes.medium)
+        SkeletonBlock(Modifier.fillMaxWidth().height(AgroSpacing.primaryControlHeight), MaterialTheme.shapes.medium)
+    }
+}
+
+@Composable
+fun AgroFormSkeleton(modifier: Modifier = Modifier) {
+    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(AgroSpacing.md)) {
+        SkeletonBlock(Modifier.fillMaxWidth().height(AgroSpacing.primaryControlHeight))
+        SkeletonBlock(Modifier.fillMaxWidth().height(AgroSpacing.primaryControlHeight))
+        SkeletonBlock(Modifier.fillMaxWidth(SKELETON_LABEL_FRACTION).height(formSectionLabelHeight))
+        SkeletonBlock(Modifier.fillMaxWidth().height(AgroSpacing.primaryControlHeight))
+        SkeletonBlock(Modifier.fillMaxWidth().height(AgroSpacing.primaryControlHeight))
         SkeletonBlock(Modifier.fillMaxWidth().height(AgroSpacing.primaryControlHeight), MaterialTheme.shapes.medium)
     }
 }
