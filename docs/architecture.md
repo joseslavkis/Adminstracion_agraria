@@ -125,11 +125,18 @@ interacción es explícita: la búsqueda manual puede ejecutarse aunque haya una
 para ambas. Una comprobación manual no modifica `lastAutomaticCheckAt`, `automaticRetryAt` ni
 `automaticFailureCount`: no consume el cupo de dos horas ni reinicia el backoff automático. Si hay una consulta en
 vuelo, ambas se coalescen sin escribir un intento previo; un fallo transitorio manual conserva la oferta sin programar
-reintento automático y uno automático programa el backoff sin borrar la oferta. `UpdateAlerts` decide entre aviso interno y notificación nativa según
-`ForegroundTracker`, persiste por `versionCode` la última versión notificada y el aviso pospuesto, publica en el canal
-propio `updates` con `NotificationManager` y una `PendingIntent` explícita que abre `Actualizaciones`, y cancela
-notificaciones obsoletas, al volver a primer plano o cuando una oferta deja de estar disponible o fue pospuesta. El
-trabajo sigue en el ámbito de aplicación, sin WorkManager, servicios permanentes ni polling. `AgroContainer` toma el
+reintento automático y uno automático programa el backoff sin borrar la oferta. Si falla la escritura, el monitor
+no muestra ofertas nuevas, retira las invalidadas y reintenta guardar el resultado en la siguiente comprobación antes
+de consultar de nuevo. Una escritura recuperada y la caché inicial se reconcilian con `UpdateAlerts` antes de iniciar
+una consulta cancelable. Una oferta nueva se reconcilia después de persistirla y antes de retornar.
+
+`UpdateAlerts` usa `ForegroundTracker` para reconciliar ofertas al cambiar de visibilidad y vuelve a evaluar el permiso
+al regresar a la app. Publica en el canal `updates` con una `PendingIntent` explícita hacia `Actualizaciones`. Cancela
+avisos obsoletos, pospuestos o al volver a primer plano. Si la escritura de la versión notificada falla, reintenta
+guardarla en la siguiente reconciliación. Tras una interrupción, si Android aún muestra el aviso de esa versión,
+registra la entrega sin volver a publicar. Android y las preferencias no comparten una transacción: si el aviso ya
+desapareció y la escritura se perdió durante la interrupción, una oferta todavía vigente podría anunciarse de nuevo.
+El trabajo sigue en el ámbito de aplicación, sin WorkManager, servicios permanentes ni polling. `AgroContainer` toma el
 repositorio publicado de `joseslavkis/Adminstracion_agraria`
 desde el recurso `update_repository`; las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras
 que cualquier variante release no depurable puede configurar un canal controlado con ese recurso sin casos especiales por

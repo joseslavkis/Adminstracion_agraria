@@ -13,8 +13,8 @@ Desde `Inicio` → `Actualizaciones` se consulta la versión instalada y se busc
 `joseslavkis/Adminstracion_agraria` sin tokens. Al abrir la app puede comprobarse una actualización como máximo una vez
 cada dos horas entre comprobaciones exitosas, con reintentos acotados para fallos transitorios, en segundo plano y sin
 bloquear el inicio ni el uso offline; la comprobación manual sigue disponible. Si hay una actualización, un aviso no
-intrusivo aparece en el shell desde cualquier pantalla y, si la app quedó en segundo plano al terminar la consulta,
-puede mostrarse una notificación nativa Android (canal propio, deduplicada por `versionCode`, permiso
+intrusivo aparece en el shell desde cualquier pantalla. Al quedar en segundo plano, una oferta nueva o pendiente
+puede mostrarse como notificación nativa Android (canal propio, deduplicada por `versionCode`, permiso
 `POST_NOTIFICATIONS` contextual) que abre `Actualizaciones`. `Actualizaciones` también permite activar notificaciones
 voluntariamente sin esperar una oferta pendiente y abre los ajustes del sistema si el permiso o el canal fueron
 desactivados. La descarga y la instalación siempre las confirma el usuario, conservan SQLite y el resto de los datos

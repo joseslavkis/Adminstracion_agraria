@@ -27,6 +27,7 @@ class MainActivity : ComponentActivity() {
     private val notificationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) {
             refreshNotificationState()
+            if (::container.isInitialized) container.reconcileUpdateNotifications()
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -85,6 +86,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshNotificationState()
+        container.reconcileUpdateNotifications()
     }
 
     override fun onNewIntent(intent: Intent) {

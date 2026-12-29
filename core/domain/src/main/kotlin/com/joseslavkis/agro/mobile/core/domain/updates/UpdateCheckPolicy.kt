@@ -14,6 +14,7 @@ data class UpdateCheckRecord(
 interface UpdateCheckStore {
     fun read(): UpdateCheckRecord
 
+    /** Reports a failed durable write by throwing [java.io.IOException]. */
     fun write(record: UpdateCheckRecord)
 }
 

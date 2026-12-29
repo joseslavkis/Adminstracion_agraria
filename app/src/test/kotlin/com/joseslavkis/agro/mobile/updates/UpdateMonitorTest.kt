@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -53,11 +52,27 @@ class UpdateMonitorTest {
                 UpdateNotice("0.1.0", 2, testMetadata()),
                 monitor.notice.value,
             )
-            assertEquals(
-                UpdateOutcome(UpdateCheck.Available(testMetadata()), monitor.notice.value),
-                monitor.outcomes.first(),
-            )
             assertEquals(now, store.record.lastAutomaticCheckAt)
+        }
+
+    @Test
+    fun failedOfferPersistenceDoesNotExposeItAndRetriesTheWriteWithoutAnotherRequest() =
+        runTest {
+            val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(testMetadata()))))
+            val store = InMemoryUpdateCheckStore().apply { failWrites = true }
+            val monitor = monitorFor(source, store, fixedClock)
+
+            assertEquals(UpdateCheck.Unavailable(ReleaseFailure.UNAVAILABLE), monitor.check(automatic = true))
+            assertNull(monitor.notice.value)
+            assertNull(store.record.lastAutomaticCheckAt)
+            assertEquals(1, source.calls)
+
+            store.failWrites = false
+            assertNull(monitor.check(automatic = true))
+            assertEquals(testMetadata(), monitor.notice.value?.available)
+            assertEquals(testMetadata(), store.record.availableUpdate)
+            assertEquals(now, store.record.lastAutomaticCheckAt)
+            assertEquals(1, source.calls)
         }
 
     @Test
@@ -379,10 +394,6 @@ class UpdateMonitorTest {
             assertEquals(UpdateCheck.Unavailable(ReleaseFailure.OFFLINE), monitor.check(automatic = false))
             assertEquals(testMetadata(), store.record.availableUpdate)
             assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), monitor.notice.value)
-            assertEquals(
-                UpdateOutcome(UpdateCheck.Unavailable(ReleaseFailure.OFFLINE), monitor.notice.value),
-                monitor.outcomes.first(),
-            )
 
             source.feed = ReleaseFeed.Published(emptyList())
             assertEquals(UpdateCheck.UpToDate, monitor.check(automatic = false))

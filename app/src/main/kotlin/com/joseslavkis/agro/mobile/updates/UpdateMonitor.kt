@@ -11,15 +11,13 @@ import com.joseslavkis.agro.mobile.core.domain.updates.UpdateService
 import com.joseslavkis.agro.mobile.core.domain.updates.validFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.time.Clock
 
 sealed interface UpdateStatus {
@@ -38,16 +36,12 @@ data class UpdateNotice(
     val available: UpdateMetadata,
 )
 
-data class UpdateOutcome(
-    val result: UpdateCheck,
-    val notice: UpdateNotice?,
-)
-
 class UpdateMonitor internal constructor(
     private val dependenciesProvider: () -> UpdateDependencies,
     private val storeProvider: () -> UpdateCheckStore,
     private val checkDispatcher: CoroutineDispatcher,
     private val clock: Clock = Clock.systemUTC(),
+    private val onOfferChanged: (UpdateNotice?) -> Unit = {},
 ) {
     constructor(
         dependencies: UpdateDependencies,
@@ -61,9 +55,9 @@ class UpdateMonitor internal constructor(
     val status: StateFlow<UpdateStatus> = _status.asStateFlow()
     private val _notice = MutableStateFlow<UpdateNotice?>(null)
     val notice: StateFlow<UpdateNotice?> = _notice.asStateFlow()
-    private val _outcomes = MutableSharedFlow<UpdateOutcome>(replay = 1, extraBufferCapacity = OUTCOME_BUFFER)
-    val outcomes: SharedFlow<UpdateOutcome> = _outcomes.asSharedFlow()
     private val preflight = Mutex()
+    private var pendingWrite: UpdateCheckRecord? = null
+    private var cacheRestored = false
 
     @Volatile
     private var active = false
@@ -76,7 +70,7 @@ class UpdateMonitor internal constructor(
             if (service == null || installed == null) {
                 null
             } else {
-                val plan = preflight.withLock { prepare(automatic, installed) }
+                val plan = preflight.withLock { if (active) CheckPlan.Skip else prepare(automatic, installed) }
                 when (plan) {
                     CheckPlan.Skip -> null
                     is CheckPlan.Completed -> plan.result
@@ -89,13 +83,24 @@ class UpdateMonitor internal constructor(
         automatic: Boolean,
         installed: InstalledVersion,
     ): CheckPlan {
-        if (active) return CheckPlan.Skip
+        val pending = pendingWrite
+        if (pending != null && !persist(pending)) {
+            return CheckPlan.Completed(reportWriteFailure())
+        }
         val now = clock.instant()
-        val record = store.read()
+        // Reconcile a recovered write (including invalidation) before any cancellable request.
+        val saved = pending ?: store.read()
+        val restore = !cacheRestored || pending != null
+        val record = if (restore) restoreCachedOffer(saved, installed) else saved
+        cacheRestored = true
         val retryAt = if (!automatic) UpdateCheckPolicy.rateLimitedUntil(record, now) else null
         return when {
+            pendingWrite != null -> {
+                CheckPlan.Completed(reportWriteFailure())
+            }
+
             automatic && !UpdateCheckPolicy.automaticCheckAllowed(record, now) -> {
-                restoreCachedOffer(record, installed)
+                if (!restore) restoreCachedOffer(record, installed)
                 CheckPlan.Skip
             }
 
@@ -115,17 +120,20 @@ class UpdateMonitor internal constructor(
     private fun restoreCachedOffer(
         record: UpdateCheckRecord,
         installed: InstalledVersion,
-    ) {
-        val saved = record.availableUpdate ?: return
-        val valid = saved.validFor(installed.app)
-        if (valid == null) {
-            store.write(record.copy(availableUpdate = null))
-            _status.value = UpdateStatus.Checked(UpdateCheck.UpToDate)
-            _notice.value = null
-        } else {
-            _status.value = UpdateStatus.Checked(UpdateCheck.Available(valid))
-            _notice.value = UpdateNotice(installed.versionName, installed.app.versionCode, valid)
+    ): UpdateCheckRecord {
+        val saved = record.availableUpdate
+        val valid = saved?.validFor(installed.app)
+        val restored =
+            if (saved != null && valid == null) {
+                record.copy(availableUpdate = null).also { persist(it) }
+            } else {
+                record
+            }
+        if (saved != null) {
+            _status.value = UpdateStatus.Checked(valid?.let { UpdateCheck.Available(it) } ?: UpdateCheck.UpToDate)
         }
+        publishOffer(noticeFor(valid, installed))
+        return restored
     }
 
     private suspend fun execute(
@@ -147,15 +155,40 @@ class UpdateMonitor internal constructor(
             }
         return try {
             val record = UpdateCheckPolicy.recordResult(plan.record, result, clock.instant(), plan.automatic)
-            store.write(record)
+            if (!persist(record)) {
+                // A failed save cannot expose a new offer or leave a disproven offer visible.
+                if (record.availableUpdate == null) publishOffer(null)
+                return reportWriteFailure()
+            }
             val notice = noticeFor(record.availableUpdate?.validFor(installed.app), installed)
-            _notice.value = notice
             _status.value = UpdateStatus.Checked(result)
-            _outcomes.tryEmit(UpdateOutcome(result, notice))
+            publishOffer(notice)
             result
         } finally {
             active = false
         }
+    }
+
+    private fun persist(record: UpdateCheckRecord): Boolean =
+        try {
+            store.write(record)
+            pendingWrite = null
+            true
+        } catch (_: IOException) {
+            // Retain the record, not another request; the next check retries the write first.
+            pendingWrite = record
+            false
+        }
+
+    private fun reportWriteFailure(): UpdateCheck {
+        val failure = UpdateCheck.Unavailable(ReleaseFailure.UNAVAILABLE)
+        _status.value = UpdateStatus.Checked(failure)
+        return failure
+    }
+
+    private fun publishOffer(offer: UpdateNotice?) {
+        _notice.value = offer
+        onOfferChanged(offer)
     }
 
     private fun noticeFor(
@@ -164,10 +197,6 @@ class UpdateMonitor internal constructor(
     ): UpdateNotice? {
         if (metadata == null) return null
         return UpdateNotice(installed.versionName, installed.app.versionCode, metadata)
-    }
-
-    private companion object {
-        const val OUTCOME_BUFFER = 8
     }
 }
 

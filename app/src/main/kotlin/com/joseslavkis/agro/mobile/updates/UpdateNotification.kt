@@ -28,7 +28,10 @@ internal class UpdateNotificationFactory(
     private val appContext = context.applicationContext
     val notificationId: Int = UPDATE_NOTIFICATION_ID
 
-    fun create(versionName: String): AppNotification =
+    fun create(
+        versionName: String,
+        versionCode: Long,
+    ): AppNotification =
         AppNotification(
             id = notificationId,
             channelId = UPDATE_NOTIFICATION_CHANNEL_ID,
@@ -37,6 +40,7 @@ internal class UpdateNotificationFactory(
             actionLabel = appContext.getString(R.string.updates_action_view),
             contentIntent = openUpdatesIntent(appContext),
             smallIconRes = R.drawable.ic_update_notification,
+            revision = versionCode,
         )
 }
 
