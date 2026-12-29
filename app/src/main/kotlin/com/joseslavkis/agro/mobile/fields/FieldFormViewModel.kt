@@ -6,9 +6,11 @@ import androidx.lifecycle.viewModelScope
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldEditWithBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
@@ -149,7 +151,6 @@ class FieldFormViewModel(
     fun onLivestockChange(checked: Boolean) = edit { it.copy(livestock = checked) }
 
     fun applyDraftBoundary(boundary: FieldBoundary?) {
-        if (editFieldId != null) return
         val current = _uiState.value
         if (!current.canEdit) return
         val prefilledArea =
@@ -181,8 +182,8 @@ class FieldFormViewModel(
         val boundary = validated.boundary
         val createOperation = if (targetId == null) resolveCreateOperation(values, boundary) else null
         viewModelScope.launch {
-            val status = persistField(targetId, values, boundary, createOperation)
-            finishSave(status, targetId, values)
+            val status = persistField(targetId, values, boundary, validated.baseBoundary, createOperation)
+            finishSave(status, targetId, values, boundary)
         }
     }
 
@@ -208,14 +209,25 @@ class FieldFormViewModel(
         targetId: FieldId?,
         values: FieldValues,
         boundary: FieldBoundary?,
+        baseBoundary: FieldBoundary?,
         createOperation: PendingOperation?,
     ): FieldSaveStatus =
         try {
             val result =
-                if (targetId != null) {
-                    fieldRepository.edit(targetId, values)
-                } else {
-                    fieldRepository.create(requireNotNull(createOperation).id, values, boundary)
+                when {
+                    targetId == null -> {
+                        fieldRepository.create(requireNotNull(createOperation).id, values, boundary)
+                    }
+
+                    boundary == baseBoundary -> {
+                        fieldRepository.edit(targetId, values)
+                    }
+
+                    else -> {
+                        (fieldRepository as? FieldEditWithBoundary)
+                            ?.editWithBoundary(targetId, values, boundary)
+                            ?: FieldSaveResult.Rejected(FieldSaveRejection.CONFLICT)
+                    }
                 }
             when (result) {
                 is FieldSaveResult.Saved -> FieldSaveStatus.SAVED
@@ -231,11 +243,18 @@ class FieldFormViewModel(
         status: FieldSaveStatus,
         targetId: FieldId?,
         values: FieldValues,
+        boundary: FieldBoundary?,
     ) {
         val latest = _uiState.value
         if (latest.saveStatus == FieldSaveStatus.SAVING) {
-            val base = if (status == FieldSaveStatus.SAVED && targetId != null) values else latest.baseValues
-            setState(latest.copy(saveStatus = status, baseValues = base))
+            val saved = status == FieldSaveStatus.SAVED && targetId != null
+            setState(
+                latest.copy(
+                    saveStatus = status,
+                    baseValues = if (saved) values else latest.baseValues,
+                    baseBoundary = if (saved) boundary else latest.baseBoundary,
+                ),
+            )
         }
     }
 
@@ -261,6 +280,8 @@ class FieldFormViewModel(
         }
     }
 
+    // A repository refresh reconciles a dirty draft through related state flags.
+    @Suppress("CyclomaticComplexMethod")
     private fun applyField(field: Field?) {
         val current = _uiState.value
         if (field == null) {
@@ -268,6 +289,7 @@ class FieldFormViewModel(
             return
         }
         val loaded = FieldValues(field.name, field.area, field.activities)
+        val boundaryDraftDirty = current.boundary != current.baseBoundary
         if (current.loadStatus != FieldFormLoadStatus.READY) {
             val keepDraft =
                 current.name.isNotEmpty() || current.area.isNotEmpty() || current.agriculture || current.livestock
@@ -276,7 +298,7 @@ class FieldFormViewModel(
                     current.copy(
                         baseValues = loaded,
                         loadStatus = FieldFormLoadStatus.READY,
-                        boundary = field.boundary,
+                        boundary = if (boundaryDraftDirty) current.boundary else field.boundary,
                         baseBoundary = field.boundary,
                     )
                 } else {
@@ -295,23 +317,27 @@ class FieldFormViewModel(
             return
         }
         val settled = current.saveStatus != FieldSaveStatus.SAVING && current.saveStatus != FieldSaveStatus.SAVED
-        val clean = settled && current.baseValues != null && current.parsedValues == current.baseValues
-        if (clean) {
-            setState(
+        val valuesClean = settled && current.baseValues != null && current.parsedValues == current.baseValues
+        if (valuesClean) {
+            val next =
                 current.copy(
                     name = field.name.value,
                     area = field.area.displayText(),
                     agriculture = field.activities.agriculture,
                     livestock = field.activities.livestock,
                     baseValues = loaded,
-                    boundary = field.boundary,
+                    boundary = if (boundaryDraftDirty) current.boundary else field.boundary,
                     baseBoundary = field.boundary,
                     nameError = false,
                     areaError = false,
                     activitiesError = false,
-                ),
-            )
-        } else if (current.boundary != field.boundary || current.baseBoundary != field.boundary) {
+                )
+            setState(if (validationAttempted) validate(next).first else next)
+        } else if (boundaryDraftDirty && current.baseBoundary != field.boundary) {
+            setState(current.copy(baseBoundary = field.boundary))
+        } else if (!boundaryDraftDirty &&
+            (current.boundary != field.boundary || current.baseBoundary != field.boundary)
+        ) {
             setState(current.copy(boundary = field.boundary, baseBoundary = field.boundary))
         }
     }

@@ -5,6 +5,7 @@ import com.joseslavkis.agro.mobile.core.data.AgroDatabase
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldEditWithBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
@@ -15,6 +16,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.clearFieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.createField
 import com.joseslavkis.agro.mobile.core.domain.fields.editField
+import com.joseslavkis.agro.mobile.core.domain.fields.editFieldWithBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.setFieldBoundary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,10 +27,12 @@ import java.time.Instant
  * Room-backed [FieldRepository]. [Instant] timestamps persist losslessly as epoch seconds and
  * nanoseconds; writes execute the domain decision and persistence in one transaction.
  */
+@Suppress("TooManyFunctions") // Implements the optional atomic edit capability alongside the base repository contract.
 class RoomFieldRepository(
     private val database: AgroDatabase,
     private val clock: Clock = Clock.systemUTC(),
-) : FieldRepository {
+) : FieldRepository,
+    FieldEditWithBoundary {
     private val dao = database.fieldDao()
 
     override fun fields(): Flow<List<Field>> = dao.fields().map { rows -> rows.map(FieldEntity::toField) }
@@ -71,6 +75,19 @@ class RoomFieldRepository(
         database.withTransaction {
             val existing = dao.find(id.value)?.toField()
             when (val result = editField(existing, id, values, clock.instant())) {
+                is FieldSaveResult.Saved -> saveChanged(existing, result)
+                is FieldSaveResult.Rejected -> result
+            }
+        }
+
+    override suspend fun editWithBoundary(
+        id: FieldId,
+        values: FieldValues,
+        boundary: FieldBoundary?,
+    ): FieldSaveResult =
+        database.withTransaction {
+            val existing = dao.find(id.value)?.toField()
+            when (val result = editFieldWithBoundary(existing, id, values, boundary, clock.instant())) {
                 is FieldSaveResult.Saved -> saveChanged(existing, result)
                 is FieldSaveResult.Rejected -> result
             }

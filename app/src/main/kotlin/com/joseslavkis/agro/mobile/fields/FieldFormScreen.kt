@@ -103,7 +103,8 @@ fun FieldForm(
         FieldBoundarySection(
             boundary = state.boundary,
             declaredArea = Hectares.parse(state.area),
-            isNew = state.baseValues == null,
+            // Existing boundaries are form drafts too, so the remove action stays available until save.
+            isNew = state.baseValues == null || state.boundary != null,
             enabled = enabled,
             onEditBoundary = onEditBoundary,
             onUseMeasuredArea = viewModel::useMeasuredArea,

@@ -100,7 +100,7 @@ class T5EditRestorationProbeTest {
                     (list.uiState.value as LoadState.Content<List<FieldListItem>>).value,
                 )
                 val summary = (home.uiState.value as LoadState.Content<HomeSummary>).value
-                assertEquals(HomeSummary(2, area("39,375")), summary)
+                assertEquals(HomeSummary(2, area("39,375"), containsUndelimitedFields = true), summary)
             } finally {
                 subscriptions.forEach { it.cancel() }
                 listOf(detail, list, home, form).forEach { it.viewModelScope.cancel() }

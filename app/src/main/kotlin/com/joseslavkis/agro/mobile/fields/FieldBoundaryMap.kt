@@ -1,8 +1,12 @@
-@file:Suppress("ktlint:standard:function-naming") // Composable functions use PascalCase by convention.
+// One MapView owns its style, hit targets and draft rendering.
+@file:Suppress("ktlint:standard:function-naming", "TooManyFunctions")
 
 package com.joseslavkis.agro.mobile.fields
 
 import android.content.Context
+import android.graphics.PointF
+import android.view.MotionEvent
+import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -13,6 +17,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -34,6 +39,7 @@ import org.maplibre.android.style.layers.FillLayer
 import org.maplibre.android.style.layers.LineLayer
 import org.maplibre.android.style.layers.Property
 import org.maplibre.android.style.layers.PropertyFactory.circleColor
+import org.maplibre.android.style.layers.PropertyFactory.circleOpacity
 import org.maplibre.android.style.layers.PropertyFactory.circleRadius
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeColor
 import org.maplibre.android.style.layers.PropertyFactory.circleStrokeWidth
@@ -45,38 +51,118 @@ import org.maplibre.android.style.layers.PropertyFactory.lineJoin
 import org.maplibre.android.style.layers.PropertyFactory.lineWidth
 import org.maplibre.android.style.layers.PropertyFactory.visibility
 import org.maplibre.android.style.sources.GeoJsonSource
+import org.maplibre.android.tile.TileOperation
 import org.maplibre.geojson.Feature
 import org.maplibre.geojson.FeatureCollection
+import org.maplibre.geojson.Geometry
 import org.maplibre.geojson.LineString
 import org.maplibre.geojson.MultiPoint
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
-import kotlin.math.hypot
+
+/** MapView whose dispatch point lets an active point drag own the stream before MapLibre's gestures. */
+internal class BoundaryTouchMapView(
+    context: Context,
+    options: MapLibreMapOptions,
+) : MapView(context, options) {
+    var intercept: ((MotionEvent) -> Boolean)? = null
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        if (intercept?.invoke(event) == true) return true
+        return super.dispatchTouchEvent(event)
+    }
+
+    fun dispatchSeededDown(event: MotionEvent) {
+        super.dispatchTouchEvent(event)
+    }
+}
+
+internal data class ProjectedBoundaryHandle(
+    val edge: Int,
+    val position: BoundaryScreenPoint,
+    val point: GeoPoint,
+)
 
 @Suppress("LongParameterList", "LongMethod", "CyclomaticComplexMethod") // Map lifecycle stays safe.
 @Composable
 internal fun FieldBoundaryMap(
     state: BoundaryEditorUiState,
+    baseLayer: BoundaryBaseLayer,
+    online: Boolean,
+    startCamera: BoundaryEditorCamera,
+    reduceMotion: Boolean,
     onMapReady: (MapLibreMap?) -> Unit,
     onAddVertex: (GeoPoint) -> Unit,
     onSelectVertex: (Int?) -> Unit,
+    onSelectEdges: (List<Int>) -> Unit,
+    onClearSelection: () -> Unit,
+    onReportNotice: (BoundaryNotice?) -> Unit,
+    onStartDrag: (BoundaryHit.DragTarget) -> Unit,
+    onUpdateDrag: (GeoPoint) -> Unit,
+    onFinishDrag: (GeoPoint) -> Unit,
+    onCancelDrag: () -> Unit,
     onCameraIdle: (BoundaryEditorCamera) -> Unit,
+    onImageryError: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current.density
+    val effectiveLayer = BoundaryMapLayers.effectiveLayer(baseLayer, online)
     val currentState = rememberUpdatedState(state)
-    val currentOnAddVertex = rememberUpdatedState(onAddVertex)
-    val currentOnSelectVertex = rememberUpdatedState(onSelectVertex)
-    val currentOnCameraIdle = rememberUpdatedState(onCameraIdle)
+    val currentEffectiveLayer = rememberUpdatedState(effectiveLayer)
+    val currentOnMapReady = rememberUpdatedState(onMapReady)
+    val currentAddVertex = rememberUpdatedState(onAddVertex)
+    val currentSelectVertex = rememberUpdatedState(onSelectVertex)
+    val currentSelectEdges = rememberUpdatedState(onSelectEdges)
+    val currentClearSelection = rememberUpdatedState(onClearSelection)
+    val currentReportNotice = rememberUpdatedState(onReportNotice)
+    val currentStartDrag = rememberUpdatedState(onStartDrag)
+    val currentUpdateDrag = rememberUpdatedState(onUpdateDrag)
+    val currentFinishDrag = rememberUpdatedState(onFinishDrag)
+    val currentCancelDrag = rememberUpdatedState(onCancelDrag)
+    val currentCameraIdle = rememberUpdatedState(onCameraIdle)
+    val currentImageryError = rememberUpdatedState(onImageryError)
     val mapView =
         remember {
             ensureMapLibreInitialized(context)
-            MapView(context, mapOptions(context, state.camera)).also { it.onCreate(null) }
+            BoundaryTouchMapView(context, mapOptions(context, startCamera)).also { it.onCreate(null) }
         }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var style by remember { mutableStateOf<Style?>(null) }
     var lastFitRevision by remember { mutableStateOf(0) }
+    var appliedStartCamera by remember { mutableStateOf(false) }
+    var handleRevision by remember { mutableStateOf(0) }
+    val gesture =
+        remember(mapView) {
+            BoundaryDragGesture(
+                touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
+                capture = { touch ->
+                    val active = map
+                    val captured =
+                        active?.let { captureDragTarget(it, density, currentState.value, touch) }
+                    if (captured != null) currentStartDrag.value(captured.first)
+                    captured
+                },
+                onTap = { target ->
+                    when (target) {
+                        is BoundaryHit.Vertex -> currentSelectVertex.value(target.index)
+                        is BoundaryHit.Midpoint -> currentSelectEdges.value(listOf(target.edge))
+                    }
+                },
+                onPosition = { _, position, committed ->
+                    val active = map
+                    if (active != null) {
+                        val latLng = active.projection.fromScreenLocation(PointF(position.x, position.y))
+                        val point = GeoPoint(latLng.latitude, latLng.longitude)
+                        if (committed) currentFinishDrag.value(point) else currentUpdateDrag.value(point)
+                    }
+                },
+                onCancel = { currentCancelDrag.value() },
+                seedMapGesture = { down -> mapView.dispatchSeededDown(down) },
+            )
+        }
+    mapView.intercept = gesture::onTouch
 
     DisposableEffect(lifecycleOwner, mapView) {
         val lifecycle = lifecycleOwner.lifecycle
@@ -100,6 +186,7 @@ internal fun FieldBoundaryMap(
                     }
 
                     Lifecycle.Event.ON_PAUSE -> {
+                        gesture.cancel()
                         if (resumed) {
                             mapView.onPause()
                             resumed = false
@@ -107,6 +194,7 @@ internal fun FieldBoundaryMap(
                     }
 
                     Lifecycle.Event.ON_STOP -> {
+                        gesture.cancel()
                         if (started) {
                             mapView.onStop()
                             started = false
@@ -127,12 +215,13 @@ internal fun FieldBoundaryMap(
         }
         mapView.getMapAsync { active ->
             map = active
-            onMapReady(active)
-            active.uiSettings.isDoubleTapGesturesEnabled = currentState.value.mode != BoundaryEditorMode.TAP
+            currentOnMapReady.value(active)
+            active.uiSettings.isDoubleTapGesturesEnabled = !currentState.value.drawing
             active.addOnCameraIdleListener {
+                handleRevision++
                 val position = active.cameraPosition
                 position.target?.let { target ->
-                    currentOnCameraIdle.value(
+                    currentCameraIdle.value(
                         BoundaryEditorCamera(
                             latitude = target.latitude,
                             longitude = target.longitude,
@@ -142,53 +231,115 @@ internal fun FieldBoundaryMap(
                 }
             }
             active.addOnMapClickListener { location ->
-                handleMapTap(
-                    mapView = mapView,
+                handleMapClick(
                     map = active,
                     location = location,
+                    density = density,
                     state = currentState.value,
-                    onAddVertex = currentOnAddVertex.value,
-                    onSelectVertex = currentOnSelectVertex.value,
+                    addVertex = { point -> currentAddVertex.value(point) },
+                    selectVertex = { index -> currentSelectVertex.value(index) },
+                    selectEdges = { edges -> currentSelectEdges.value(edges) },
+                    clearSelection = { currentClearSelection.value() },
+                    reportNotice = { notice -> currentReportNotice.value(notice) },
                 )
             }
-            active.setStyle(Style.Builder().fromJson(BASE_STYLE_JSON)) { loaded ->
-                style = loaded
-                configureDraftLayers(loaded)
-                renderDraft(loaded, currentState.value)
-                applyBaseMapVisibility(loaded, currentState.value.showBaseMap)
+            mapView.addOnTileActionListener { operation, _, _, _, _, _, sourceId ->
+                if (operation == TileOperation.Error && sourceId == currentEffectiveLayer.value.tile?.id) {
+                    currentImageryError.value()
+                }
+            }
+            mapView.addOnDidFailLoadingMapListener {
+                if (currentEffectiveLayer.value.tile != null) {
+                    currentImageryError.value()
+                }
             }
         }
         onDispose {
+            gesture.cancel()
             lifecycle.removeObserver(observer)
-            onMapReady(null)
+            currentOnMapReady.value(null)
             if (resumed) mapView.onPause()
             if (started) mapView.onStop()
             mapView.onDestroy()
         }
     }
 
-    LaunchedEffect(style, state.vertices, state.boundary, state.selectedVertex, state.showBaseMap, state.invalidShape) {
+    LaunchedEffect(map, effectiveLayer) {
+        val activeMap = map ?: return@LaunchedEffect
+        val requestedLayer = effectiveLayer
+        // setStyle resets the camera; keep the producer's view across the initial load and layer switches.
+        val cameraBeforeStyle = activeMap.cameraPosition
+        style = null
+        activeMap.setStyle(Style.Builder().fromJson(BoundaryMapLayers.styleJson(requestedLayer))) { loaded ->
+            if (currentEffectiveLayer.value == requestedLayer) {
+                if (appliedStartCamera) {
+                    cameraBeforeStyle.target?.let { target ->
+                        moveCameraTo(activeMap, target, cameraBeforeStyle.zoom)
+                    }
+                } else {
+                    moveCameraTo(
+                        activeMap,
+                        LatLng(startCamera.latitude, startCamera.longitude),
+                        startCamera.zoom,
+                    )
+                    appliedStartCamera = true
+                }
+                style = loaded
+                configureDraftLayers(loaded)
+                renderDraft(loaded, activeMap, density, currentState.value)
+            }
+        }
+    }
+
+    LaunchedEffect(
+        style,
+        map,
+        state.vertices,
+        state.drag,
+        state.drawing,
+        state.invalidShape,
+        state.selectedVertex,
+        state.selectedEdges,
+        state.validationFailed,
+        handleRevision,
+    ) {
         val activeStyle = style ?: return@LaunchedEffect
-        renderDraft(activeStyle, state)
-        applyBaseMapVisibility(activeStyle, state.showBaseMap)
+        val activeMap = map ?: return@LaunchedEffect
+        renderDraft(activeStyle, activeMap, density, currentState.value)
     }
 
     LaunchedEffect(style, map, state.fitRevision) {
         if (style == null) return@LaunchedEffect
         val activeMap = map ?: return@LaunchedEffect
         if (state.fitRevision > lastFitRevision && state.fitRevision > 0) {
-            fitCamera(activeMap, state.vertices)
+            fitBoundaryCamera(activeMap, state.vertices, reduceMotion)
             lastFitRevision = state.fitRevision
         }
     }
 
-    LaunchedEffect(state.mode, map) {
-        map?.uiSettings?.isDoubleTapGesturesEnabled = state.mode != BoundaryEditorMode.TAP
+    LaunchedEffect(state.drawing, map) {
+        map?.uiSettings?.isDoubleTapGesturesEnabled = !state.drawing
     }
 
     AndroidView(
         factory = { mapView },
         modifier = modifier,
+    )
+}
+
+private fun moveCameraTo(
+    map: MapLibreMap,
+    target: LatLng,
+    zoom: Double,
+) {
+    map.moveCamera(
+        CameraUpdateFactory.newCameraPosition(
+            CameraPosition
+                .Builder()
+                .target(target)
+                .zoom(zoom)
+                .build(),
+        ),
     )
 }
 
@@ -210,6 +361,7 @@ private fun mapOptions(
     MapLibreMapOptions
         .createFromAttributes(context)
         .textureMode(true)
+        .setPrefetchZoomDelta(0)
         .attributionEnabled(false)
         .logoEnabled(false)
         .rotateGesturesEnabled(false)
@@ -223,6 +375,11 @@ private fun mapOptions(
         )
 
 private fun configureDraftLayers(style: Style) {
+    addShapeLayers(style)
+    addPointLayers(style)
+}
+
+private fun addShapeLayers(style: Style) {
     style.addSource(GeoJsonSource(SOURCE_DRAFT))
     style.addLayer(
         FillLayer(LAYER_DRAFT_FILL, SOURCE_DRAFT).withProperties(
@@ -232,7 +389,7 @@ private fun configureDraftLayers(style: Style) {
     )
     style.addLayer(
         LineLayer(LAYER_DRAFT_CASE, SOURCE_DRAFT).withProperties(
-            lineColor(PAPER_COLOR),
+            lineColor(INK_COLOR),
             lineWidth(DRAFT_CASE_WIDTH),
             lineJoin(Property.LINE_JOIN_ROUND),
             lineCap(Property.LINE_CAP_ROUND),
@@ -240,27 +397,59 @@ private fun configureDraftLayers(style: Style) {
     )
     style.addLayer(
         LineLayer(LAYER_DRAFT_LINE, SOURCE_DRAFT).withProperties(
-            lineColor(INK_COLOR),
+            lineColor(CORE_COLOR),
             lineWidth(DRAFT_LINE_WIDTH),
             lineJoin(Property.LINE_JOIN_ROUND),
             lineCap(Property.LINE_CAP_ROUND),
         ),
     )
+    style.addSource(GeoJsonSource(SOURCE_SELECTED_EDGES))
+    style.addLayer(
+        LineLayer(LAYER_SELECTED_EDGES, SOURCE_SELECTED_EDGES).withProperties(
+            lineColor(AMBER_COLOR),
+            lineWidth(SELECTED_EDGE_WIDTH),
+            lineJoin(Property.LINE_JOIN_ROUND),
+            lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+}
+
+private fun addPointLayers(style: Style) {
     style.addLayer(
         CircleLayer(LAYER_DRAFT_POINTS, SOURCE_DRAFT).withProperties(
-            circleRadius(DRAFT_POINT_RADIUS),
-            circleColor(PAPER_BRIGHT_COLOR),
+            circleRadius(VERTEX_RADIUS),
+            circleColor(VERTEX_FILL_COLOR),
             circleStrokeColor(INK_COLOR),
-            circleStrokeWidth(DRAFT_POINT_STROKE_WIDTH),
+            circleStrokeWidth(VERTEX_STROKE_WIDTH),
+        ),
+    )
+    style.addSource(GeoJsonSource(SOURCE_HANDLES))
+    style.addLayer(
+        CircleLayer(LAYER_HANDLES, SOURCE_HANDLES).withProperties(
+            circleRadius(HANDLE_RADIUS),
+            circleColor(INK_COLOR),
+            circleStrokeColor(AMBER_COLOR),
+            circleStrokeWidth(HANDLE_STROKE_WIDTH),
         ),
     )
     style.addSource(GeoJsonSource(SOURCE_SELECTED_VERTEX))
     style.addLayer(
         CircleLayer(LAYER_SELECTED_VERTEX, SOURCE_SELECTED_VERTEX).withProperties(
-            circleRadius(SELECTED_POINT_RADIUS),
-            circleColor(SELECTED_VERTEX_COLOR),
-            circleStrokeColor(SELECTED_VERTEX_STROKE_COLOR),
-            circleStrokeWidth(SELECTED_POINT_STROKE_WIDTH),
+            circleRadius(SELECTED_VERTEX_RADIUS),
+            circleColor(AMBER_COLOR),
+            circleStrokeColor(INK_COLOR),
+            circleStrokeWidth(SELECTED_VERTEX_STROKE_WIDTH),
+            visibility(Property.NONE),
+        ),
+    )
+    style.addSource(GeoJsonSource(SOURCE_DRAG_HALO))
+    style.addLayer(
+        CircleLayer(LAYER_DRAG_HALO, SOURCE_DRAG_HALO).withProperties(
+            circleRadius(DRAG_HALO_RADIUS),
+            circleColor(AMBER_COLOR),
+            circleOpacity(0f),
+            circleStrokeColor(AMBER_COLOR),
+            circleStrokeWidth(DRAG_HALO_STROKE_WIDTH),
             visibility(Property.NONE),
         ),
     )
@@ -268,142 +457,307 @@ private fun configureDraftLayers(style: Style) {
 
 private fun renderDraft(
     style: Style,
+    map: MapLibreMap,
+    density: Float,
     state: BoundaryEditorUiState,
 ) {
-    val points = state.vertices.map { Point.fromLngLat(it.longitude, it.latitude) }
+    val vertices = state.displayVertices
+    val points = vertices.map { Point.fromLngLat(it.longitude, it.latitude) }
+    renderDraftShape(style, state, points)
+    renderSelectedEdges(style, state, points)
+    renderHandles(style, map, density, state)
+    renderVertexMarkers(style, state, vertices)
+}
+
+private fun renderDraftShape(
+    style: Style,
+    state: BoundaryEditorUiState,
+    points: List<Point>,
+) {
+    val closedValid = !state.drawing && !state.invalidShape && points.size >= MIN_RING_VERTICES
+    val geometry: Geometry? =
+        when {
+            closedValid -> {
+                Polygon.fromLngLats(listOf(points + points.first()))
+            }
+
+            state.invalidShape && points.size >= MIN_RING_VERTICES -> {
+                LineString.fromLngLats(points + points.first())
+            }
+
+            points.size >= 2 -> {
+                LineString.fromLngLats(points)
+            }
+
+            else -> {
+                null
+            }
+        }
     val features =
         buildList {
+            if (geometry != null) add(Feature.fromGeometry(geometry))
             if (points.isNotEmpty()) add(Feature.fromGeometry(MultiPoint.fromLngLats(points)))
-            if (points.size > 1) {
-                if (state.boundary != null) {
-                    add(Feature.fromGeometry(Polygon.fromLngLats(listOf(points + points.first()))))
-                } else {
-                    val line = if (state.invalidShape) points + points.first() else points
-                    add(Feature.fromGeometry(LineString.fromLngLats(line)))
-                }
-            }
         }
     style.getSourceAs<GeoJsonSource>(SOURCE_DRAFT)?.setGeoJson(FeatureCollection.fromFeatures(features))
     style
         .getLayerAs<LineLayer>(LAYER_DRAFT_LINE)
-        ?.setProperties(lineColor(if (state.invalidShape) ERROR_COLOR else INK_COLOR))
-    val selected = state.selectedVertex?.let { state.vertices.getOrNull(it) }
-    val selectedFeatures =
-        selected?.let { point ->
+        ?.setProperties(lineColor(if (state.invalidShape) ERROR_COLOR else CORE_COLOR))
+}
+
+private fun renderSelectedEdges(
+    style: Style,
+    state: BoundaryEditorUiState,
+    points: List<Point>,
+) {
+    val features =
+        if (state.drawing || points.size < MIN_RING_VERTICES) {
+            emptyList()
+        } else {
+            state.selectedEdges.filter { it in points.indices }.map { edge ->
+                Feature.fromGeometry(LineString.fromLngLats(listOf(points[edge], points[(edge + 1) % points.size])))
+            }
+        }
+    style
+        .getSourceAs<GeoJsonSource>(SOURCE_SELECTED_EDGES)
+        ?.setGeoJson(FeatureCollection.fromFeatures(features))
+}
+
+private fun renderHandles(
+    style: Style,
+    map: MapLibreMap,
+    density: Float,
+    state: BoundaryEditorUiState,
+) {
+    val handles =
+        if (state.drag == null && !state.drawing) {
+            projectedBoundaryHandles(map, density, state.vertices, state.selectedEdges)
+        } else {
+            emptyList()
+        }
+    style
+        .getSourceAs<GeoJsonSource>(SOURCE_HANDLES)
+        ?.setGeoJson(
             FeatureCollection.fromFeatures(
-                listOf(Feature.fromGeometry(Point.fromLngLat(point.longitude, point.latitude))),
-            )
-        } ?: FeatureCollection.fromFeatures(emptyList())
-    style.getSourceAs<GeoJsonSource>(SOURCE_SELECTED_VERTEX)?.setGeoJson(selectedFeatures)
+                handles.map { Feature.fromGeometry(Point.fromLngLat(it.point.longitude, it.point.latitude)) },
+            ),
+        )
+}
+
+private fun renderVertexMarkers(
+    style: Style,
+    state: BoundaryEditorUiState,
+    vertices: List<GeoPoint>,
+) {
+    val selected =
+        if (state.drag == null) {
+            state.selectedVertex?.takeIf { it in vertices.indices }?.let { vertices[it] }
+        } else {
+            null
+        }
+    style
+        .getSourceAs<GeoJsonSource>(SOURCE_SELECTED_VERTEX)
+        ?.setGeoJson(
+            FeatureCollection.fromFeatures(
+                listOfNotNull(
+                    selected?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) },
+                ),
+            ),
+        )
     style
         .getLayerAs<CircleLayer>(LAYER_SELECTED_VERTEX)
         ?.setProperties(visibility(if (selected != null) Property.VISIBLE else Property.NONE))
-}
 
-private fun applyBaseMapVisibility(
-    style: Style,
-    visible: Boolean,
-) {
+    val dragged = state.drag?.let { vertices.getOrNull(it.vertexIndex) }
     style
-        .getLayerAs<org.maplibre.android.style.layers.RasterLayer>(LAYER_BASE_MAP)
-        ?.setProperties(visibility(if (visible) Property.VISIBLE else Property.NONE))
+        .getSourceAs<GeoJsonSource>(SOURCE_DRAG_HALO)
+        ?.setGeoJson(
+            FeatureCollection.fromFeatures(
+                listOfNotNull(
+                    dragged?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) },
+                ),
+            ),
+        )
+    style
+        .getLayerAs<CircleLayer>(LAYER_DRAG_HALO)
+        ?.setProperties(visibility(if (dragged != null) Property.VISIBLE else Property.NONE))
 }
 
-@Suppress("LongParameterList") // Map tap handler reads viewer state and forwards two editor actions.
-private fun handleMapTap(
-    mapView: MapView,
+@Suppress("LongParameterList") // A tap resolves the viewer's hit targets and forwards one selection action.
+private fun handleMapClick(
     map: MapLibreMap,
     location: LatLng,
+    density: Float,
     state: BoundaryEditorUiState,
-    onAddVertex: (GeoPoint) -> Unit,
-    onSelectVertex: (Int?) -> Unit,
-): Boolean =
-    when (state.mode) {
-        BoundaryEditorMode.TAP -> {
-            if (state.canAddVertex) {
-                onAddVertex(GeoPoint(latitude = location.latitude, longitude = location.longitude))
-            }
-            true
+    addVertex: (GeoPoint) -> Unit,
+    selectVertex: (Int) -> Unit,
+    selectEdges: (List<Int>) -> Unit,
+    clearSelection: () -> Unit,
+    reportNotice: (BoundaryNotice) -> Unit,
+): Boolean {
+    if (state.loadStatus != BoundaryEditorLoadStatus.READY || state.saving) return false
+    when {
+        state.drawing -> {
+            if (state.canAddVertex) addVertex(GeoPoint(location.latitude, location.longitude))
         }
 
-        BoundaryEditorMode.VERTEX -> {
-            onSelectVertex(findNearestVertexIndex(mapView, map, state.vertices, location))
-            true
-        }
-
-        BoundaryEditorMode.EXPLORE,
-        BoundaryEditorMode.CROSSHAIR,
-        -> {
-            false
+        state.drag == null -> {
+            resolveMapTap(map, location, density, state, selectVertex, selectEdges, clearSelection, reportNotice)
         }
     }
-
-private fun findNearestVertexIndex(
-    mapView: MapView,
-    map: MapLibreMap,
-    vertices: List<GeoPoint>,
-    location: LatLng,
-): Int? {
-    val tap = map.projection.toScreenLocation(location)
-    val threshold = VERTEX_TOUCH_THRESHOLD_DP * mapView.resources.displayMetrics.density
-    return vertices
-        .withIndex()
-        .map { (index, vertex) ->
-            val screen = map.projection.toScreenLocation(LatLng(vertex.latitude, vertex.longitude))
-            index to hypot((screen.x - tap.x).toDouble(), (screen.y - tap.y).toDouble())
-        }.filter { (_, distance) -> distance <= threshold }
-        .minByOrNull { (_, distance) -> distance }
-        ?.first
+    return true
 }
 
-private fun fitCamera(
+@Suppress("LongParameterList") // A resolved tap distinguishes near targets, an ambiguous hit and empty ground.
+private fun resolveMapTap(
+    map: MapLibreMap,
+    location: LatLng,
+    density: Float,
+    state: BoundaryEditorUiState,
+    selectVertex: (Int) -> Unit,
+    selectEdges: (List<Int>) -> Unit,
+    clearSelection: () -> Unit,
+    reportNotice: (BoundaryNotice) -> Unit,
+) {
+    val touch = map.boundaryScreenPoint(GeoPoint(location.latitude, location.longitude))
+    val screen = state.vertices.map { map.boundaryScreenPoint(it) }
+    val handles =
+        projectedBoundaryHandles(map, density, state.vertices, state.selectedEdges)
+            .map { BoundaryHandle(it.edge, it.position) }
+    when (val hit = resolveBoundaryHit(screen, handles, touch, density)) {
+        is BoundaryHit.Vertex -> {
+            selectVertex(hit.index)
+        }
+
+        is BoundaryHit.Edge -> {
+            selectEdges(listOf(hit.index))
+        }
+
+        is BoundaryHit.Midpoint -> {
+            selectEdges(listOf(hit.edge))
+        }
+
+        BoundaryHit.Ambiguous -> {
+            reportNotice(BoundaryNotice.AMBIGUOUS_TARGET)
+        }
+
+        BoundaryHit.Background -> {
+            clearSelection()
+        }
+    }
+}
+
+private fun captureDragTarget(
+    map: MapLibreMap,
+    density: Float,
+    state: BoundaryEditorUiState,
+    touch: BoundaryScreenPoint,
+): Pair<BoundaryHit.DragTarget, BoundaryScreenPoint>? {
+    val editable =
+        state.loadStatus == BoundaryEditorLoadStatus.READY && !state.saving && !state.drawing &&
+            state.vertices.size >= MIN_RING_VERTICES
+    if (!editable) return null
+    val screen = state.vertices.map { map.boundaryScreenPoint(it) }
+    val handles = projectedBoundaryHandles(map, density, state.vertices, state.selectedEdges)
+    val hit =
+        resolveBoundaryHit(
+            screen,
+            handles.map { BoundaryHandle(it.edge, it.position) },
+            touch,
+            density,
+        )
+    return when (hit) {
+        is BoundaryHit.Vertex -> {
+            BoundaryHit.Vertex(hit.index) to screen[hit.index]
+        }
+
+        is BoundaryHit.Midpoint -> {
+            handles.firstOrNull { it.edge == hit.edge }?.let { BoundaryHit.Midpoint(it.edge) to it.position }
+        }
+
+        else -> {
+            null
+        }
+    }
+}
+
+internal fun projectedBoundaryHandles(
+    map: MapLibreMap,
+    density: Float,
+    vertices: List<GeoPoint>,
+    edges: List<Int>,
+): List<ProjectedBoundaryHandle> {
+    if (edges.isEmpty() || vertices.isEmpty()) return emptyList()
+    val screen = vertices.map { map.boundaryScreenPoint(it) }
+    return boundaryMidpoints(screen, edges, HANDLE_MIN_SPACING_DP * density).mapNotNull { handle ->
+        val latLng = map.projection.fromScreenLocation(PointF(handle.position.x, handle.position.y))
+        ProjectedBoundaryHandle(
+            edge = handle.edge,
+            position = handle.position,
+            point = GeoPoint(latitude = latLng.latitude, longitude = latLng.longitude),
+        )
+    }
+}
+
+private fun MapLibreMap.boundaryScreenPoint(point: GeoPoint): BoundaryScreenPoint =
+    projection
+        .toScreenLocation(LatLng(point.latitude, point.longitude))
+        .let { BoundaryScreenPoint(it.x, it.y) }
+
+internal fun fitBoundaryCamera(
     map: MapLibreMap,
     vertices: List<GeoPoint>,
+    reduceMotion: Boolean,
 ) {
     if (vertices.isEmpty()) return
     val points = vertices.map { LatLng(it.latitude, it.longitude) }
-    if (points.size == 1) {
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(points.first(), SINGLE_POINT_ZOOM), CAMERA_ANIMATION_MS)
-        return
-    }
-    val builder = LatLngBounds.Builder()
-    points.forEach(builder::include)
-    val bounds = builder.build()
-    if (bounds.latitudeSpan == 0.0 || bounds.longitudeSpan == 0.0) {
-        map.animateCamera(CameraUpdateFactory.newLatLngZoom(bounds.center, SINGLE_POINT_ZOOM), CAMERA_ANIMATION_MS)
-    } else {
-        map.animateCamera(CameraUpdateFactory.newLatLngBounds(bounds, MAP_PADDING_PX), CAMERA_ANIMATION_MS)
-    }
+    val update =
+        if (points.size == 1) {
+            CameraUpdateFactory.newLatLngZoom(points.first(), SINGLE_POINT_ZOOM)
+        } else {
+            val builder = LatLngBounds.Builder()
+            points.forEach(builder::include)
+            val bounds = builder.build()
+            if (bounds.latitudeSpan == 0.0 || bounds.longitudeSpan == 0.0) {
+                CameraUpdateFactory.newLatLngZoom(bounds.center, SINGLE_POINT_ZOOM)
+            } else {
+                CameraUpdateFactory.newLatLngBounds(bounds, MAP_PADDING_PX)
+            }
+        }
+    if (reduceMotion) map.moveCamera(update) else map.animateCamera(update, CAMERA_ANIMATION_MS)
 }
 
 private const val SOURCE_DRAFT = "boundary-draft"
+private const val SOURCE_SELECTED_EDGES = "boundary-selected-edges"
+private const val SOURCE_HANDLES = "boundary-handles"
 private const val SOURCE_SELECTED_VERTEX = "boundary-selected-vertex"
-private const val LAYER_BASE_MAP = "osm"
+private const val SOURCE_DRAG_HALO = "boundary-drag-halo"
 private const val LAYER_DRAFT_FILL = "boundary-draft-fill"
 private const val LAYER_DRAFT_CASE = "boundary-draft-case"
 private const val LAYER_DRAFT_LINE = "boundary-draft-line"
+private const val LAYER_SELECTED_EDGES = "boundary-selected-edges"
 private const val LAYER_DRAFT_POINTS = "boundary-draft-points"
+private const val LAYER_HANDLES = "boundary-handles"
 private const val LAYER_SELECTED_VERTEX = "boundary-selected-vertex"
-private const val INK_COLOR = "#1E2521"
-private const val PAPER_COLOR = "#F4F1E8"
-private const val PAPER_BRIGHT_COLOR = "#FBF9F3"
-private const val ERROR_COLOR = "#952A1E"
-private const val SELECTED_VERTEX_COLOR = "#F6E6BF"
-private const val SELECTED_VERTEX_STROKE_COLOR = "#6B4800"
-private const val VERTEX_TOUCH_THRESHOLD_DP = 40f
+private const val LAYER_DRAG_HALO = "boundary-drag-halo"
+private const val INK_COLOR = "#17211B"
+private const val CORE_COLOR = "#FBF9F3"
+private const val VERTEX_FILL_COLOR = "#FBF9F3"
+private const val ERROR_COLOR = "#FF7A6B"
+private const val AMBER_COLOR = "#FFC363"
+private const val HANDLE_MIN_SPACING_DP = 48f
+private const val MIN_RING_VERTICES = 3
 private const val SINGLE_POINT_ZOOM = 15.0
 private const val CAMERA_ANIMATION_MS = 300
 private const val MAP_PADDING_PX = 72
-private const val DRAFT_FILL_OPACITY = 0.14f
-private const val DRAFT_CASE_WIDTH = 5.5f
-private const val DRAFT_LINE_WIDTH = 2.4f
-private const val DRAFT_POINT_RADIUS = 6f
-private const val DRAFT_POINT_STROKE_WIDTH = 2.2f
-private const val SELECTED_POINT_RADIUS = 9f
-private const val SELECTED_POINT_STROKE_WIDTH = 3f
-private const val BASE_STYLE_JSON =
-    "{\"version\":8,\"sources\":{\"osm\":{\"type\":\"raster\"," +
-        "\"tiles\":[\"https://tile.openstreetmap.org/{z}/{x}/{y}.png\"]," +
-        "\"tileSize\":256,\"maxzoom\":19,\"attribution\":\"© OpenStreetMap contributors\"}}," +
-        "\"layers\":[{\"id\":\"background\",\"type\":\"background\",\"paint\":{\"background-color\":\"#F4F1E8\"}}," +
-        "{\"id\":\"osm\",\"type\":\"raster\",\"source\":\"osm\"}]}"
+private const val DRAFT_FILL_OPACITY = 0.13f
+private const val DRAFT_CASE_WIDTH = 7f
+private const val DRAFT_LINE_WIDTH = 3f
+private const val SELECTED_EDGE_WIDTH = 4.4f
+private const val VERTEX_RADIUS = 6.5f
+private const val VERTEX_STROKE_WIDTH = 2.2f
+private const val HANDLE_RADIUS = 4.2f
+private const val HANDLE_STROKE_WIDTH = 2.2f
+private const val SELECTED_VERTEX_RADIUS = 10f
+private const val SELECTED_VERTEX_STROKE_WIDTH = 3f
+private const val DRAG_HALO_RADIUS = 18f
+private const val DRAG_HALO_STROKE_WIDTH = 2.6f

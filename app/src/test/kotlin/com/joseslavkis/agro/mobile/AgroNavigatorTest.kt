@@ -20,6 +20,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -162,6 +163,53 @@ class AgroNavigatorTest {
     }
 
     @Test
+    fun editFormBoundaryDraftResultReturnsToEditFormAndDistinguishesRemovalFromAbsentResult() {
+        val (navController, navigator) = buildNavigator()
+        val fieldId = FieldId.generate()
+        assertTrue(navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields))
+        assertTrue(navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(fieldId)))
+        assertTrue(navigator.navigate(AgroDestination.FieldDetail, AgroDestination.EditField.withFieldId(fieldId)))
+        assertNull(navController.currentBackStackEntry?.savedStateHandle?.get<DoubleArray>("boundaryResult"))
+        assertTrue(
+            navigator.navigate(
+                AgroDestination.EditField,
+                AgroDestination.EditFieldBoundary.withFieldId(fieldId),
+            ),
+        )
+        assertEquals(AgroDestination.EditFieldBoundary.route, navController.currentRoute())
+        val boundary =
+            requireNotNull(
+                FieldBoundary.create(
+                    listOf(
+                        GeoPoint(-37.82, -58.28),
+                        GeoPoint(-37.82, -58.27),
+                        GeoPoint(-37.81, -58.27),
+                        GeoPoint(-37.81, -58.28),
+                    ),
+                ),
+            )
+        assertTrue(navigator.backWithBoundary(AgroDestination.EditFieldBoundary, boundary))
+        assertEquals(AgroDestination.EditField.route, navController.currentRoute())
+        val editEntry = navController.currentBackStackEntry
+        val encoded = editEntry?.savedStateHandle?.get<DoubleArray>("boundaryResult")
+        assertEquals(boundary, boundaryFromEncoded(encoded))
+
+        assertTrue(
+            navigator.navigate(
+                AgroDestination.EditField,
+                AgroDestination.EditFieldBoundary.withFieldId(fieldId),
+            ),
+        )
+        assertTrue(navigator.backWithBoundary(AgroDestination.EditFieldBoundary, null))
+        assertEquals(AgroDestination.EditField.route, navController.currentRoute())
+        val removal = navController.currentBackStackEntry?.savedStateHandle?.get<DoubleArray>("boundaryResult")
+        assertNotNull(removal)
+        assertTrue(removal.isEmpty())
+        assertNull(boundaryFromEncoded(removal))
+        assertFalse(navigator.backWithBoundary(AgroDestination.EditFieldBoundary, null))
+    }
+
+    @Test
     fun savedFieldResultPopsAndStoresTheMessageOnThePreviousDestination() {
         val (navController, navigator) = buildNavigator()
         assertTrue(navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields))
@@ -286,6 +334,7 @@ class AgroNavigatorTest {
             AgroDestination.NewFieldBoundary,
             AgroDestination.FieldDetail,
             AgroDestination.EditField,
+            AgroDestination.EditFieldBoundary,
             AgroDestination.FieldBoundary,
             AgroDestination.Updates,
         ).forEach { destination ->

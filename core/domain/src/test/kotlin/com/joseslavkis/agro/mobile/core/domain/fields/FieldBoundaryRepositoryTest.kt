@@ -80,6 +80,74 @@ class FieldBoundaryRepositoryTest {
     }
 
     @Test
+    @Suppress("LongMethod")
+    fun editingValuesAndBoundaryAtomicallyPreservesIdentityDeclaredAreaAndNoOpTimes() {
+        val created = assertIs<FieldSaveResult.Saved>(createField(null, id, manualValues, t0, boundary)).field
+        val replacement =
+            assertNotNull(
+                FieldBoundary.create(
+                    listOf(GeoPoint(-37.82, -58.28), GeoPoint(-37.82, -58.27), GeoPoint(-37.81, -58.27)),
+                ),
+            )
+        val updatedValues =
+            manualValues.copy(
+                name = requireNotNull(FieldName.parse("Lote Sur")),
+                area = requireNotNull(Hectares.parse("87.42")),
+            )
+        val editAt = t0.plusSeconds(1)
+        val edited =
+            assertIs<FieldSaveResult.Saved>(
+                editFieldWithBoundary(created, id, updatedValues, replacement, editAt),
+            ).field
+        assertEquals(id, edited.id)
+        assertEquals(t0, edited.createdAt)
+        assertEquals(editAt, edited.modifiedAt)
+        assertEquals(updatedValues, FieldValues(edited.name, edited.area, edited.activities))
+        assertEquals(updatedValues.area, edited.area)
+        assertEquals(replacement, edited.boundary)
+        val retried =
+            assertIs<FieldSaveResult.Saved>(
+                editFieldWithBoundary(edited, id, updatedValues, replacement, t0.plusSeconds(5)),
+            ).field
+        assertEquals(edited, retried)
+
+        val clearAt = t0.plusSeconds(10)
+        val cleared =
+            assertIs<FieldSaveResult.Saved>(
+                editFieldWithBoundary(retried, id, updatedValues, null, clearAt),
+            ).field
+        assertNull(cleared.boundary)
+        assertEquals(updatedValues.area, cleared.area)
+        assertEquals(t0, cleared.createdAt)
+        assertEquals(clearAt, cleared.modifiedAt)
+        val clearedAgain =
+            assertIs<FieldSaveResult.Saved>(
+                editFieldWithBoundary(cleared, id, updatedValues, null, t0.plusSeconds(15)),
+            ).field
+        assertEquals(cleared, clearedAgain)
+
+        val boundaryEditAt = t0.plusSeconds(20)
+        val boundaryOnly =
+            assertIs<FieldSaveResult.Saved>(
+                editFieldWithBoundary(cleared, id, updatedValues, replacement, boundaryEditAt),
+            ).field
+        assertEquals(updatedValues.area, boundaryOnly.area)
+        assertEquals(replacement, boundaryOnly.boundary)
+        assertEquals(t0, boundaryOnly.createdAt)
+        assertEquals(boundaryEditAt, boundaryOnly.modifiedAt)
+        val boundaryRetry =
+            assertIs<FieldSaveResult.Saved>(
+                editFieldWithBoundary(boundaryOnly, id, updatedValues, replacement, t0.plusSeconds(25)),
+            ).field
+        assertEquals(boundaryOnly, boundaryRetry)
+
+        val notFound = FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
+        assertEquals(notFound, editFieldWithBoundary(null, id, updatedValues, replacement, t0))
+        val otherId = requireNotNull(FieldId.parse("field-2"))
+        assertEquals(notFound, editFieldWithBoundary(created, otherId, updatedValues, replacement, t0))
+    }
+
+    @Test
     fun boundaryOperationsRejectUnknownFieldsAndCreateConflict() {
         val notFound = FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
         assertEquals(notFound, setFieldBoundary(null, id, boundary, t0))

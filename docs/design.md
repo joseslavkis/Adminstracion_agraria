@@ -81,24 +81,45 @@ el detalle presenta el nombre como título, tarjeta de datos y `Editar`. En carg
 placeholder diferido de 250 ms y los estados de campo inexistente o error usan sello iconográfico.
 
 La delimitación se abre desde `Perímetro` en `Nuevo campo`/`Editar campo` y desde el detalle, como destino dedicado
-`Delimitar campo`/`Editar perímetro`. La pantalla combina un mapa Tinta con el borde discreto y un panel inferior
-desplazable; la acción principal de confirmación queda fija al pie (`Usar este perímetro` para un alta y `Guardar
-perímetro` para un campo existente). El resumen anuncia superficie geodésica, perímetro y cantidad de puntos, o un
-error textual si el anillo no es válido; el aviso de medición orientativa permanece visible. Los modos `Explorar`,
-`Mira`, `Toque` y `Vértice` se eligen con chips de 48 dp; `Mira` usa una cruz central y `Agregar punto en la mira`,
-`Toque` agrega tocando el mapa sin doble toque de zoom, y `Vértice` permite seleccionar un vértice o abrir la lista
-accesible de vértices para `Mover a la mira`, `Editar coordenadas` o `Eliminar vértice`. `Deshacer` revierte cambios,
-`Acercar`/`Alejar` y gestos de paneo/zoom quedan disponibles, e `Ir a coordenadas` valida latitud/longitud WGS84 sin
-geocoder. `Importar KML o GeoJSON` usa el selector nativo de Android (SAF), muestra nombre, formato, puntos, superficie
-y perímetro, y exige confirmar antes de reemplazar el borrador; los rechazos se explican con un mensaje accionable.
-`Mapa base` se puede ocultar conservando la geometría; la atribución `Mapa © OpenStreetMap` abre la licencia. El editor
-pide confirmación para descartar cambios o eliminar un perímetro guardado y bloquea la salida durante el guardado.
-En formulario y detalle, los datos de perímetro usan `BoundaryFacts` y `FieldBoundarySection`: se muestra la superficie
-medida y la declarada sin reemplazarla automáticamente; `Usar superficie medida` es una elección explícita del
-productor. El alta guarda el perímetro junto con el campo; en un campo existente, guardar el perímetro no cambia la
-superficie declarada ni la identidad, y eliminarlo conserva el campo y su área. El detalle mantiene la tarjeta liviana
-sin SDK de mapa. El borrador del editor y del formulario sobrevive la recreación de la pantalla con tamaño acotado, y
-las pruebas cubren estados vacío, inválido, importación, edición, borrado y fallos sin perder trabajo.
+`Delimitar campo`/`Editar perímetro`. El mapa ocupa la mayor parte de la pantalla; el encabezado es compacto, la
+medición permanece visible sobre el mapa y la acción principal queda fija al pie (`Cerrar perímetro`, `Usar este
+perímetro` en un alta o `Guardar perímetro` en un campo existente). La superficie geodésica, el perímetro y los puntos
+se actualizan durante el gesto como medición provisional; una geometría pendiente o inválida no se puede confirmar. El
+aviso de medición orientativa permanece visible.
+
+La interacción directa reemplaza los cuatro modos: tocar un vértice lo selecciona, arrastrarlo lo mueve y tocar un
+lado lo selecciona mostrando su punto medio virtual. Arrastrar ese manejador lo promueve a un vértice real y muestra
+los manejadores de los segmentos resultantes, sin agregar puntos al solo tocar un lado; el segmento de cierre
+participa igual. Los vértices y manejadores se dibujan con contorno oscuro y núcleo claro para contrastar sobre
+imágenes oscuras y terrenos claros. El arrastre conserva la identidad del punto hasta soltar o cancelar, y se cancela
+al aparecer un segundo dedo o por el sistema. El hit testing combina distancias en pantalla a vértices, manejadores y
+lados, prioriza vértices y manejadores, suprime manejadores demasiado cercanos, informa selecciones ambiguas y
+distingue toque de arrastre por el umbral del sistema. Un arrastre completo es una sola operación de deshacer.
+
+Los controles flotantes sobre el mapa son `Capas`, `Centrar` y `Deshacer`. El menú `Más` reúne las herramientas
+secundarias y de accesibilidad: `Mira de precisión` con `Agregar punto en la mira` y `Mover a la mira`, `Ir a
+coordenadas`, la lista de vértices, `Importar KML o GeoJSON`, y `Limpiar perímetro` o `Eliminar perímetro`; con un
+vértice seleccionado aparecen `Editar coordenadas` y `Eliminar vértice`. El selector `Mapa de fondo` ofrece satélite
+híbrido de Google como capa predeterminada, OpenStreetMap y sin mapa de fondo; cambiar de capa conserva cámara, zoom,
+selección, historial y borrador. La atribución `Imágenes © Google` o `Mapa © OpenStreetMap` permanece visible (la
+última enlaza a su licencia). Sin conexión se omite la capa raster, se muestra un aviso discreto que distingue la falta
+de red del fallo del proveedor y el borrador sigue editable. La cámara inicial restaura la última vista de delimitación
+y se ajusta a la geometría existente; las coordenadas siguen disponibles sin geocoder ni permisos de ubicación, y no
+hay seguimiento de ubicación. `Importar KML o GeoJSON` usa el selector nativo de Android (SAF), muestra nombre,
+formato, puntos, superficie y perímetro, y exige confirmar antes de reemplazar el borrador; los rechazos se explican
+con un mensaje accionable. El editor pide confirmación para descartar cambios o eliminar un perímetro guardado y
+bloquea la salida durante el guardado. El borrador y el historial acotado sobreviven a la recreación de la pantalla; la
+copia restaurada del historial se limita por cantidad total de vértices. En formulario y detalle, los datos de perímetro
+usan `BoundaryFacts` y `FieldBoundarySection`: se muestra la superficie medida y la declarada sin reemplazarla
+automáticamente; `Usar superficie medida` es una elección explícita del productor. El alta y la edición de formulario
+devuelven el perímetro como borrador cartográfico y lo guardan junto con los valores en una única transacción; el
+detalle guarda o elimina el perímetro de forma independiente sin cambiar la superficie declarada ni la identidad. El
+detalle mantiene la tarjeta liviana sin SDK de mapa; las pruebas cubren edición directa, invalidación, importación,
+recreación, guardado, descarte y fallos sin perder trabajo.
+
+En Inicio, si hay al menos un campo sin perímetro, una tarjeta Tinta anuncia la delimitación. `Ver mis campos` y
+`Más tarde` reconocen el aviso por un identificador de funcionalidad estable. La tarjeta no usa el canal ni el
+estado de los avisos de actualizaciones.
 
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación

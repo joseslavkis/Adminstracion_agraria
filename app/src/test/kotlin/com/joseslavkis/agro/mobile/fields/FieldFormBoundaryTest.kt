@@ -26,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -207,19 +208,209 @@ class FieldFormBoundaryTest {
         }
 
     @Test
-    fun existingFormIgnoresDraftBoundaryAndMapsBoundaryIntoDetailItem() =
+    fun existingFormKeepsBoundaryDraftAndMapsStoredBoundaryIntoDetailItem() =
         runTest(dispatcher) {
             val stored = fieldWithBoundary("field-1", "Lote Norte", "12,5", boundary(squarePoints))
+            val repository = FakeFieldRepository(listOf(stored))
             val form =
                 FieldFormViewModel(
-                    FakeFieldRepository(listOf(stored)),
+                    repository,
                     SavedStateHandle(),
                     stored.id,
                 )
             runCurrent()
-            form.applyDraftBoundary(boundary(otherPoints))
-            assertEquals(stored.boundary, form.uiState.value.boundary)
+            val replacement = boundary(otherPoints)
+            form.applyDraftBoundary(replacement)
+            assertEquals(replacement, form.uiState.value.boundary)
+            assertEquals(stored.boundary, form.uiState.value.baseBoundary)
+            assertTrue(form.uiState.value.isDirty)
             assertEquals(stored.boundary, stored.toListItem().boundary)
+        }
+
+    @Test
+    fun existingFormSavesBoundaryDraftOnConfirmWithoutTouchingDeclaredArea() =
+        runTest(dispatcher) {
+            val stored = fieldWithBoundary("field-1", "Lote Norte", "12,5", boundary(squarePoints))
+            val repository = FakeFieldRepository(listOf(stored))
+            val form = FieldFormViewModel(repository, SavedStateHandle(), stored.id)
+            runCurrent()
+            val replacement = boundary(otherPoints)
+            form.applyDraftBoundary(replacement)
+            assertEquals(replacement, form.uiState.value.boundary)
+            assertEquals(stored.boundary, form.uiState.value.baseBoundary)
+            assertEquals("12,5", form.uiState.value.area)
+            assertTrue(form.uiState.value.isDirty)
+            runCurrent()
+            assertEquals(stored, repository.fields().first().single())
+            assertTrue(repository.editWithBoundaryRequests.isEmpty())
+
+            form.save()
+            runCurrent()
+            val state = form.uiState.value
+            assertEquals(FieldSaveStatus.SAVED, state.saveStatus)
+            assertFalse(state.isDirty)
+            val saved = repository.fields().first().single()
+            assertEquals(stored.id, saved.id)
+            assertEquals(stored.createdAt, saved.createdAt)
+            assertEquals("Lote Norte", saved.name.value)
+            assertEquals(stored.area, saved.area)
+            assertEquals(replacement, saved.boundary)
+            assertEquals(listOf(stored.id), repository.editWithBoundaryRequests.map { it.id })
+            assertEquals(replacement, repository.editWithBoundaryRequests.single().boundary)
+            assertTrue(repository.editRequests.isEmpty())
+        }
+
+    @Test
+    fun existingFormBoundaryDraftAndRemovalAreDiscardedUntilFormConfirms() =
+        runTest(dispatcher) {
+            val stored = fieldWithBoundary("field-1", "Lote Norte", "12,5", boundary(squarePoints))
+            val repository = FakeFieldRepository(listOf(stored))
+            val form = FieldFormViewModel(repository, SavedStateHandle(), stored.id)
+            runCurrent()
+            form.applyDraftBoundary(boundary(otherPoints))
+            form.clearDraftBoundary()
+            val draft = form.uiState.value
+            assertNull(draft.boundary)
+            assertEquals(stored.boundary, draft.baseBoundary)
+            assertEquals("12,5", draft.area)
+            assertTrue(draft.isDirty)
+            runCurrent()
+            assertEquals(stored, repository.fields().first().single())
+            assertTrue(repository.editWithBoundaryRequests.isEmpty())
+
+            form.save()
+            runCurrent()
+            val state = form.uiState.value
+            assertEquals(FieldSaveStatus.SAVED, state.saveStatus)
+            assertFalse(state.isDirty)
+            val saved = repository.fields().first().single()
+            assertNull(saved.boundary)
+            assertEquals(stored.area, saved.area)
+            assertEquals(listOf(stored.id), repository.editWithBoundaryRequests.map { it.id })
+            assertNull(repository.editWithBoundaryRequests.single().boundary)
+            assertTrue(repository.editRequests.isEmpty())
+        }
+
+    @Test
+    fun existingFormBoundaryDraftPreservesDeclaredAreaUntilExplicitMeasuredChoice() =
+        runTest(dispatcher) {
+            val stored = fieldWithBoundary("field-1", "Lote Norte", "12,5", boundary(squarePoints))
+            val repository = FakeFieldRepository(listOf(stored))
+            val form = FieldFormViewModel(repository, SavedStateHandle(), stored.id)
+            runCurrent()
+            val replacement = boundary(otherPoints)
+            form.applyDraftBoundary(replacement)
+            assertEquals("12,5", form.uiState.value.area)
+            assertEquals(replacement, form.uiState.value.boundary)
+            form.save()
+            runCurrent()
+            val preserved = repository.fields().first().single()
+            assertEquals(stored.area, preserved.area)
+            assertEquals(replacement, preserved.boundary)
+
+            val choiceRepository = FakeFieldRepository(listOf(stored))
+            val choice = FieldFormViewModel(choiceRepository, SavedStateHandle(), stored.id)
+            runCurrent()
+            choice.applyDraftBoundary(replacement)
+            choice.useMeasuredArea()
+            assertEquals(replacement.area.displayText(), choice.uiState.value.area)
+            choice.save()
+            runCurrent()
+            val measured = choiceRepository.fields().first().single()
+            assertEquals(replacement.area, measured.area)
+            assertEquals(replacement, measured.boundary)
+            assertEquals(replacement, choiceRepository.editWithBoundaryRequests.single().boundary)
+        }
+
+    @Test
+    @Suppress("LongMethod")
+    fun existingFormWithUnchangedBoundaryUsesOrdinaryEditAndPreservesBoundary() =
+        runTest(dispatcher) {
+            val stored = fieldWithBoundary("field-1", "Lote Norte", "12,5", boundary(squarePoints))
+            val repository = FakeFieldRepository(listOf(stored))
+            val form = FieldFormViewModel(repository, SavedStateHandle(), stored.id)
+            runCurrent()
+            form.onNameChange("Lote Sur")
+            form.onAreaChange("14")
+            form.save()
+            runCurrent()
+            assertEquals(FieldSaveStatus.SAVED, form.uiState.value.saveStatus)
+            assertTrue(repository.editWithBoundaryRequests.isEmpty())
+            assertEquals(listOf(stored.id), repository.editRequests.map { it.id })
+            val saved = repository.fields().first().single()
+            assertEquals("Lote Sur", saved.name.value)
+            assertEquals(requireNotNull(Hectares.parse("14")), saved.area)
+            assertEquals(stored.boundary, saved.boundary)
+        }
+
+    @Test
+    fun failedAtomicBoundaryEditKeepsDraftAndStoredPerimeterForRetry() =
+        runTest(dispatcher) {
+            val stored = fieldWithBoundary("field-1", "Lote Norte", "12,5", boundary(squarePoints))
+            val repository = FakeFieldRepository(listOf(stored))
+            val form = FieldFormViewModel(repository, SavedStateHandle(), stored.id)
+            runCurrent()
+            val replacement = boundary(otherPoints)
+            form.applyDraftBoundary(replacement)
+            repository.editFailure = IOException("disk full")
+            form.save()
+            runCurrent()
+            var state = form.uiState.value
+            assertEquals(FieldSaveStatus.FAILED, state.saveStatus)
+            assertEquals(replacement, state.boundary)
+            assertTrue(state.isDirty)
+            assertEquals(stored, repository.fields().first().single())
+            assertEquals(listOf(stored.id), repository.editWithBoundaryRequests.map { it.id })
+            assertTrue(repository.editRequests.isEmpty())
+            repository.editFailure = null
+            form.save()
+            runCurrent()
+            state = form.uiState.value
+            assertEquals(FieldSaveStatus.SAVED, state.saveStatus)
+            assertEquals(
+                replacement,
+                repository
+                    .fields()
+                    .first()
+                    .single()
+                    .boundary,
+            )
+            assertEquals(listOf(stored.id, stored.id), repository.editWithBoundaryRequests.map { it.id })
+            assertTrue(repository.editRequests.isEmpty())
+        }
+
+    @Test
+    fun editBoundaryDraftAndRemovalSurviveRecreationWithoutPersisting() =
+        runTest(dispatcher) {
+            val storedBoundary = boundary(squarePoints)
+            val stored = fieldWithBoundary("field-1", "Lote Norte", "12,5", storedBoundary)
+            val repository = FakeFieldRepository(listOf(stored))
+            val saved = SavedStateHandle()
+            val first = FieldFormViewModel(repository, saved, stored.id)
+            runCurrent()
+            val replacement = boundary(otherPoints)
+            first.applyDraftBoundary(replacement)
+            assertEquals(replacement, first.uiState.value.boundary)
+            val restored = FieldFormViewModel(repository, saved.restoredCopy(), stored.id)
+            runCurrent()
+            val restoredState = restored.uiState.value
+            assertEquals(replacement, restoredState.boundary)
+            assertEquals(storedBoundary, restoredState.baseBoundary)
+            assertTrue(restoredState.isDirty)
+            assertEquals(stored, repository.fields().first().single())
+
+            val removalHandle = SavedStateHandle()
+            val removal = FieldFormViewModel(repository, removalHandle, stored.id)
+            runCurrent()
+            removal.clearDraftBoundary()
+            assertNull(removal.uiState.value.boundary)
+            val restoredRemoval = FieldFormViewModel(repository, removalHandle.restoredCopy(), stored.id)
+            runCurrent()
+            val removalState = restoredRemoval.uiState.value
+            assertNull(removalState.boundary)
+            assertEquals(storedBoundary, removalState.baseBoundary)
+            assertTrue(removalState.isDirty)
+            assertEquals(stored, repository.fields().first().single())
         }
 
     private fun SavedStateHandle.restoredCopy(): SavedStateHandle {
