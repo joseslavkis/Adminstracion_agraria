@@ -49,6 +49,7 @@ import kotlinx.coroutines.flow.stateIn
 data class HomeSummary(
     val fieldCount: Int,
     val totalArea: Hectares,
+    val containsUndelimitedFields: Boolean = false,
 )
 
 class HomeViewModel(
@@ -64,7 +65,7 @@ class HomeViewModel(
                 } else {
                     try {
                         val total = fields.asSequence().map { it.area }.reduce(Hectares::plus)
-                        LoadState.Content(HomeSummary(fields.size, total))
+                        LoadState.Content(HomeSummary(fields.size, total, fields.any { it.boundary == null }))
                     } catch (_: ArithmeticException) {
                         LoadState.Error
                     }
@@ -116,6 +117,7 @@ fun HomeScreen(
 
             is LoadState.Content -> {
                 HomeSummaryCard(current.value)
+                if (current.value.containsUndelimitedFields) BoundaryDiscoveryNotice(onOpenFields)
                 AgroPrimaryButton(
                     stringResource(R.string.action_add_field),
                     onAddField,

@@ -3,21 +3,29 @@ package com.joseslavkis.agro.mobile.fields
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 enum class BoundaryEditorLoadStatus { LOADING, READY, NOT_FOUND, ERROR }
+
+enum class BoundaryNotice { AMBIGUOUS_TARGET, MAX_VERTICES }
 
 private const val MIN_POLYGON_VERTICES = 3
 
@@ -27,102 +35,212 @@ data class BoundaryImportPreview(
     val boundary: FieldBoundary,
 )
 
+/** Geometry shown while dragging. It is provisional and never persisted. */
+data class BoundaryDragPreview(
+    val target: BoundaryHit.DragTarget,
+    val vertices: List<GeoPoint>,
+    val area: Hectares?,
+    val version: Long,
+) {
+    val vertexIndex: Int
+        get() = target.vertexIndex
+}
+
 data class BoundaryEditorUiState(
     val loadStatus: BoundaryEditorLoadStatus = BoundaryEditorLoadStatus.LOADING,
-    val mode: BoundaryEditorMode = BoundaryEditorMode.EXPLORE,
     val vertices: List<GeoPoint> = emptyList(),
+    val drawing: Boolean = true,
     val boundary: FieldBoundary? = null,
+    val validating: Boolean = false,
+    val validationFailed: Boolean = false,
+    val drag: BoundaryDragPreview? = null,
     val selectedVertex: Int? = null,
+    val selectedEdges: List<Int> = emptyList(),
+    val crosshair: Boolean = false,
     val canUndo: Boolean = false,
     val isDirty: Boolean = false,
-    val showBaseMap: Boolean = true,
     val fitRevision: Int = 0,
     val camera: BoundaryEditorCamera = BoundaryEditorCamera.Default,
     val hasStoredBoundary: Boolean = false,
     val saving: Boolean = false,
     val saveFailed: Boolean = false,
     val saved: Boolean = false,
+    val notice: BoundaryNotice? = null,
     val importPreview: BoundaryImportPreview? = null,
     val importError: BoundaryImportProblem? = null,
 ) {
+    val displayVertices: List<GeoPoint>
+        get() = drag?.vertices ?: vertices
+
     val canAddVertex: Boolean
-        get() = loadStatus == BoundaryEditorLoadStatus.READY && vertices.size < FieldBoundary.MAX_VERTICES
+        get() =
+            loadStatus == BoundaryEditorLoadStatus.READY && !saving && drag == null &&
+                vertices.size < FieldBoundary.MAX_VERTICES
 
     val atMaxVertices: Boolean
         get() = vertices.size >= FieldBoundary.MAX_VERTICES
 
     val invalidShape: Boolean
-        get() = vertices.size >= MIN_POLYGON_VERTICES && boundary == null
+        get() = drag == null && validationFailed && vertices.size >= MIN_POLYGON_VERTICES
+
+    val validatingShape: Boolean
+        get() = drag == null && validating
+
+    val measuredArea: Hectares?
+        get() = drag?.area ?: boundary?.area
+
+    val canClose: Boolean
+        get() =
+            loadStatus == BoundaryEditorLoadStatus.READY && drawing && boundary != null &&
+                vertices.size >= MIN_POLYGON_VERTICES && !validating && drag == null && !saving
 
     val canConfirm: Boolean
-        get() = loadStatus == BoundaryEditorLoadStatus.READY && boundary != null && !saving
+        get() =
+            loadStatus == BoundaryEditorLoadStatus.READY && !drawing && boundary != null &&
+                !validating && drag == null && !saving
 }
 
-@Suppress("TooManyFunctions") // One action per editor gesture keeps the draft state cohesive.
+// One cohesive draft state machine: gestures, validation, persistence and history.
+@Suppress("TooManyFunctions", "LargeClass")
 class FieldBoundaryEditorViewModel(
     private val repository: FieldRepository,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val fieldId: FieldId? = null,
     initialBoundary: FieldBoundary? = null,
+    private val calculationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     val isExisting: Boolean = fieldId != null
 
-    private val originalVertices =
-        if (fieldId == null) {
-            initialBoundary?.vertices.orEmpty()
-        } else {
-            emptyList()
-        }
-    private var currentOriginalVertices: List<GeoPoint> = originalVertices
-    private val undoStack = ArrayDeque<List<GeoPoint>>()
+    private var currentOriginalVertices: List<GeoPoint> =
+        if (fieldId == null) initialBoundary?.vertices.orEmpty() else emptyList()
+    private val undoStack = ArrayDeque<BoundarySnapshot>()
+    private var dragSession: DragSession? = null
+    private var geometryRevision = 0L
+    private var previewSequence = 0L
+    private var persistedHistoryCount = 0
+    private var validationJob: Job? = null
+    private val previewRequests = Channel<PreviewRequest>(Channel.CONFLATED)
     private val _uiState: MutableStateFlow<BoundaryEditorUiState>
     val uiState: StateFlow<BoundaryEditorUiState>
 
     init {
         val persisted = readPersistedState()
-        val initial =
-            if (fieldId == null) {
-                val vertices = persisted.vertices ?: originalVertices
-                BoundaryEditorUiState(
-                    loadStatus = BoundaryEditorLoadStatus.READY,
-                    mode = persisted.mode,
-                    showBaseMap = persisted.showBaseMap,
-                    camera = persisted.camera,
-                    selectedVertex = persisted.selected,
-                    fitRevision = if (vertices.isNotEmpty()) 1 else 0,
-                    hasStoredBoundary = false,
-                ).withVertices(vertices, persisted.selected)
-            } else {
-                BoundaryEditorUiState(
-                    loadStatus = BoundaryEditorLoadStatus.LOADING,
-                    mode = persisted.mode,
-                    showBaseMap = persisted.showBaseMap,
-                    camera = persisted.camera,
-                    selectedVertex = persisted.selected,
-                )
-            }
+        undoStack.addAll(persisted.history)
+        persistedHistoryCount = persisted.history.size
+        val initial = initialState(persisted, initialBoundary)
         _uiState = MutableStateFlow(initial)
         uiState = _uiState.asStateFlow()
-        if (fieldId != null) {
-            observeField(fieldId, persisted.vertices)
-        } else {
-            persistState()
-        }
+        observePreviewRequests()
+        if (initial.validating) scheduleValidation(initial.vertices)
+        if (fieldId == null) persistState() else observeField(fieldId, persisted)
     }
 
     fun addVertex(point: GeoPoint) {
         val current = _uiState.value
-        if (!current.canAddVertex || current.saving || !point.isValidCoordinate()) return
-        pushHistory(current.vertices)
-        applyVertices(current.vertices + point, selected = null)
+        val ready = current.loadStatus == BoundaryEditorLoadStatus.READY && !current.saving && current.drag == null
+        val appends = ready && point.isValidCoordinate() && current.vertices.lastOrNull() != point
+        when {
+            !appends -> {
+                // Not ready, invalid coordinate or a repeated tap on the last point.
+            }
+
+            current.vertices.size >= FieldBoundary.MAX_VERTICES -> {
+                updateState(current.copy(notice = BoundaryNotice.MAX_VERTICES))
+            }
+
+            else -> {
+                commitGeometry(GeometryChange(vertices = current.vertices + point, drawing = current.drawing))
+            }
+        }
+    }
+
+    fun closeShape() {
+        val current = _uiState.value
+        if (!current.canClose) return
+        pushHistory(current.snapshot())
+        updateState(
+            current.copy(
+                drawing = false,
+                selectedVertex = null,
+                selectedEdges = emptyList(),
+                notice = null,
+            ),
+        )
+    }
+
+    fun undo() {
+        val current = _uiState.value
+        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drag != null) return
+        val previous = undoStack.removeLastOrNull() ?: return
+        validationJob?.cancel()
+        geometryRevision++
+        val closed = !previous.drawing && previous.vertices.size >= MIN_POLYGON_VERTICES
+        val validates = previous.vertices.size >= MIN_POLYGON_VERTICES
+        updateState(
+            current.copy(
+                vertices = previous.vertices,
+                drawing = !closed,
+                boundary = null,
+                validating = validates,
+                validationFailed = false,
+                drag = null,
+                selectedVertex = null,
+                selectedEdges = emptyList(),
+                canUndo = undoStack.isNotEmpty(),
+                isDirty = previous.vertices != currentOriginalVertices,
+                saveFailed = false,
+                saved = false,
+                notice = null,
+                importPreview = null,
+                importError = null,
+            ),
+        )
+        persistHistory()
+        if (validates) scheduleValidation(previous.vertices)
+    }
+
+    fun clearVertices() {
+        val current = _uiState.value
+        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drag != null) return
+        if (current.vertices.isEmpty() && current.drawing) return
+        commitGeometry(GeometryChange(vertices = emptyList(), drawing = true))
     }
 
     fun selectVertex(index: Int?) {
         val current = _uiState.value
-        if (current.loadStatus != BoundaryEditorLoadStatus.READY) return
+        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drag != null) return
         val selected = index?.takeIf { it in current.vertices.indices }
-        if (selected == current.selectedVertex) return
-        updateState(current.copy(selectedVertex = selected))
+        val edges = if (selected == null) current.selectedEdges else emptyList()
+        if (selected == current.selectedVertex && edges == current.selectedEdges && current.notice == null) return
+        updateState(current.copy(selectedVertex = selected, selectedEdges = edges, notice = null))
+    }
+
+    fun selectEdges(edges: List<Int>) {
+        val current = _uiState.value
+        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drag != null) return
+        val selected = if (current.drawing) emptyList() else edges.distinct().filter { it in current.vertices.indices }
+        if (selected == current.selectedEdges && current.selectedVertex == null && current.notice == null) return
+        updateState(current.copy(selectedVertex = null, selectedEdges = selected, notice = null))
+    }
+
+    fun clearSelection() {
+        val current = _uiState.value
+        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drag != null) return
+        if (current.selectedVertex == null && current.selectedEdges.isEmpty() && current.notice == null) return
+        updateState(current.copy(selectedVertex = null, selectedEdges = emptyList(), notice = null))
+    }
+
+    fun reportNotice(notice: BoundaryNotice?) {
+        val current = _uiState.value
+        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drag != null) return
+        if (current.notice == notice) return
+        updateState(current.copy(notice = notice))
+    }
+
+    fun setCrosshair(active: Boolean) {
+        val current = _uiState.value
+        if (current.saving || current.crosshair == active) return
+        updateState(current.copy(crosshair = active, notice = null))
     }
 
     fun moveSelectedVertex(point: GeoPoint) {
@@ -135,52 +253,86 @@ class FieldBoundaryEditorViewModel(
         point: GeoPoint,
     ) {
         val current = _uiState.value
-        if (current.saving || index !in current.vertices.indices || !point.isValidCoordinate()) return
+        val editable =
+            current.loadStatus == BoundaryEditorLoadStatus.READY && !current.saving && current.drag == null
+        if (!editable || index !in current.vertices.indices || !point.isValidCoordinate()) return
         if (current.vertices[index] == point) return
-        pushHistory(current.vertices)
-        val next = current.vertices.toMutableList()
-        next[index] = point
-        applyVertices(next, selected = index)
+        val next = current.vertices.toMutableList().apply { set(index, point) }
+        commitGeometry(GeometryChange(vertices = next, drawing = current.drawing, selectedVertex = index))
     }
 
     fun deleteSelectedVertex() {
         val current = _uiState.value
-        val index = current.selectedVertex ?: return
-        if (current.saving || index !in current.vertices.indices) return
-        pushHistory(current.vertices)
-        val next = current.vertices.toMutableList()
-        next.removeAt(index)
-        applyVertices(next, selected = null)
+        val editable =
+            current.loadStatus == BoundaryEditorLoadStatus.READY && !current.saving && current.drag == null
+        val index = current.selectedVertex?.takeIf { editable && it in current.vertices.indices } ?: return
+        val remaining = current.vertices.toMutableList().apply { removeAt(index) }
+        commitGeometry(GeometryChange(vertices = remaining, drawing = current.drawing))
     }
 
-    fun clearVertices() {
+    fun startDrag(target: BoundaryHit.DragTarget) {
         val current = _uiState.value
-        if (current.saving || current.vertices.isEmpty()) return
-        pushHistory(current.vertices)
-        applyVertices(emptyList(), selected = null)
+        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drawing) return
+        val valid =
+            when (target) {
+                is BoundaryHit.Vertex -> {
+                    target.index in current.vertices.indices
+                }
+
+                is BoundaryHit.Midpoint -> {
+                    target.edge in current.vertices.indices && current.vertices.size < FieldBoundary.MAX_VERTICES
+                }
+            }
+        if (!valid || dragSession != null) return
+        dragSession = DragSession(current.vertices, target)
+        if (current.notice != null) _uiState.value = current.copy(notice = null)
     }
 
-    fun undo() {
+    fun updateDrag(point: GeoPoint) {
+        val session = dragSession
+        val moved =
+            if (session != null && point.isValidCoordinate()) {
+                moveBoundaryPoint(session.original, session.target, point)
+            } else {
+                null
+            }
+        if (session == null || moved == null) return
         val current = _uiState.value
-        if (current.saving) return
-        val previous = undoStack.removeLastOrNull() ?: return
-        applyVertices(previous, selected = null)
+        val preview = current.drag ?: BoundaryDragPreview(session.target, session.original, current.boundary?.area, 0L)
+        if (moved == preview.vertices) return
+        val next = preview.copy(vertices = moved, version = ++previewSequence)
+        _uiState.value = current.copy(drag = next)
+        previewRequests.trySend(PreviewRequest(next.version, moved))
     }
 
-    fun changeMode(mode: BoundaryEditorMode) {
+    fun finishDrag(point: GeoPoint) {
+        val session = dragSession ?: return
+        dragSession = null
         val current = _uiState.value
-        if (current.saving || mode == current.mode) return
-        updateState(
-            current.copy(
-                mode = mode,
-                selectedVertex = if (mode == BoundaryEditorMode.VERTEX) current.selectedVertex else null,
+        val preview = current.drag
+        val moved =
+            point.takeIf(GeoPoint::isValidCoordinate)?.let {
+                moveBoundaryPoint(session.original, session.target, it)
+            }
+        if (moved == null || moved == session.original) {
+            if (preview != null) _uiState.value = current.copy(drag = null)
+            return
+        }
+        if (preview != null) _uiState.value = current.copy(drag = null)
+        commitGeometry(
+            GeometryChange(
+                vertices = moved,
+                drawing = current.drawing,
+                selectedVertex = session.target.vertexIndex,
+                selectedEdges = session.target.resultingEdges(),
             ),
         )
     }
 
-    fun toggleBaseMap() {
+    fun cancelDrag() {
+        dragSession = null
         val current = _uiState.value
-        updateState(current.copy(showBaseMap = !current.showBaseMap))
+        if (current.drag != null) _uiState.value = current.copy(drag = null)
     }
 
     fun previewImport(
@@ -222,26 +374,22 @@ class FieldBoundaryEditorViewModel(
     fun confirmImport() {
         val current = _uiState.value
         val preview = current.importPreview ?: return
-        if (current.saving) return
-        pushHistory(current.vertices)
-        val next =
-            applyVerticesState(
-                current.copy(
-                    importPreview = null,
-                    importError = null,
-                    mode = BoundaryEditorMode.VERTEX,
-                ),
-                preview.boundary.vertices,
-                selected = null,
+        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drag != null) return
+        dragSession = null
+        commitGeometry(
+            GeometryChange(
+                vertices = preview.boundary.vertices,
+                drawing = false,
+                knownBoundary = preview.boundary,
                 fitIncrement = 1,
-            )
-        updateState(next)
+            ),
+        )
     }
 
     fun saveExisting() {
         val id = fieldId
         val current = _uiState.value
-        if (id == null || current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving) return
+        if (id == null || current.loadStatus != BoundaryEditorLoadStatus.READY || !current.canConfirm) return
         val boundary = current.boundary ?: return
         updateState(current.copy(saving = true, saveFailed = false, saved = false))
         viewModelScope.launch {
@@ -259,21 +407,40 @@ class FieldBoundaryEditorViewModel(
     fun clearExisting() {
         val id = fieldId ?: return
         val current = _uiState.value
-        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || !current.hasStoredBoundary) return
+        val allowed =
+            current.loadStatus == BoundaryEditorLoadStatus.READY && !current.saving && current.drag == null &&
+                current.hasStoredBoundary
+        if (!allowed) return
         updateState(current.copy(saving = true, saveFailed = false, saved = false))
         viewModelScope.launch {
             val cleared = persistBoundary { repository.clearBoundary(id) }
             val latest = _uiState.value
             if (cleared) {
+                validationJob?.cancel()
+                geometryRevision++
                 currentOriginalVertices = emptyList()
                 undoStack.clear()
-                val cleared =
-                    applyVerticesState(
-                        latest.copy(saving = false, hasStoredBoundary = false),
-                        emptyList(),
-                        selected = null,
-                    ).copy(saved = true)
-                updateState(cleared)
+                persistHistory()
+                updateState(
+                    latest.copy(
+                        saving = false,
+                        saved = true,
+                        hasStoredBoundary = false,
+                        vertices = emptyList(),
+                        drawing = true,
+                        boundary = null,
+                        validating = false,
+                        validationFailed = false,
+                        drag = null,
+                        selectedVertex = null,
+                        selectedEdges = emptyList(),
+                        notice = null,
+                        isDirty = false,
+                        canUndo = false,
+                        importPreview = null,
+                        importError = null,
+                    ),
+                )
             } else {
                 updateState(latest.copy(saving = false, saveFailed = true))
             }
@@ -301,9 +468,55 @@ class FieldBoundaryEditorViewModel(
         savedStateHandle[KEY_CAMERA_ZOOM] = camera.zoom
     }
 
+    private fun initialState(
+        persisted: PersistedEditor,
+        initialBoundary: FieldBoundary?,
+    ): BoundaryEditorUiState {
+        if (fieldId != null) {
+            return BoundaryEditorUiState(
+                loadStatus = BoundaryEditorLoadStatus.LOADING,
+                drawing = persisted.drawing ?: true,
+                camera = persisted.camera,
+                crosshair = persisted.crosshair,
+            )
+        }
+        val vertices = persisted.vertices ?: initialBoundary?.vertices.orEmpty()
+        val known = initialBoundary?.takeIf { it.vertices == vertices }
+        val drawing = vertices.size < MIN_POLYGON_VERTICES || (persisted.drawing ?: (initialBoundary == null))
+        return BoundaryEditorUiState(
+            loadStatus = BoundaryEditorLoadStatus.READY,
+            vertices = vertices,
+            drawing = drawing,
+            boundary = known,
+            validating = vertices.size >= MIN_POLYGON_VERTICES && known == null,
+            selectedVertex = persisted.selected?.takeIf { it in vertices.indices },
+            selectedEdges = if (drawing) emptyList() else persisted.selectedEdges.filter { it in vertices.indices },
+            crosshair = persisted.crosshair,
+            canUndo = undoStack.isNotEmpty(),
+            isDirty = vertices != currentOriginalVertices,
+            fitRevision = if (vertices.isNotEmpty()) 1 else 0,
+            camera = persisted.camera,
+        )
+    }
+
+    private fun observePreviewRequests() {
+        viewModelScope.launch(calculationDispatcher) {
+            for (request in previewRequests) {
+                val area = runCatching { FieldBoundary.estimateArea(request.vertices) }.getOrNull()
+                withContext(Dispatchers.Main.immediate) {
+                    val current = _uiState.value
+                    val drag = current.drag
+                    if (drag != null && drag.version == request.version) {
+                        _uiState.value = current.copy(drag = drag.copy(area = area))
+                    }
+                }
+            }
+        }
+    }
+
     private fun observeField(
         id: FieldId,
-        restoredDraft: List<GeoPoint>?,
+        persisted: PersistedEditor,
     ) {
         viewModelScope.launch {
             repository
@@ -319,58 +532,112 @@ class FieldBoundaryEditorViewModel(
                         _uiState.value = current.copy(loadStatus = BoundaryEditorLoadStatus.NOT_FOUND)
                         return@collect
                     }
-                    currentOriginalVertices = field.boundary?.vertices.orEmpty()
-                    val vertices = restoredDraft ?: field.boundary?.vertices.orEmpty()
-                    val ready =
-                        current
-                            .copy(
-                                loadStatus = BoundaryEditorLoadStatus.READY,
-                                fitRevision = if (vertices.isNotEmpty()) 1 else 0,
-                                hasStoredBoundary = field.boundary != null,
-                            ).withVertices(vertices, current.selectedVertex)
-                    updateState(ready)
+                    applyLoadedField(field, persisted, current)
                 }
         }
     }
 
-    private fun applyVertices(
-        vertices: List<GeoPoint>,
-        selected: Int?,
+    @Suppress("LongMethod") // A loaded field derives every draft flag from the same repository snapshot.
+    private fun applyLoadedField(
+        field: Field,
+        persisted: PersistedEditor,
+        current: BoundaryEditorUiState,
     ) {
-        val next = applyVerticesState(_uiState.value, vertices, selected)
-        updateState(next)
+        currentOriginalVertices = field.boundary?.vertices.orEmpty()
+        val vertices = persisted.vertices ?: field.boundary?.vertices.orEmpty()
+        val known = field.boundary?.takeIf { it.vertices == vertices }
+        val storedDrawing = field.boundary == null
+        val drawing = if (vertices.size < MIN_POLYGON_VERTICES) true else (persisted.drawing ?: storedDrawing)
+        val ready =
+            current.copy(
+                loadStatus = BoundaryEditorLoadStatus.READY,
+                vertices = vertices,
+                drawing = drawing,
+                boundary = known,
+                validating = vertices.size >= MIN_POLYGON_VERTICES && known == null,
+                validationFailed = false,
+                drag = null,
+                selectedVertex = persisted.selected?.takeIf { it in vertices.indices },
+                selectedEdges = if (drawing) emptyList() else persisted.selectedEdges.filter { it in vertices.indices },
+                canUndo = undoStack.isNotEmpty(),
+                isDirty = vertices != currentOriginalVertices,
+                fitRevision = if (vertices.isNotEmpty()) 1 else 0,
+                hasStoredBoundary = field.boundary != null,
+                notice = null,
+                importPreview = null,
+                importError = null,
+            )
+        updateState(ready)
+        if (ready.validating) scheduleValidation(vertices)
     }
 
-    private fun BoundaryEditorUiState.withVertices(
-        vertices: List<GeoPoint>,
-        selected: Int?,
-    ): BoundaryEditorUiState =
-        copy(
-            vertices = vertices,
-            boundary = FieldBoundary.create(vertices),
-            selectedVertex = selected?.takeIf { it in vertices.indices },
-            canUndo = undoStack.isNotEmpty(),
-            isDirty = vertices != currentOriginalVertices,
+    private fun commitGeometry(change: GeometryChange) {
+        val vertices = change.vertices
+        val current = _uiState.value
+        validationJob?.cancel()
+        geometryRevision++
+        pushHistory(current.snapshot())
+        val closed = !(change.drawing || vertices.size < MIN_POLYGON_VERTICES)
+        val known = change.knownBoundary?.takeIf { it.vertices == vertices }
+        val validates = vertices.size >= MIN_POLYGON_VERTICES && known == null
+        updateState(
+            current.copy(
+                vertices = vertices,
+                drawing = !closed,
+                boundary = known,
+                validating = validates,
+                validationFailed = false,
+                drag = null,
+                selectedVertex = change.selectedVertex?.takeIf { it in vertices.indices },
+                selectedEdges =
+                    if (closed) {
+                        change.selectedEdges.distinct().filter { it in vertices.indices }
+                    } else {
+                        emptyList()
+                    },
+                canUndo = undoStack.isNotEmpty(),
+                isDirty = vertices != currentOriginalVertices,
+                fitRevision = current.fitRevision + change.fitIncrement,
+                saveFailed = false,
+                saved = false,
+                notice = null,
+                importPreview = null,
+                importError = null,
+            ),
         )
+        if (_uiState.value.validating) scheduleValidation(vertices)
+    }
 
-    private fun applyVerticesState(
-        state: BoundaryEditorUiState,
-        vertices: List<GeoPoint>,
-        selected: Int?,
-        fitIncrement: Int = 0,
-    ): BoundaryEditorUiState =
-        state.withVertices(vertices, selected).copy(
-            fitRevision = state.fitRevision + fitIncrement,
-            saveFailed = false,
-            saved = false,
-        )
+    private fun scheduleValidation(vertices: List<GeoPoint>) {
+        validationJob?.cancel()
+        val revision = ++geometryRevision
+        _uiState.value = _uiState.value.copy(boundary = null, validating = true, validationFailed = false)
+        validationJob =
+            viewModelScope.launch(calculationDispatcher) {
+                val result = runCatching { FieldBoundary.create(vertices) }.getOrNull()
+                withContext(Dispatchers.Main.immediate) {
+                    if (revision != geometryRevision) return@withContext
+                    val current = _uiState.value
+                    updateState(
+                        current.copy(
+                            boundary = result,
+                            validating = false,
+                            validationFailed = result == null && current.vertices.size >= MIN_POLYGON_VERTICES,
+                        ),
+                    )
+                }
+            }
+    }
 
-    private fun pushHistory(vertices: List<GeoPoint>) {
-        undoStack.addLast(vertices)
+    private fun pushHistory(snapshot: BoundarySnapshot) {
+        undoStack.addLast(snapshot)
         while (undoStack.size > MAX_UNDO_STEPS) {
             undoStack.removeFirst()
         }
+        persistHistory()
     }
+
+    private fun BoundaryEditorUiState.snapshot(): BoundarySnapshot = BoundarySnapshot(vertices, drawing)
 
     private fun updateState(state: BoundaryEditorUiState) {
         _uiState.value = state
@@ -379,37 +646,88 @@ class FieldBoundaryEditorViewModel(
 
     private fun persistState() {
         val state = _uiState.value
-        savedStateHandle[KEY_MODE] = state.mode.name
         savedStateHandle[KEY_SELECTED] = state.selectedVertex ?: NO_SELECTION
-        savedStateHandle[KEY_SHOW_BASE] = state.showBaseMap
-        savedStateHandle[KEY_CAMERA_LATITUDE] = state.camera.latitude
-        savedStateHandle[KEY_CAMERA_LONGITUDE] = state.camera.longitude
-        savedStateHandle[KEY_CAMERA_ZOOM] = state.camera.zoom
-        if (state.loadStatus == BoundaryEditorLoadStatus.READY) {
-            savedStateHandle[KEY_VERTICES] = encodePoints(state.vertices)
+        savedStateHandle[KEY_SELECTED_EDGES] = state.selectedEdges.toIntArray()
+        savedStateHandle[KEY_CROSSHAIR] = state.crosshair
+        if (state.loadStatus != BoundaryEditorLoadStatus.READY) return
+        savedStateHandle[KEY_VERTICES] = encodePoints(state.vertices)
+        savedStateHandle[KEY_DRAWING] = state.drawing
+    }
+
+    private fun persistHistory() {
+        val kept = boundedHistory(undoStack.toList())
+        kept.forEachIndexed { index, snapshot ->
+            savedStateHandle[historyVerticesKey(index)] = encodePoints(snapshot.vertices)
+            savedStateHandle[historyDrawingKey(index)] = snapshot.drawing
         }
+        for (index in kept.size until persistedHistoryCount) {
+            savedStateHandle.remove<DoubleArray>(historyVerticesKey(index))
+            savedStateHandle.remove<Boolean>(historyDrawingKey(index))
+        }
+        savedStateHandle[KEY_HISTORY_COUNT] = kept.size
+        persistedHistoryCount = kept.size
+    }
+
+    private fun boundedHistory(snapshots: List<BoundarySnapshot>): List<BoundarySnapshot> {
+        val kept = mutableListOf<BoundarySnapshot>()
+        var total = 0
+        for (snapshot in snapshots.asReversed()) {
+            if (kept.isNotEmpty() && total + snapshot.vertices.size > MAX_RESTORED_HISTORY_VERTICES) break
+            kept.add(snapshot)
+            total += snapshot.vertices.size
+        }
+        return kept.asReversed()
     }
 
     private fun readPersistedState(): PersistedEditor {
-        val mode =
-            savedStateHandle.get<String>(KEY_MODE)?.let { raw ->
-                BoundaryEditorMode.entries.firstOrNull { it.name == raw }
-            } ?: BoundaryEditorMode.EXPLORE
         val selected = savedStateHandle.get<Int>(KEY_SELECTED)?.takeIf { it >= 0 }
-        val showBaseMap = savedStateHandle.get<Boolean>(KEY_SHOW_BASE) ?: true
-        val camera =
-            restoredCamera(
-                savedStateHandle.get<Double>(KEY_CAMERA_LATITUDE),
-                savedStateHandle.get<Double>(KEY_CAMERA_LONGITUDE),
-                savedStateHandle.get<Double>(KEY_CAMERA_ZOOM),
-            )
+        val selectedEdges = savedStateHandle.get<IntArray>(KEY_SELECTED_EDGES)?.toList().orEmpty()
+        val drawing = savedStateHandle.get<Boolean>(KEY_DRAWING)
         val vertices =
             if (savedStateHandle.contains(KEY_VERTICES)) {
                 decodePoints(savedStateHandle.get<DoubleArray>(KEY_VERTICES))
             } else {
                 null
             }
-        return PersistedEditor(vertices, mode, selected, showBaseMap, camera)
+        return PersistedEditor(
+            vertices = vertices,
+            drawing = drawing,
+            selected = selected,
+            selectedEdges = selectedEdges,
+            crosshair = savedStateHandle.get<Boolean>(KEY_CROSSHAIR) ?: false,
+            camera =
+                restoredCamera(
+                    savedStateHandle.get<Double>(KEY_CAMERA_LATITUDE),
+                    savedStateHandle.get<Double>(KEY_CAMERA_LONGITUDE),
+                    savedStateHandle.get<Double>(KEY_CAMERA_ZOOM),
+                ),
+            history = readHistory(),
+        )
+    }
+
+    private fun readHistory(): List<BoundarySnapshot> {
+        val count = savedStateHandle.get<Int>(KEY_HISTORY_COUNT) ?: 0
+        val candidates =
+            (0 until count).mapNotNull { index ->
+                val decoded = decodePoints(savedStateHandle.get<DoubleArray>(historyVerticesKey(index)))
+                val vertices = decoded?.takeIf { points -> points.all { it.isValidCoordinate() } }
+                vertices?.let { points ->
+                    val drawing = savedStateHandle.get<Boolean>(historyDrawingKey(index)) ?: false
+                    BoundarySnapshot(points, drawing) to points.size
+                }
+            }
+        val restored = mutableListOf<BoundarySnapshot>()
+        var total = 0
+        var withinBudget = true
+        candidates.forEach { (snapshot, size) ->
+            if (withinBudget && (restored.isEmpty() || total + size <= MAX_RESTORED_HISTORY_VERTICES)) {
+                restored.add(snapshot)
+                total += size
+            } else {
+                withinBudget = false
+            }
+        }
+        return restored
     }
 
     private fun restoredCamera(
@@ -436,23 +754,57 @@ class FieldBoundaryEditorViewModel(
 
     private data class PersistedEditor(
         val vertices: List<GeoPoint>?,
-        val mode: BoundaryEditorMode,
+        val drawing: Boolean?,
         val selected: Int?,
-        val showBaseMap: Boolean,
+        val selectedEdges: List<Int>,
+        val crosshair: Boolean,
         val camera: BoundaryEditorCamera,
+        val history: List<BoundarySnapshot>,
+    )
+
+    private data class BoundarySnapshot(
+        val vertices: List<GeoPoint>,
+        val drawing: Boolean,
+    )
+
+    private data class GeometryChange(
+        val vertices: List<GeoPoint>,
+        val drawing: Boolean,
+        val selectedVertex: Int? = null,
+        val selectedEdges: List<Int> = emptyList(),
+        val knownBoundary: FieldBoundary? = null,
+        val fitIncrement: Int = 0,
+    )
+
+    private data class DragSession(
+        val original: List<GeoPoint>,
+        val target: BoundaryHit.DragTarget,
+    )
+
+    private data class PreviewRequest(
+        val version: Long,
+        val vertices: List<GeoPoint>,
     )
 
     private companion object {
         const val MAX_UNDO_STEPS = 20
+        const val MAX_RESTORED_HISTORY_VERTICES = 12_000
         const val NO_SELECTION = -1
         const val CAMERA_EPSILON = 1e-7
         const val ZOOM_EPSILON = 1e-4
         const val KEY_VERTICES = "boundaryEditor.vertices"
-        const val KEY_MODE = "boundaryEditor.mode"
+        const val KEY_DRAWING = "boundaryEditor.drawing"
         const val KEY_SELECTED = "boundaryEditor.selected"
-        const val KEY_SHOW_BASE = "boundaryEditor.showBaseMap"
+        const val KEY_SELECTED_EDGES = "boundaryEditor.selectedEdges"
+        const val KEY_CROSSHAIR = "boundaryEditor.crosshair"
+        const val KEY_HISTORY_COUNT = "boundaryEditor.history.count"
         const val KEY_CAMERA_LATITUDE = "boundaryEditor.camera.latitude"
         const val KEY_CAMERA_LONGITUDE = "boundaryEditor.camera.longitude"
         const val KEY_CAMERA_ZOOM = "boundaryEditor.camera.zoom"
+        const val HISTORY_PREFIX = "boundaryEditor.history."
+
+        fun historyVerticesKey(index: Int): String = "$HISTORY_PREFIX$index.vertices"
+
+        fun historyDrawingKey(index: Int): String = "$HISTORY_PREFIX$index.drawing"
     }
 }

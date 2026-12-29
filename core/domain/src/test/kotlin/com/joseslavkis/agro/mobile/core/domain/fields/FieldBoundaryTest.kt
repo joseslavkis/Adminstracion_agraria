@@ -79,4 +79,20 @@ class FieldBoundaryTest {
         draft.clear()
         assertEquals(rectangle, boundary.vertices)
     }
+
+    @Test
+    fun `provisional area uses the same geodesic measurement and closure as create`() {
+        val exact = assertNotNull(FieldBoundary.create(rectangle)).area
+        assertEquals(exact, FieldBoundary.estimateArea(rectangle))
+        assertEquals(exact, FieldBoundary.estimateArea((rectangle + a).reversed()))
+    }
+
+    @Test
+    fun `provisional area does not assert topology or accept coordinates outside the supported range`() {
+        val crossing = listOf(a, c, b, d.copy(latitude = -37.805))
+        assertNotNull(FieldBoundary.estimateArea(crossing))
+        assertNull(FieldBoundary.create(crossing))
+        assertNull(FieldBoundary.estimateArea(listOf(a, b)))
+        assertNull(FieldBoundary.estimateArea(listOf(a, b, GeoPoint(90.0, b.longitude))))
+    }
 }

@@ -1,18 +1,12 @@
 package com.joseslavkis.agro.mobile.fields
 
+import android.content.Context
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import java.text.NumberFormat
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
-
-enum class BoundaryEditorMode {
-    EXPLORE,
-    CROSSHAIR,
-    TAP,
-    VERTEX,
-}
 
 data class BoundaryEditorCamera(
     val latitude: Double,
@@ -23,6 +17,44 @@ data class BoundaryEditorCamera(
         val Default = BoundaryEditorCamera(latitude = -38.0, longitude = -63.0, zoom = 4.0)
     }
 }
+
+/** Remembers the last camera used to delimit so a new field does not start over the whole country. */
+internal class BoundaryCameraMemory(
+    context: Context,
+) {
+    private val preferences =
+        context.applicationContext.getSharedPreferences(CAMERA_PREFERENCES, Context.MODE_PRIVATE)
+
+    fun read(): BoundaryEditorCamera? {
+        val latitude = Double.fromBits(preferences.getLong(KEY_LATITUDE, 0L))
+        val longitude = Double.fromBits(preferences.getLong(KEY_LONGITUDE, 0L))
+        val zoom = Double.fromBits(preferences.getLong(KEY_ZOOM, 0L))
+        val camera = BoundaryEditorCamera(latitude, longitude, zoom)
+        return camera.takeIf(BoundaryEditorCamera::isUsable)
+    }
+
+    fun write(camera: BoundaryEditorCamera) {
+        preferences
+            .edit()
+            .putLong(KEY_LATITUDE, camera.latitude.toRawBits())
+            .putLong(KEY_LONGITUDE, camera.longitude.toRawBits())
+            .putLong(KEY_ZOOM, camera.zoom.toRawBits())
+            .apply()
+    }
+
+    private companion object {
+        const val CAMERA_PREFERENCES = "boundary_editor_camera"
+        const val KEY_LATITUDE = "latitude"
+        const val KEY_LONGITUDE = "longitude"
+        const val KEY_ZOOM = "zoom"
+    }
+}
+
+private const val CAMERA_MIN_ZOOM = 0.0
+private const val CAMERA_MAX_ZOOM = 22.0
+
+internal fun BoundaryEditorCamera.isUsable(): Boolean =
+    zoom.isFinite() && zoom in CAMERA_MIN_ZOOM..CAMERA_MAX_ZOOM && GeoPoint(latitude, longitude).isValidCoordinate()
 
 internal fun GeoPoint.isValidCoordinate(): Boolean =
     latitude.isFinite() &&

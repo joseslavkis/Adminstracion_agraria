@@ -56,4 +56,6 @@ object AgroIcons {
     @DrawableRes val Locate = R.drawable.tinta_ic_locate
 
     @DrawableRes val Ruler = R.drawable.tinta_ic_ruler
+
+    @DrawableRes val More = R.drawable.tinta_ic_more
 }

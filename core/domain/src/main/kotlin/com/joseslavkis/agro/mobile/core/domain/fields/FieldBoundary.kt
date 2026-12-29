@@ -30,17 +30,28 @@ class FieldBoundary private constructor(
         private const val ORIENTATION_RELATIVE_ERROR = 1e-14
 
         fun create(points: List<GeoPoint>): FieldBoundary? {
-            val ring = validRing(points) ?: return null
-            val polygon = PolygonArea(Geodesic.WGS84, false)
-            ring.forEach { polygon.AddPoint(it.latitude, it.longitude) }
-            val result = polygon.Compute(false, true)
-            val area = result.area.takeIf(Double::isFinite)?.let { Hectares.fromSquareMeters(abs(it).roundToLong()) }
-            return area
+            val ring =
+                normalizedRing(points)
+                    ?.takeUnless { it.toSet().size != it.size || hasIntersectingEdges(it) } ?: return null
+            val result = measure(ring)
+            return area(result.area)
                 ?.takeIf { result.perimeter.isFinite() && result.perimeter > 0 }
                 ?.let { FieldBoundary(Collections.unmodifiableList(ring), it, result.perimeter) }
         }
 
-        private fun validRing(points: List<GeoPoint>): List<GeoPoint>? {
+        /** Geodesic feedback for editing only. A non-null result does not establish a simple polygon. */
+        fun estimateArea(points: List<GeoPoint>): Hectares? = normalizedRing(points)?.let { area(measure(it).area) }
+
+        private fun measure(ring: List<GeoPoint>) =
+            PolygonArea(Geodesic.WGS84, false).run {
+                ring.forEach { AddPoint(it.latitude, it.longitude) }
+                Compute(false, true)
+            }
+
+        private fun area(signedMeters: Double): Hectares? =
+            signedMeters.takeIf(Double::isFinite)?.let { Hectares.fromSquareMeters(abs(it).roundToLong()) }
+
+        private fun normalizedRing(points: List<GeoPoint>): List<GeoPoint>? {
             val validCoordinates =
                 points.size in MIN_VERTICES..MAX_VERTICES + 1 &&
                     points.all { abs(it.latitude) < MAX_LATITUDE && abs(it.longitude) <= MAX_LONGITUDE }
@@ -52,9 +63,8 @@ class FieldBoundary private constructor(
                 }
             val ring = if (normalized.first() == normalized.last()) normalized.dropLast(1) else normalized
             return ring.takeIf {
-                it.size in MIN_VERTICES..MAX_VERTICES && it.toSet().size == it.size &&
-                    it.maxOf(GeoPoint::longitude) - it.minOf(GeoPoint::longitude) < MAX_LONGITUDE &&
-                    !hasIntersectingEdges(it)
+                it.size in MIN_VERTICES..MAX_VERTICES &&
+                    it.maxOf(GeoPoint::longitude) - it.minOf(GeoPoint::longitude) < MAX_LONGITUDE
             }
         }
 

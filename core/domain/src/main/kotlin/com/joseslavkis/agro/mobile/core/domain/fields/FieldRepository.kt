@@ -43,6 +43,19 @@ fun editField(
         else -> FieldSaveResult.Saved(existing.edited(values, at))
     }
 
+fun editFieldWithBoundary(
+    existing: Field?,
+    id: FieldId,
+    values: FieldValues,
+    boundary: FieldBoundary?,
+    at: Instant,
+): FieldSaveResult =
+    when {
+        existing == null || existing.id != id -> FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
+        existing.boundary == boundary && existing.matches(id, values) -> FieldSaveResult.Saved(existing)
+        else -> FieldSaveResult.Saved(existing.edited(values, at).withBoundary(boundary, at))
+    }
+
 fun setFieldBoundary(
     existing: Field?,
     id: FieldId,
@@ -93,6 +106,8 @@ private fun Field.matches(
  * - [create] accepts an optional boundary and writes it atomically with the field.
  * - [edit] edits manual business values and preserves the existing boundary.
  * - [setBoundary] and [clearBoundary] change only the optional boundary and are idempotent.
+ * - [FieldEditWithBoundary] is an optional capability that atomically edits values and the
+ *   optional boundary; an unknown identifier is rejected with [FieldSaveRejection.NOT_FOUND].
  */
 interface FieldRepository {
     fun fields(): Flow<List<Field>>
@@ -120,4 +135,19 @@ interface FieldRepository {
     ): FieldSaveResult
 
     suspend fun clearBoundary(id: FieldId): FieldSaveResult
+}
+
+/**
+ * Optional capability for atomically editing manual values and the optional boundary.
+ *
+ * Implementations must execute [editFieldWithBoundary] and the corresponding write in one
+ * transaction using a single clock instant. Retrying the same request returns the existing field
+ * unchanged; an unknown identifier is rejected with [FieldSaveRejection.NOT_FOUND].
+ */
+interface FieldEditWithBoundary {
+    suspend fun editWithBoundary(
+        id: FieldId,
+        values: FieldValues,
+        boundary: FieldBoundary?,
+    ): FieldSaveResult
 }

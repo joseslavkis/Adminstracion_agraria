@@ -73,6 +73,74 @@ class BoundaryPersistenceTest {
         }
 
     @Test
+    @Suppress("LongMethod")
+    fun editsValuesAndBoundaryTogetherWithoutOverwritingDeclaredAreaOrNoOpTimes() =
+        runBlocking {
+            val name = "agro-boundary-edit.db"
+            val database = databases.file(name)
+            val repository = RoomFieldRepository(database, clock)
+            val created =
+                assertIs<FieldSaveResult.Saved>(
+                    repository.create(
+                        fieldId("field-1"),
+                        values("Campo Sur", "90", agriculture = true, livestock = false),
+                        boundary,
+                    ),
+                ).field
+            val changedValues = values("Campo Sur editado", "87.42", agriculture = true, livestock = false)
+            clock.now = createdAt.plusSeconds(60)
+            val edited =
+                assertIs<FieldSaveResult.Saved>(
+                    repository.editWithBoundary(created.id, changedValues, triangle),
+                ).field
+            assertEquals(created.id, edited.id)
+            assertEquals(created.createdAt, edited.createdAt)
+            assertEquals(createdAt.plusSeconds(60), edited.modifiedAt)
+            assertEquals(triangle, edited.boundary)
+            assertEquals(changedValues.area, edited.area)
+            val retried =
+                assertIs<FieldSaveResult.Saved>(
+                    repository.editWithBoundary(created.id, changedValues, triangle),
+                ).field
+            assertEquals(edited, retried)
+
+            clock.now = createdAt.plusSeconds(180)
+            val cleared =
+                assertIs<FieldSaveResult.Saved>(
+                    repository.editWithBoundary(created.id, changedValues, null),
+                ).field
+            assertNull(cleared.boundary)
+            assertEquals(changedValues.area, cleared.area)
+            assertEquals(created.createdAt, cleared.createdAt)
+            assertEquals(createdAt.plusSeconds(180), cleared.modifiedAt)
+            val clearedAgain =
+                assertIs<FieldSaveResult.Saved>(
+                    repository.editWithBoundary(created.id, changedValues, null),
+                ).field
+            assertEquals(cleared, clearedAgain)
+
+            clock.now = createdAt.plusSeconds(240)
+            val boundaryOnly =
+                assertIs<FieldSaveResult.Saved>(
+                    repository.editWithBoundary(created.id, changedValues, boundary),
+                ).field
+            assertEquals(changedValues.area, boundaryOnly.area)
+            assertEquals(boundary, boundaryOnly.boundary)
+            assertEquals(createdAt.plusSeconds(240), boundaryOnly.modifiedAt)
+            val boundaryRetry =
+                assertIs<FieldSaveResult.Saved>(
+                    repository.editWithBoundary(created.id, changedValues, boundary),
+                ).field
+            assertEquals(boundaryOnly, boundaryRetry)
+            val notFound = FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
+            assertEquals(notFound, repository.editWithBoundary(fieldId("missing"), changedValues, boundary))
+            databases.close(database)
+
+            val reopened = RoomFieldRepository(databases.file(name), clock)
+            assertEquals(boundaryOnly, reopened.field(created.id).first())
+        }
+
+    @Test
     fun replacesClearsAndRejectsMissingBoundary() =
         runBlocking {
             val repository = RoomFieldRepository(databases.memory(), clock)
