@@ -53,6 +53,19 @@ modificar la superficie declarada. La UI de formulario y detalle muestra
 la superficie medida y el perímetro, compara con la declarada y solo la reemplaza mediante la acción explícita
 `Usar superficie medida`. Ver [ADR 0014](adr/0014-field-boundary-editor.md).
 
+## Precipitaciones
+
+El dominio de lluvias usa una fecha civil (`LocalDate`) independiente de los instantes de creación y modificación.
+Cada lectura identifica un solo establecimiento y expresa la cantidad como un entero de décimas de milímetro:
+`0,1 mm` permite registrar mediciones decimales sin redondeo, y `0 mm` es una lectura, no un dato ausente. Se aceptan
+coma o punto decimal sin separadores de miles; se rechazan los negativos y los valores no representables.
+
+Los intervalos de consulta incluyen ambos extremos. Se agregan primero las mediciones del mismo día por campo y
+luego por día, semana desde el lunes, mes o año calendario, sin sumar campos entre sí. Los acumulados usan
+enteros de precisión arbitraria para no desbordar aunque varias lecturas válidas superen juntas el rango de una
+lectura individual. Los períodos sin lecturas no emiten un valor; los días lluviosos cuentan solo días con un total
+positivo. Estos contratos de dominio todavía no habilitan la carga ni la consulta desde la aplicación.
+
 ## Delimitación cartográfica
 
 El editor vive en `:app` (`fields/FieldBoundary*`) y usa MapLibre Native Android OpenGL 13.8.1; el dominio, Room y
