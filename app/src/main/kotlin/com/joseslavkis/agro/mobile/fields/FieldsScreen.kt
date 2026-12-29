@@ -3,32 +3,40 @@
 package com.joseslavkis.agro.mobile.fields
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.joseslavkis.agro.mobile.FLOW_STOP_TIMEOUT_MS
 import com.joseslavkis.agro.mobile.LoadState
 import com.joseslavkis.agro.mobile.R
+import com.joseslavkis.agro.mobile.core.designsystem.AgroDelayedLoading
 import com.joseslavkis.agro.mobile.core.designsystem.AgroEmptyState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroErrorState
+import com.joseslavkis.agro.mobile.core.designsystem.AgroFieldRow
+import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
+import com.joseslavkis.agro.mobile.core.designsystem.AgroListSkeleton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroPrimaryButton
+import com.joseslavkis.agro.mobile.core.designsystem.AgroScreenHeader
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
@@ -36,7 +44,6 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.displayText
-import com.joseslavkis.agro.mobile.ui.ScreenHeader
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -89,73 +96,90 @@ fun FieldsScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
-    LazyColumn(
-        modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-        contentPadding = PaddingValues(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(AgroSpacing.md),
-    ) {
-        item { ScreenHeader(stringResource(R.string.fields_title), onBack) }
-        when (val current = state) {
-            LoadState.Loading -> {
-                item { Text(stringResource(R.string.loading), color = colors.onSurfaceVariant, style = type.bodyLarge) }
-            }
-
-            LoadState.Empty -> {
-                item {
-                    Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.md)) {
-                        AgroEmptyState(
-                            stringResource(R.string.home_empty_title),
-                            stringResource(R.string.home_empty_body),
-                        )
-                        AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField)
-                    }
-                }
-            }
-
-            is LoadState.Content -> {
-                items(current.value, key = { it.id.value }) { item ->
-                    FieldRow(item, onClick = { onOpenField(item.id) })
-                }
-                item { AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField) }
-            }
-
-            LoadState.Error -> {
-                item { Text(stringResource(R.string.fields_load_error), color = colors.error, style = type.bodyLarge) }
-            }
+    val scheme = MaterialTheme.colorScheme
+    val showCta = state != LoadState.Loading && state != LoadState.Error
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = scheme.background,
+        contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        bottomBar = { if (showCta) FieldsBottomBar(onAddField) },
+    ) { innerPadding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(innerPadding).background(scheme.background),
+            contentPadding = PaddingValues(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
+        ) {
+            fieldsContent(state, onBack, onOpenField)
         }
     }
 }
 
 @Composable
-private fun FieldRow(
-    item: FieldListItem,
-    onClick: () -> Unit,
+private fun FieldsBottomBar(onAddField: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.sm),
+        ) {
+            AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField, icon = AgroIcons.Add)
+        }
+    }
+}
+
+private fun LazyListScope.fieldsContent(
+    state: LoadState<List<FieldListItem>>,
+    onBack: () -> Unit,
+    onOpenField: (FieldId) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val type = MaterialTheme.typography
-    Column(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = AgroSpacing.minTouchTarget)
-                .clickable(role = Role.Button, onClick = onClick)
-                .semantics(mergeDescendants = true) {}
-                .padding(vertical = AgroSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs),
-    ) {
-        Text(item.name, color = colors.onBackground, style = type.titleLarge)
-        Text(
-            stringResource(
-                R.string.field_area_and_classification,
-                item.area.displayText(),
-                classificationLabel(item.classification),
-            ),
-            color = colors.onSurfaceVariant,
-            style = type.bodyLarge,
+    item {
+        AgroScreenHeader(
+            title = stringResource(R.string.fields_title),
+            onBack = onBack,
+            backLabel = stringResource(R.string.action_back),
         )
     }
+    when (state) {
+        LoadState.Loading -> {
+            item { AgroDelayedLoading(stringResource(R.string.loading)) { AgroListSkeleton() } }
+        }
+
+        LoadState.Empty -> {
+            item {
+                AgroEmptyState(
+                    title = stringResource(R.string.home_empty_title),
+                    body = stringResource(R.string.home_empty_body),
+                    icon = AgroIcons.Sprout,
+                )
+            }
+        }
+
+        is LoadState.Content -> {
+            items(state.value, key = { it.id.value }) { item ->
+                AgroFieldRow(
+                    title = item.name,
+                    subtitle =
+                        stringResource(
+                            R.string.field_area_and_classification,
+                            item.area.displayText(),
+                            classificationLabel(item.classification),
+                        ),
+                    onClick = { onOpenField(item.id) },
+                )
+            }
+        }
+
+        LoadState.Error -> {
+            item {
+                AgroErrorState(
+                    stringResource(R.string.fields_load_error),
+                    stringResource(R.string.load_error_body),
+                )
+            }
+        }
+    }
+    item { Spacer(Modifier.height(AgroSpacing.xs)) }
 }
 
 @Composable

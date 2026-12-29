@@ -42,17 +42,27 @@ Durante el guardado, Atrás y Volver no permiten salir; si falla, el borrador vu
 reutiliza el formulario y conserva la identidad; el borrador y el identificador de la operación de alta se restauran
 ante recreación de la pantalla.
 
+`Inicio` presenta el resumen real en una tarjeta tipo libro mayor (establecimientos y superficie total) con acciones
+principales y secundarias con icono. `Mis campos` usa filas en tarjeta con sello iconográfico y chevron, y mantiene
+`Agregar campo` como acción fija inferior. Ante carga local, ambas pantallas muestran el placeholder (skeleton) solo
+si la consulta supera un umbral breve de 250 ms, con etiqueta accesible `Cargando…`, para evitar parpadeos entre carga
+y contenido; la animación de brillo se desactiva con reducción de movimiento. Los estados vacío y error usan sello
+iconográfico, título, texto y acción cuando corresponde, sin depender solo del color.
+
 `Inicio` también permite abrir `Actualizaciones`. Cuando la comprobación automática o manual encuentra una versión
 disponible, el shell de `AgroApp` muestra el mismo aviso en cualquier pantalla salvo `Actualizaciones` mediante
-`AgroNoticeCard` y `AgroTextButton` con fondo tonal discreto y tokens de Tinta, sin modales ni animaciones que
-interrumpan formularios. El aviso indica la versión disponible y la instalada, permite abrir `Actualizaciones` y
-`Posponer` lo oculta por `versionCode` sin eliminar la oferta. `Actualizaciones` ofrece `Activar notificaciones` de
-forma voluntaria aunque no haya una oferta pendiente; la solicitud de permiso es única y contextual, respeta el rechazo
-y, si el permiso o el canal fue desactivado, la acción abre los ajustes del sistema; sin permiso se conservan los avisos
-internos. Al volver a primer plano se cancela cualquier notificación nativa redundante. Abrir desde la notificación lleva
-a `Actualizaciones` sin descartar el formulario que quedó en segundo plano: al volver se conserva el borrador. Mientras el teclado está visible, el aviso del shell se oculta temporalmente para no restar espacio al formulario activo; al cerrarse reaparece y la oferta sigue disponible en `Actualizaciones`. Aun con texto al 200 % conserva el contenido completo y las acciones sin recortes. Sin
-conexión o sin releases no aparece como error permanente en el shell. La oferta disponible se conserva al reabrir la
-aplicación dentro del cooldown y se descarta si la versión instalada ya la alcanzó o deja de ser válida.
+`AgroNoticeCard` con icono, fondo tonal discreto y tokens de Tinta, sin modales ni animaciones que interrumpan
+formularios. El aviso indica la versión disponible y la instalada, permite abrir `Actualizaciones` con
+`AgroTonalButton` y `Posponer` con `AgroTextButton`; las acciones se acomodan en `FlowRow` para conservar el contenido
+sin recortes al 200 %. `Posponer` lo oculta por `versionCode` sin eliminar la oferta. `Actualizaciones` ofrece
+`Activar notificaciones` de forma voluntaria aunque no haya una oferta pendiente; la solicitud de permiso es única y
+contextual, respeta el rechazo y, si el permiso o el canal fue desactivado, la acción abre los ajustes del sistema;
+sin permiso se conservan los avisos internos. Al volver a primer plano se cancela cualquier notificación nativa
+redundante. Abrir desde la notificación lleva a `Actualizaciones` sin descartar el formulario que quedó en segundo
+plano: al volver se conserva el borrador. Mientras el teclado está visible, el aviso del shell se oculta temporalmente
+para no restar espacio al formulario activo; al cerrarse reaparece y la oferta sigue disponible en `Actualizaciones`.
+Sin conexión o sin releases no aparece como error permanente en el shell. La oferta disponible se conserva al reabrir
+la aplicación dentro del cooldown y se descarta si la versión instalada ya la alcanzó o deja de ser válida.
 `Actualizaciones` muestra la versión instalada, la disponible y las novedades; la búsqueda manual sigue disponible
 después de una comprobación automática reciente, respetando los límites del proveedor, y la descarga, el progreso, la
 cancelación, los reintentos y la instalación mantienen la confirmación de Android.
