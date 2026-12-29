@@ -10,6 +10,7 @@ import com.joseslavkis.agro.mobile.core.domain.updates.UpdateCheckStore
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateMetadata
 import org.json.JSONException
 import org.json.JSONObject
+import java.io.IOException
 import java.time.Instant
 
 internal const val UPDATE_CHECK_PREFERENCES = "update_checks"
@@ -30,7 +31,7 @@ class SharedPreferencesUpdateCheckStore(
             automaticFailureCount = preferences.getInt(KEY_AUTOMATIC_FAILURE_COUNT, 0).coerceAtLeast(0),
         )
 
-    @SuppressLint("ApplySharedPref") // The cooldown must be durable before a request starts.
+    @SuppressLint("ApplySharedPref") // Do not report a result until its record is durable.
     override fun write(record: UpdateCheckRecord) {
         val editor =
             preferences
@@ -40,10 +41,7 @@ class SharedPreferencesUpdateCheckStore(
                 .putMetadata(KEY_AVAILABLE_UPDATE, record.availableUpdate)
                 .putInstant(KEY_AUTOMATIC_RETRY_AT, record.automaticRetryAt)
                 .putInt(KEY_AUTOMATIC_FAILURE_COUNT, record.automaticFailureCount.coerceAtLeast(0))
-        // commit() false means the disk write failed; Android keeps the in-memory value, so the
-        // current process still honors the latest policy without blocking, retrying in a loop or
-        // touching SQLite user data.
-        editor.commit()
+        if (!editor.commit()) throw IOException("Update check preferences were not saved")
     }
 
     override fun readAlertState(): UpdateAlertState =
@@ -59,9 +57,7 @@ class SharedPreferencesUpdateCheckStore(
                 .edit()
                 .putPositiveLong(KEY_NOTIFIED_VERSION_CODE, state.notifiedVersionCode)
                 .putPositiveLong(KEY_DISMISSED_NOTICE_VERSION_CODE, state.dismissedNoticeVersionCode)
-        // Best effort like write(): if disk persistence fails, in-memory deduplication still holds
-        // for this process and a later check or dismissal rewrites the full alert state.
-        editor.commit()
+        if (!editor.commit()) throw IOException("Update alert preferences were not saved")
     }
 }
 

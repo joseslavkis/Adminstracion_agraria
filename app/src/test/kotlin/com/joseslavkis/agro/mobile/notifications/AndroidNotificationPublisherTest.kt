@@ -67,10 +67,14 @@ class AndroidNotificationPublisherTest {
                 actionLabel = "Abrir",
                 contentIntent = intent,
                 smallIconRes = android.R.drawable.ic_dialog_info,
+                revision = 3,
             )
 
         assertTrue(publisher.canPost(TEST_CHANNEL))
+        assertFalse(publisher.isActive(notification))
         assertTrue(publisher.publish(notification))
+        assertTrue(publisher.isActive(notification))
+        assertFalse(publisher.isActive(notification.copy(revision = 4)))
         val published = assertNotNull(shadowOf(manager).getNotification(NOTIFICATION_ID))
         assertEquals("Título", published.extras.getCharSequence(Notification.EXTRA_TITLE).toString())
         assertEquals("Texto", published.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
@@ -79,7 +83,10 @@ class AndroidNotificationPublisherTest {
         assertEquals(MainActivity::class.java.name, shadowOf(published.contentIntent).savedIntent.component?.className)
         assertTrue(published.flags and Notification.FLAG_AUTO_CANCEL != 0)
 
-        assertTrue(publisher.publish(notification.copy(text = "Texto actualizado")))
+        val next = notification.copy(text = "Texto actualizado", revision = 4)
+        assertTrue(publisher.publish(next))
+        assertFalse(publisher.isActive(notification))
+        assertTrue(publisher.isActive(next))
         val updated = assertNotNull(shadowOf(manager).getNotification(NOTIFICATION_ID))
         assertEquals("Texto actualizado", updated.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         assertEquals(1, shadowOf(manager).size())

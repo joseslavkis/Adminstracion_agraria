@@ -9,6 +9,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.drawable.Icon
+import android.os.Bundle
+
+private const val EXTRA_NOTIFICATION_REVISION = "agro.notification.revision"
 
 data class NotificationChannelSpec(
     val id: String,
@@ -25,12 +28,15 @@ data class AppNotification(
     val actionLabel: String? = null,
     val contentIntent: Intent,
     val smallIconRes: Int,
+    val revision: Long? = null,
 )
 
 interface NotificationPublisher {
     fun createChannel(spec: NotificationChannelSpec)
 
     fun canPost(channelId: String): Boolean
+
+    fun isActive(notification: AppNotification): Boolean
 
     fun publish(notification: AppNotification): Boolean
 
@@ -60,6 +66,15 @@ class AndroidNotificationPublisher(
             channel.importance != NotificationManager.IMPORTANCE_NONE
     }
 
+    override fun isActive(notification: AppNotification): Boolean {
+        val revision = notification.revision ?: return false
+        return manager.activeNotifications.any {
+            it.id == notification.id &&
+                it.notification.channelId == notification.channelId &&
+                it.notification.extras.getLong(EXTRA_NOTIFICATION_REVISION, Long.MIN_VALUE) == revision
+        }
+    }
+
     override fun publish(notification: AppNotification): Boolean {
         if (!canPost(notification.channelId)) return false
         val pendingIntent = pendingIntent(notification)
@@ -71,6 +86,9 @@ class AndroidNotificationPublisher(
                 .setContentText(notification.text)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
+        notification.revision?.let { revision ->
+            builder.addExtras(Bundle().apply { putLong(EXTRA_NOTIFICATION_REVISION, revision) })
+        }
         notification.actionLabel?.let { label ->
             builder.addAction(
                 Notification.Action

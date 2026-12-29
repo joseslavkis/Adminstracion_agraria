@@ -103,10 +103,12 @@ internal class InMemoryUpdateCheckStore(
     var record: UpdateCheckRecord = UpdateCheckRecord(),
 ) : UpdateCheckStore {
     val writes = mutableListOf<UpdateCheckRecord>()
+    var failWrites = false
 
     override fun read(): UpdateCheckRecord = record
 
     override fun write(record: UpdateCheckRecord) {
+        if (failWrites) throw java.io.IOException("Test preference write failed")
         this.record = record
         writes += record
     }

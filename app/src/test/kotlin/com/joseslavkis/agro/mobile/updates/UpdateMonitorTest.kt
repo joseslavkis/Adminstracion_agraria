@@ -14,7 +14,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -53,15 +52,31 @@ class UpdateMonitorTest {
                 UpdateNotice("0.1.0", 2, testMetadata()),
                 monitor.notice.value,
             )
-            assertEquals(
-                UpdateOutcome(UpdateCheck.Available(testMetadata()), monitor.notice.value),
-                monitor.outcomes.first(),
-            )
             assertEquals(now, store.record.lastAutomaticCheckAt)
         }
 
     @Test
-    fun automaticCheckRunsOncePerDayWhileManualCheckStillRunsAndSharesStatus() =
+    fun failedOfferPersistenceDoesNotExposeItAndRetriesTheWriteWithoutAnotherRequest() =
+        runTest {
+            val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(testMetadata()))))
+            val store = InMemoryUpdateCheckStore().apply { failWrites = true }
+            val monitor = monitorFor(source, store, fixedClock)
+
+            assertEquals(UpdateCheck.Unavailable(ReleaseFailure.UNAVAILABLE), monitor.check(automatic = true))
+            assertNull(monitor.notice.value)
+            assertNull(store.record.lastAutomaticCheckAt)
+            assertEquals(1, source.calls)
+
+            store.failWrites = false
+            assertNull(monitor.check(automatic = true))
+            assertEquals(testMetadata(), monitor.notice.value?.available)
+            assertEquals(testMetadata(), store.record.availableUpdate)
+            assertEquals(now, store.record.lastAutomaticCheckAt)
+            assertEquals(1, source.calls)
+        }
+
+    @Test
+    fun automaticCheckRunsAtTwoHoursWhileManualCheckStillRunsAndSharesStatus() =
         runTest {
             val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(testMetadata()))))
             val store = InMemoryUpdateCheckStore()
@@ -71,7 +86,7 @@ class UpdateMonitorTest {
             assertEquals(UpdateCheck.Available(testMetadata()), monitor.check(automatic = true))
             assertEquals(1, source.calls)
 
-            clock.now = now.plus(Duration.ofHours(23))
+            clock.now = now.plus(Duration.ofHours(2)).minusSeconds(1)
             source.feed = ReleaseFeed.Published(emptyList())
             assertNull(monitor.check(automatic = true))
             assertEquals(1, source.calls)
@@ -83,7 +98,7 @@ class UpdateMonitorTest {
             assertNull(monitor.notice.value)
             assertEquals(now, store.record.lastAutomaticCheckAt)
 
-            clock.now = now.plus(Duration.ofHours(24))
+            clock.now = now.plus(Duration.ofHours(2))
             val newer = testMetadata(versionName = "1.2.0", versionCode = 4)
             source.feed = ReleaseFeed.Published(listOf(testRelease(newer)))
             assertEquals(UpdateCheck.Available(newer), monitor.check(automatic = true))
@@ -217,7 +232,7 @@ class UpdateMonitorTest {
             assertEquals(1, source.calls)
             assertEquals(UpdateStatus.Idle, restarted.status.value)
 
-            clock.now = now.plus(Duration.ofHours(24))
+            clock.now = now.plus(Duration.ofHours(2))
             assertEquals(UpdateCheck.UpToDate, restarted.check(automatic = true))
             assertEquals(2, source.calls)
         }
@@ -379,10 +394,6 @@ class UpdateMonitorTest {
             assertEquals(UpdateCheck.Unavailable(ReleaseFailure.OFFLINE), monitor.check(automatic = false))
             assertEquals(testMetadata(), store.record.availableUpdate)
             assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), monitor.notice.value)
-            assertEquals(
-                UpdateOutcome(UpdateCheck.Unavailable(ReleaseFailure.OFFLINE), monitor.notice.value),
-                monitor.outcomes.first(),
-            )
 
             source.feed = ReleaseFeed.Published(emptyList())
             assertEquals(UpdateCheck.UpToDate, monitor.check(automatic = false))

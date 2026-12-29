@@ -99,12 +99,12 @@ class AgroContainer(
             dependenciesProvider = { updateDependencies },
             storeProvider = { updateStore },
             checkDispatcher = Dispatchers.IO,
+            onOfferChanged = updateAlerts::onOfferChanged,
         )
     }
 
     internal val updateAlerts: UpdateAlerts =
         UpdateAlerts(
-            monitor = updateMonitor,
             storeProvider = { updateStore },
             notifications = notificationPublisher,
             foreground = foregroundTracker.isForeground,
@@ -114,6 +114,10 @@ class AgroContainer(
 
     fun checkUpdatesOnOpen() {
         updateScope.launch { updateMonitor.check(automatic = true) }
+    }
+
+    fun reconcileUpdateNotifications() {
+        updateScope.launch { updateAlerts.reconcile() }
     }
 
     fun areUpdateNotificationsAvailable(): Boolean = notificationPublisher.canPost(UPDATE_NOTIFICATION_CHANNEL_ID)

@@ -42,6 +42,87 @@ class UpdateAlertsTest {
     private val dispatcher = StandardTestDispatcher()
     private val now = Instant.parse("2026-12-28T12:00:00Z")
     private val fixedClock = Clock.fixed(now, ZoneOffset.UTC)
+    private var offerChanged: (UpdateNotice?) -> Unit = {}
+
+    @Test
+    fun coldForegroundCancelsAnActiveNotificationBeforeTheRefreshCompletes() =
+        runTest(dispatcher) {
+            val source = SuspendingReleaseSource().apply { gate = CompletableDeferred() }
+            val store = InMemoryUpdateCheckStore(UpdateCheckRecord(availableUpdate = testMetadata()))
+            val state = InMemoryUpdateAlertStore(UpdateAlertState(notifiedVersionCode = 3))
+            val publisher = RecordingNotificationPublisher()
+            publisher.publish(UpdateNotificationFactory(context).create("1.1.0", 3L))
+            val monitor = monitorFor(source, store)
+            alertsFor(monitor, state, MutableStateFlow(true), publisher, backgroundScope)
+            val refresh = launch { monitor.check(automatic = true) }
+            runCurrent()
+            assertEquals(1, source.calls)
+            refresh.cancel()
+            runCurrent()
+            assertTrue(UPDATE_NOTIFICATION_ID in publisher.cancelled)
+        }
+
+    @Test
+    fun recoveredInvalidationClearsOfferBeforeTheNextManualRefresh() =
+        runTest(dispatcher) {
+            val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease())))
+            val store = InMemoryUpdateCheckStore()
+            val publisher = RecordingNotificationPublisher()
+            val foreground = MutableStateFlow(true)
+            val monitor = monitorFor(source, store)
+            val alerts = alertsFor(monitor, InMemoryUpdateAlertStore(), foreground, publisher, backgroundScope)
+            monitor.check(automatic = true)
+            runCurrent()
+            source.feed = ReleaseFeed.Published(emptyList())
+            store.failWrites = true
+            monitor.check(automatic = false)
+            runCurrent()
+            store.failWrites = false
+            source.gate = CompletableDeferred()
+            val next = launch { monitor.check(automatic = false) }
+            runCurrent()
+            assertEquals(3, source.calls)
+            assertNull(store.record.availableUpdate)
+            next.cancel()
+            runCurrent()
+            foreground.value = false
+            runCurrent()
+            assertNull(alerts.notice.value)
+            assertTrue(publisher.published.isEmpty())
+        }
+
+    @Test
+    fun failedInvalidationNeverLeavesAnObsoleteNotification() =
+        runTest(dispatcher) {
+            val obsoleteFeeds =
+                listOf(
+                    ReleaseFeed.Published(emptyList()),
+                    ReleaseFeed.Published(listOf(testRelease().copy(metadata = null))),
+                    ReleaseFeed.Published(listOf(testRelease(testMetadata(minSdk = 35)))),
+                )
+            for (feed in obsoleteFeeds) {
+                for (initiallyForeground in listOf(true, false)) {
+                    val store = InMemoryUpdateCheckStore()
+                    val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease())))
+                    val publisher = RecordingNotificationPublisher()
+                    val foreground = MutableStateFlow(initiallyForeground)
+                    val monitor = monitorFor(source, store)
+                    val alerts = alertsFor(monitor, InMemoryUpdateAlertStore(), foreground, publisher, backgroundScope)
+                    monitor.check(automatic = true)
+                    runCurrent()
+                    source.feed = feed
+                    store.failWrites = true
+                    monitor.check(automatic = false)
+                    runCurrent()
+
+                    foreground.value = false
+                    runCurrent()
+                    assertNull(alerts.notice.value)
+                    assertEquals(0, publisher.published.size - publisher.cancelled.size)
+                    assertEquals(testMetadata(), store.record.availableUpdate)
+                }
+            }
+        }
 
     @Test
     fun backgroundDetectionPostsOncePerVersionAndAllowsANewerVersion() =
@@ -56,7 +137,6 @@ class UpdateAlertsTest {
             runCurrent()
 
             assertEquals(UpdateCheck.Available(testMetadata()), monitor.check(automatic = true))
-            runCurrent()
 
             assertEquals(1, publisher.published.size)
             assertEquals("Ya está disponible Agro 1.1.0.", publisher.published.single().text)
@@ -97,6 +177,32 @@ class UpdateAlertsTest {
         }
 
     @Test
+    fun activeNotificationIsRecordedWithoutPostingAgainAfterAnInterruptedWrite() =
+        runTest(dispatcher) {
+            val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(testMetadata()))))
+            val checkStore = InMemoryUpdateCheckStore()
+            val failedStore = InMemoryUpdateAlertStore().apply { failWrites = true }
+            val publisher = RecordingNotificationPublisher()
+            val monitor = monitorFor(source, checkStore)
+            alertsFor(monitor, failedStore, MutableStateFlow(false), publisher, backgroundScope)
+            runCurrent()
+
+            assertEquals(UpdateCheck.Available(testMetadata()), monitor.check(automatic = true))
+            assertEquals(1, publisher.published.size)
+            assertNull(failedStore.state.notifiedVersionCode)
+
+            val restartedStore = InMemoryUpdateAlertStore()
+            val restartedMonitor = monitorFor(source, checkStore)
+            alertsFor(restartedMonitor, restartedStore, MutableStateFlow(false), publisher, backgroundScope)
+            runCurrent()
+
+            assertNull(restartedMonitor.check(automatic = true))
+            assertEquals(1, source.calls)
+            assertEquals(1, publisher.published.size)
+            assertEquals(3L, restartedStore.state.notifiedVersionCode)
+        }
+
+    @Test
     fun freshTransientFailureProducesNoNoticeOrNotification() =
         runTest(dispatcher) {
             val source = SuspendingReleaseSource(ReleaseFeed.Failed(ReleaseFailure.OFFLINE))
@@ -134,7 +240,34 @@ class UpdateAlertsTest {
 
             foreground.value = false
             runCurrent()
-            assertTrue(publisher.published.isEmpty())
+            assertEquals(1, publisher.published.size)
+            assertEquals(3L, alertStore.state.notifiedVersionCode)
+            foreground.value = true
+            runCurrent()
+            foreground.value = false
+            runCurrent()
+            assertEquals(1, publisher.published.size)
+        }
+
+    @Test
+    fun restoredOfferPostsWithoutAnotherRequestWhenTheProcessStartsInBackground() =
+        runTest(dispatcher) {
+            val source = SuspendingReleaseSource(ReleaseFeed.Published(emptyList()))
+            val checkStore =
+                InMemoryUpdateCheckStore(
+                    UpdateCheckRecord(lastAutomaticCheckAt = now, availableUpdate = testMetadata()),
+                )
+            val alertStore = InMemoryUpdateAlertStore()
+            val publisher = RecordingNotificationPublisher()
+            val monitor = monitorFor(source, checkStore)
+            val alerts = alertsFor(monitor, alertStore, MutableStateFlow(false), publisher, backgroundScope)
+            runCurrent()
+
+            assertNull(monitor.check(automatic = true))
+            assertEquals(0, source.calls)
+            assertEquals(testMetadata(), alerts.notice.value?.available)
+            assertEquals(1, publisher.published.size)
+            assertEquals(3L, alertStore.state.notifiedVersionCode)
         }
 
     @Test
@@ -293,7 +426,7 @@ class UpdateAlertsTest {
             runCurrent()
             assertEquals(1, publisher.published.size)
             assertEquals("Ya está disponible Agro 1.2.0.", publisher.published.single().text)
-            assertEquals(UpdateNotice("0.1.0", 2, newer), alerts.notice.value)
+            assertEquals(UpdateNotice("0.1.0", 2, newer), restartedAlerts.notice.value)
             assertEquals(4L, alertStore.state.notifiedVersionCode)
         }
 
@@ -316,13 +449,14 @@ class UpdateAlertsTest {
             assertEquals(UpdateNotice("0.1.0", 2, testMetadata()), alerts.notice.value)
             assertEquals(UpdateStatus.Checked(UpdateCheck.Available(testMetadata())), monitor.status.value)
 
+            foreground.value = true
+            runCurrent()
             publisher.canPost = true
-            val newer = testMetadata(versionName = "1.2.0", versionCode = 4)
-            source.feed = ReleaseFeed.Published(listOf(testRelease(newer)))
-            monitor.check(automatic = false)
+            foreground.value = false
             runCurrent()
             assertEquals(1, publisher.published.size)
-            assertEquals(4L, alertStore.state.notifiedVersionCode)
+            assertEquals(3L, alertStore.state.notifiedVersionCode)
+            assertEquals(1, source.calls)
         }
 
     @Test
@@ -341,6 +475,10 @@ class UpdateAlertsTest {
             assertEquals(3L, alertStore.state.notifiedVersionCode)
 
             publisher.canPost = false
+            assertNull(monitor.check(automatic = true))
+            assertEquals(1, source.calls)
+            assertTrue(publisher.cancelled.contains(UPDATE_NOTIFICATION_ID))
+
             val newer = testMetadata(versionName = "1.2.0", versionCode = 4)
             source.feed = ReleaseFeed.Published(listOf(testRelease(newer)))
             monitor.check(automatic = false)
@@ -369,7 +507,8 @@ class UpdateAlertsTest {
             val source = SuspendingReleaseSource(ReleaseFeed.Published(emptyList()))
             val alertStore = InMemoryUpdateAlertStore(UpdateAlertState(notifiedVersionCode = 3))
             val foreground = MutableStateFlow(true)
-            val publisher = RecordingNotificationPublisher()
+            val existing = UpdateNotificationFactory(context).create("1.1.0", 3L)
+            val publisher = RecordingNotificationPublisher(initialNotification = existing)
             val monitor = monitorFor(source, checkStore, installed)
             val alerts = alertsFor(monitor, alertStore, foreground, publisher, backgroundScope)
             runCurrent()
@@ -392,13 +531,15 @@ class UpdateAlertsTest {
         scope: CoroutineScope,
     ): UpdateAlerts =
         UpdateAlerts(
-            monitor = monitor,
             storeProvider = { alertStore },
             notifications = publisher,
             foreground = foreground,
             notificationFactory = UpdateNotificationFactory(context),
             scope = scope,
-        )
+        ).also {
+            offerChanged = it::onOfferChanged
+            monitor.notice.value?.let(it::onOfferChanged)
+        }
 
     private fun monitorFor(
         source: ReleaseSource,
@@ -406,19 +547,23 @@ class UpdateAlertsTest {
         installed: InstalledVersion? = testInstalledVersion(),
     ): UpdateMonitor =
         UpdateMonitor(
-            testDependencies(service = UpdateService(source), installed = installed),
-            store,
-            fixedClock,
+            dependenciesProvider = { testDependencies(service = UpdateService(source), installed = installed) },
+            storeProvider = { store },
+            checkDispatcher = dispatcher,
+            clock = fixedClock,
+            onOfferChanged = { offerChanged(it) },
         )
 
     private class InMemoryUpdateAlertStore(
         var state: UpdateAlertState = UpdateAlertState(),
     ) : UpdateAlertStore {
         val writes = mutableListOf<UpdateAlertState>()
+        var failWrites = false
 
         override fun readAlertState(): UpdateAlertState = state
 
         override fun writeAlertState(state: UpdateAlertState) {
+            if (failWrites) throw java.io.IOException("Test preference write failed")
             this.state = state
             writes += state
         }
@@ -426,22 +571,31 @@ class UpdateAlertsTest {
 
     private class RecordingNotificationPublisher(
         var canPost: Boolean = true,
+        initialNotification: AppNotification? = null,
     ) : NotificationPublisher {
         val published = mutableListOf<AppNotification>()
         val cancelled = mutableListOf<Int>()
+        private var active: AppNotification? = initialNotification
 
         override fun createChannel(spec: NotificationChannelSpec): Unit = Unit
 
         override fun canPost(channelId: String): Boolean = canPost
 
+        override fun isActive(notification: AppNotification): Boolean =
+            active?.let { it.id == notification.id && it.revision == notification.revision } == true
+
         override fun publish(notification: AppNotification): Boolean {
             if (!canPost) return false
             published += notification
+            active = notification
             return true
         }
 
         override fun cancel(notificationId: Int) {
-            cancelled += notificationId
+            if (active?.id == notificationId) {
+                cancelled += notificationId
+                active = null
+            }
         }
     }
 }

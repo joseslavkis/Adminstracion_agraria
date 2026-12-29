@@ -34,7 +34,8 @@ class UpdateNotificationTest {
 
     @Test
     fun buildsTheUpdateNotificationWithTheExpectedContentAndUpdatesIntent() {
-        val notification = UpdateNotificationFactory(context).create("1.2.3")
+        val notification = UpdateNotificationFactory(context).create("1.2.3", versionCode = 4)
+        assertEquals(4L, notification.revision)
 
         assertEquals(UPDATE_NOTIFICATION_ID, notification.id)
         assertEquals(UPDATE_NOTIFICATION_CHANNEL_ID, notification.channelId)

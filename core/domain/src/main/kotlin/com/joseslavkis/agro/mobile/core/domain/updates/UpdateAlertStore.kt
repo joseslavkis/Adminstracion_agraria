@@ -8,5 +8,6 @@ data class UpdateAlertState(
 interface UpdateAlertStore {
     fun readAlertState(): UpdateAlertState
 
+    /** Reports a failed durable write by throwing [java.io.IOException]. */
     fun writeAlertState(state: UpdateAlertState)
 }

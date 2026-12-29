@@ -4,6 +4,7 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,8 +29,8 @@ class NotificationPermissionManager(
     @SuppressLint("ApplySharedPref") // The one-time request decision must survive process death.
     fun markRequested() {
         _requested.value = true
-        // If commit() returns false the disk write failed; the in-memory update still prevents
-        // duplicate prompts in this process, and after process death the request may be offered again.
-        preferences.edit().putBoolean(KEY_PERMISSION_REQUESTED, true).commit()
+        if (!preferences.edit().putBoolean(KEY_PERMISSION_REQUESTED, true).commit()) {
+            Log.w("NotificationPermission", "Could not save the opt-in prompt state")
+        }
     }
 }
