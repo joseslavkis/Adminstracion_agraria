@@ -136,8 +136,9 @@ modificarlo, copiar datos ni reutilizar credenciales.
   No reutiliza CI de otro commit ni
   genera commits de versión. Firmar y publicar exige el contrato de secretos de ese entorno, nunca del repositorio;
   conservar `applicationId` y clave y nunca usar firma debug en producción. `release` se restringe a `main` y no exige
-  revisores adicionales; `main` exige PR y el check `verify`, y en GitHub deben verificarse las protecciones de rama,
-  tags `v*` y releases inmutables nativas. El control local revisa solo los workflows versionados: no demuestra
+  revisores adicionales. GitHub exige PR para `main`, pero `verify` se ejecuta sin ser un check obligatorio de la rama.
+  Verificar en GitHub las protecciones de rama, tags `v*` y releases inmutables nativas. El control local solo revisa
+  los workflows versionados: no demuestra
   protecciones remotas ni el alcance real de secretos.
 - `gradle.properties` es la única fuente de versión (`appVersionName` SemVer estable y `appVersionCode` entero positivo
   estrictamente creciente); cada PR distribuible la actualiza y los cambios solo documentales no necesitan versión. Las

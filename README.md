@@ -61,8 +61,8 @@ push compila la variante release sin firmar y omite firma y publicación; una re
 habilitación falla. Si la versión ya existe como release pública inmutable, el preflight verifica inventario, tamaños,
 SHA-256, inmutabilidad y `latest`, y no vuelve a firmar ni subir; los conflictos fallan de forma cerrada. `release` está
 restringido a `main` y no exige revisores adicionales: el merge aprobado a `main` autoriza la publicación. `main` exige
-PR y el check `verify`; verificar esas protecciones, las releases inmutables nativas y el alcance de secretos en GitHub,
-no solo en los archivos locales.
+PR y conversaciones resueltas. El CI ejecuta `verify`, pero GitHub no lo exige para integrar. Verificar las protecciones,
+las releases inmutables nativas y el alcance de los secretos en GitHub, no solo en los archivos locales.
 
 Habilitar la publicación requiere que el propietario haya verificado la custodia y recuperación de la clave de firma y
 las protecciones anteriores; la [compuerta de recuperación de datos](AGENTS.md#seguridad-y-persistencia) solo limita el

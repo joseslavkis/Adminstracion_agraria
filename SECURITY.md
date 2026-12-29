@@ -12,7 +12,7 @@ Ante una posible exposición de credenciales o claves de firma: suspender la dis
 
 ## Controles y documentación
 
-Ver [seguridad y persistencia](AGENTS.md#seguridad-y-persistencia) y [controles de entrega](AGENTS.md#git-pull-requests-y-ci). El propietario verifica en GitHub las protecciones de `main` (PR y check `verify`), el entorno `release` restringido a `main` sin revisores adicionales y las releases inmutables nativas. `ANDROID_RELEASE_PUBLICATION_ENABLED=true` se habilita tras verificar la custodia y recuperación de la clave de firma; la compuerta de recuperación de datos solo limita el uso con datos productivos, no la publicación de releases para pruebas. Los secretos de firma viven solo en el entorno `release`; los workflows de PR no reciben secretos y el APK no incluye tokens.
+Ver [seguridad y persistencia](AGENTS.md#seguridad-y-persistencia) y [controles de entrega](AGENTS.md#git-pull-requests-y-ci). El propietario verifica en GitHub las protecciones de `main` (PR y conversaciones resueltas; `verify` no es obligatorio en GitHub), el entorno `release` restringido a `main` sin revisores adicionales y las releases inmutables nativas. `ANDROID_RELEASE_PUBLICATION_ENABLED=true` se habilita tras verificar la custodia y recuperación de la clave de firma; la compuerta de recuperación de datos solo limita el uso con datos productivos, no la publicación de releases para pruebas. Los secretos de firma viven solo en el entorno `release`; los workflows de PR no reciben secretos y el APK no incluye tokens.
 
 ## Actualizaciones
 
