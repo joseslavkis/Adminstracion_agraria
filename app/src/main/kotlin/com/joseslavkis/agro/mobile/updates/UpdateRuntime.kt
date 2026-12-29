@@ -81,11 +81,13 @@ internal class UpdateRuntime(
             ) {
                 Log.w(UPDATE_RUNTIME_LOG_TAG, "Could not schedule automatic update checks", error)
             }
+            updateMonitor.restore()
         }
     }
 
     fun reconcileUpdateNotifications() {
         updateScope.launch {
+            updateMonitor.restore()
             updateAlerts.reconcile()
         }
     }

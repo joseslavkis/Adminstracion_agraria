@@ -130,6 +130,7 @@ internal fun updateRetryWorkName(at: Instant): String = "$UPDATE_RETRY_PREFIX${a
 internal enum class AutomaticUpdateOutcome {
     Done,
     NeedsConnectivity,
+    PersistenceFailed,
 }
 
 internal class AutomaticUpdateRunner(
@@ -141,14 +142,22 @@ internal class AutomaticUpdateRunner(
 ) {
     suspend fun run(): AutomaticUpdateOutcome =
         when {
+            !monitor.restore() -> {
+                AutomaticUpdateOutcome.PersistenceFailed
+            }
+
             !network.hasValidatedInternet() -> {
                 AutomaticUpdateOutcome.NeedsConnectivity
             }
 
             else -> {
-                monitor.check(automatic = true)
-                scheduleNextWait()
-                AutomaticUpdateOutcome.Done
+                val attempt = monitor.attempt(automatic = true)
+                if (attempt is UpdateCheckAttempt.Completed && !attempt.persisted) {
+                    AutomaticUpdateOutcome.PersistenceFailed
+                } else {
+                    scheduleNextWait()
+                    AutomaticUpdateOutcome.Done
+                }
             }
         }
 
@@ -174,7 +183,7 @@ class UpdateWorker(
         return try {
             when (runtime.runAutomaticCheck()) {
                 AutomaticUpdateOutcome.Done -> Result.success()
-                AutomaticUpdateOutcome.NeedsConnectivity -> Result.retry()
+                AutomaticUpdateOutcome.NeedsConnectivity, AutomaticUpdateOutcome.PersistenceFailed -> Result.retry()
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

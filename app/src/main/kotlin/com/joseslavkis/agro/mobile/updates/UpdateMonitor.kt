@@ -36,6 +36,15 @@ data class UpdateNotice(
     val available: UpdateMetadata,
 )
 
+sealed interface UpdateCheckAttempt {
+    data object Skipped : UpdateCheckAttempt
+
+    data class Completed(
+        val check: UpdateCheck,
+        val persisted: Boolean = true,
+    ) : UpdateCheckAttempt
+}
+
 class UpdateMonitor internal constructor(
     private val dependenciesProvider: () -> UpdateDependencies,
     private val storeProvider: () -> UpdateCheckStore,
@@ -63,19 +72,34 @@ class UpdateMonitor internal constructor(
     private var active = false
 
     suspend fun check(automatic: Boolean): UpdateCheck? =
+        when (val attempt = attempt(automatic)) {
+            UpdateCheckAttempt.Skipped -> null
+            is UpdateCheckAttempt.Completed -> attempt.check
+        }
+
+    suspend fun attempt(automatic: Boolean): UpdateCheckAttempt =
         withContext(checkDispatcher) {
             val current = dependencies
             val service = current.service
             val installed = current.installed
             if (service == null || installed == null) {
-                null
+                UpdateCheckAttempt.Skipped
             } else {
                 val plan = preflight.withLock { if (active) CheckPlan.Skip else prepare(automatic, installed) }
                 when (plan) {
-                    CheckPlan.Skip -> null
-                    is CheckPlan.Completed -> plan.result
+                    CheckPlan.Skip -> UpdateCheckAttempt.Skipped
+                    is CheckPlan.Completed -> UpdateCheckAttempt.Completed(plan.result, plan.persisted)
                     is CheckPlan.Execute -> execute(service, installed, plan)
                 }
+            }
+        }
+
+    suspend fun restore(): Boolean =
+        withContext(checkDispatcher) {
+            preflight.withLock {
+                if (active) return@withLock true
+                val installed = dependencies.installed ?: return@withLock true
+                refreshCache(installed) != null || pendingWrite == null
             }
         }
 
@@ -83,24 +107,16 @@ class UpdateMonitor internal constructor(
         automatic: Boolean,
         installed: InstalledVersion,
     ): CheckPlan {
-        val pending = pendingWrite
-        if (pending != null && !persist(pending)) {
-            return CheckPlan.Completed(reportWriteFailure())
-        }
+        val refreshed = refreshCache(installed)
+        val record =
+            refreshed ?: pendingWrite?.let {
+                return CheckPlan.Completed(reportWriteFailure(), persisted = false)
+            } ?: store.read()
         val now = clock.instant()
-        // Reconcile a recovered write (including invalidation) before any cancellable request.
-        val saved = pending ?: store.read()
-        val restore = !cacheRestored || pending != null
-        val record = if (restore) restoreCachedOffer(saved, installed) else saved
-        cacheRestored = true
         val retryAt = if (!automatic) UpdateCheckPolicy.rateLimitedUntil(record, now) else null
         return when {
-            pendingWrite != null -> {
-                CheckPlan.Completed(reportWriteFailure())
-            }
-
             automatic && !UpdateCheckPolicy.automaticCheckAllowed(record, now) -> {
-                if (!restore) restoreCachedOffer(record, installed)
+                if (refreshed == null) restoreCachedOffer(record, installed)
                 CheckPlan.Skip
             }
 
@@ -115,6 +131,15 @@ class UpdateMonitor internal constructor(
                 CheckPlan.Execute(record, automatic)
             }
         }
+    }
+
+    private fun refreshCache(installed: InstalledVersion): UpdateCheckRecord? {
+        val pending = pendingWrite
+        if (pending == null && cacheRestored) return null
+        cacheRestored = true
+        val source = pending ?: store.read()
+        val persisted = pending == null || persist(pending)
+        return if (persisted) restoreCachedOffer(source, installed).takeIf { pendingWrite == null } else null
     }
 
     private fun restoreCachedOffer(
@@ -132,7 +157,7 @@ class UpdateMonitor internal constructor(
         if (saved != null) {
             _status.value = UpdateStatus.Checked(valid?.let { UpdateCheck.Available(it) } ?: UpdateCheck.UpToDate)
         }
-        publishOffer(noticeFor(valid, installed))
+        publishOffer(updateNotice(valid, installed))
         return restored
     }
 
@@ -140,7 +165,7 @@ class UpdateMonitor internal constructor(
         service: UpdateService,
         installed: InstalledVersion,
         plan: CheckPlan.Execute,
-    ): UpdateCheck {
+    ): UpdateCheckAttempt.Completed {
         val previous = _status.value
         _status.value = UpdateStatus.Checking
         val result =
@@ -158,12 +183,12 @@ class UpdateMonitor internal constructor(
             if (!persist(record)) {
                 // A failed save cannot expose a new offer or leave a disproven offer visible.
                 if (record.availableUpdate == null) publishOffer(null)
-                return reportWriteFailure()
+                return UpdateCheckAttempt.Completed(reportWriteFailure(), persisted = false)
             }
-            val notice = noticeFor(record.availableUpdate?.validFor(installed.app), installed)
+            val notice = updateNotice(record.availableUpdate?.validFor(installed.app), installed)
             _status.value = UpdateStatus.Checked(result)
             publishOffer(notice)
-            result
+            UpdateCheckAttempt.Completed(result)
         } finally {
             active = false
         }
@@ -190,21 +215,19 @@ class UpdateMonitor internal constructor(
         _notice.value = offer
         onOfferChanged(offer)
     }
-
-    private fun noticeFor(
-        metadata: UpdateMetadata?,
-        installed: InstalledVersion,
-    ): UpdateNotice? {
-        if (metadata == null) return null
-        return UpdateNotice(installed.versionName, installed.app.versionCode, metadata)
-    }
 }
+
+private fun updateNotice(
+    metadata: UpdateMetadata?,
+    installed: InstalledVersion,
+): UpdateNotice? = metadata?.let { UpdateNotice(installed.versionName, installed.app.versionCode, it) }
 
 private sealed interface CheckPlan {
     data object Skip : CheckPlan
 
     data class Completed(
         val result: UpdateCheck,
+        val persisted: Boolean = true,
     ) : CheckPlan
 
     data class Execute(
