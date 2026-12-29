@@ -412,7 +412,7 @@ class IndependentRoomProbeTest {
         }
 
     @Test
-    fun schemaMatchesExportedVersionTwoJson() {
+    fun schemaMatchesExportedVersionThreeJson() {
         val database = memory()
         val sqlite = database.openHelper.readableDatabase
         val version =
@@ -420,7 +420,7 @@ class IndependentRoomProbeTest {
                 check(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-        assertEquals(2, version)
+        assertEquals(3, version)
         val expectedColumns =
             mapOf(
                 "id" to Triple("TEXT", true, true),
@@ -439,7 +439,10 @@ class IndependentRoomProbeTest {
         sqlite.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
             while (cursor.moveToNext()) tables.add(cursor.getString(0))
         }
-        assertEquals(listOf("fields"), tables.filterNot { it == "android_metadata" || it == "room_master_table" })
+        assertEquals(
+            listOf("fields", "rainfall_readings", "rainfall_receipts"),
+            tables.filterNot { it == "android_metadata" || it == "room_master_table" }.sorted(),
+        )
         val identityHash =
             sqlite.query("SELECT identity_hash FROM room_master_table WHERE id = 42").use { cursor ->
                 check(cursor.moveToFirst())
@@ -542,17 +545,21 @@ class IndependentRoomProbeTest {
     ) {
         val schemaFile =
             listOf(
-                File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/2.json"),
-                File("core/data/schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/2.json"),
-            ).firstOrNull { it.isFile } ?: fail("schema 2.json not found from ${File("").absolutePath}")
+                File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/3.json"),
+                File("core/data/schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/3.json"),
+            ).firstOrNull { it.isFile } ?: fail("schema 3.json not found from ${File("").absolutePath}")
         val root = JSONObject(schemaFile.readText())
         assertEquals(1, root.getInt("formatVersion"))
         val exported = root.getJSONObject("database")
-        assertEquals(2, exported.getInt("version"))
+        assertEquals(3, exported.getInt("version"))
         assertEquals(identityHash, exported.getString("identityHash"))
         val entities = exported.getJSONArray("entities")
-        assertEquals(1, entities.length())
-        val entity = entities.getJSONObject(0)
+        val tables =
+            (0 until entities.length()).associate { index ->
+                entities.getJSONObject(index).let { entity -> entity.getString("tableName") to entity }
+            }
+        assertEquals(setOf("fields", "rainfall_readings", "rainfall_receipts"), tables.keys)
+        val entity = tables.getValue("fields")
         assertEquals("fields", entity.getString("tableName"))
         val jsonFields = entity.getJSONArray("fields")
         val jsonColumns = mutableMapOf<String, Pair<String, Boolean>>()

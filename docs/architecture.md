@@ -34,8 +34,9 @@ Valida la topología del anillo y mide superficie y perímetro sobre el elipsoid
 medida se redondea una sola vez a metros cuadrados enteros para respetar `Hectares`; no es una mensura catastral.
 Se admiten hasta 2.048 vértices por anillo, sin cruces del antimeridiano ni vértices en los polos.
 
-Room usa una única base SQLite (`agro.db`) y exporta el esquema v2 en `core/data/schemas`, con migración explícita no
-destructiva `1 → 2` que agrega `boundaryGeoJson` nullable. La superficie se guarda como entero exacto de metros
+Room usa una única base SQLite (`agro.db`) y exporta el esquema v3 en `core/data/schemas`, con migraciones explícitas
+no destructivas. `1 → 2` agrega `boundaryGeoJson` nullable; `2 → 3` agrega las tablas de lluvia sin modificar Campos.
+La superficie se guarda como entero exacto de metros
 cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos. El perímetro opcional se
 persiste cohesivo con el campo como un único GeoJSON `Polygon` WGS84 en orden longitud/latitud, cerrado en el
 intercambio y validado nuevamente al leer; la superficie medida no se almacena. Crear con perímetro escribe ambos en
@@ -64,7 +65,15 @@ Los intervalos de consulta incluyen ambos extremos. Se agregan primero las medic
 luego por día, semana desde el lunes, mes o año calendario, sin sumar campos entre sí. Los acumulados usan
 enteros de precisión arbitraria para no desbordar aunque varias lecturas válidas superen juntas el rango de una
 lectura individual. Los períodos sin lecturas no emiten un valor; los días lluviosos cuentan solo días con un total
-positivo. Estos contratos de dominio todavía no habilitan la carga ni la consulta desde la aplicación.
+positivo.
+
+Room guarda las mediciones individuales con clave foránea al campo, fecha como día de época e índices por fecha
+y por campo/fecha. Las consultas son reactivas y acotadas al intervalo; no se guardan agregados. Una carga común
+inserta todas sus mediciones en una sola transacción junto con su identificador de reintento y una huella de los
+datos confirmados. No se guarda una agrupación ni una copia de las lecturas: un reintento idéntico tampoco recrea
+una medición eliminada, y reutilizar el identificador con otros datos se rechaza. Las ediciones y eliminaciones son
+individuales. La carga y la
+consulta todavía no están expuestas en la aplicación.
 
 ## Delimitación cartográfica
 
