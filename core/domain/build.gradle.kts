@@ -4,6 +4,7 @@ plugins {
 
 dependencies {
     implementation(libs.coroutines.core)
+    implementation(libs.geographiclib)
 
     testImplementation(kotlin("test"))
 }

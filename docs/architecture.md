@@ -14,7 +14,7 @@ Monolito modular Android, local-first y de uso individual ([ADR 0001](adr/0001-n
 | Módulo | Responsabilidad | Puede depender de |
 |---|---|---|
 | `:app` | Aplicación, composición de dependencias, navegación Compose y adaptadores de entrada | `:core:domain`, `:core:data`, `:core:designsystem` |
-| `:core:domain` | Entidades, reglas, casos de uso y contratos en Kotlin JVM puro | Biblioteca estándar de Kotlin y Coroutines para contratos `Flow` |
+| `:core:domain` | Entidades, reglas, casos de uso y contratos en Kotlin JVM puro | Biblioteca estándar de Kotlin, Coroutines para contratos `Flow` y GeographicLib Java para geodesia |
 | `:core:data` | Implementaciones de persistencia e integraciones, con mappers, Room y DAOs | `:core:domain` |
 | `:core:designsystem` | Tokens y componentes visuales reutilizables con Compose y Material 3, independientes del dominio | Nada del núcleo |
 
@@ -28,6 +28,11 @@ Reglas:
 Decisiones relacionadas: [ADR 0004](adr/0004-modular-monolith.md) y [ADR 0010](adr/0010-dependency-management.md).
 
 ## Persistencia de campos
+
+El dominio representa delimitaciones como un contorno exterior simple en WGS84, sin tipos de un SDK cartográfico.
+Valida la topología del anillo y mide superficie y perímetro sobre el elipsoide con GeographicLib Java. La superficie
+medida se redondea una sola vez a metros cuadrados enteros para respetar `Hectares`; no es una mensura catastral.
+Se admiten hasta 2.048 vértices por anillo, sin cruces del antimeridiano ni vértices en los polos.
 
 Room usa una única base SQLite (`agro.db`) y exporta el esquema v1 en `core/data/schemas`. La superficie se guarda como
 entero exacto de metros cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos.
