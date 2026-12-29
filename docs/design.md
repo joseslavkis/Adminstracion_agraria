@@ -14,8 +14,15 @@ se elimina.
 ## Identidad Tinta
 
 - Tema claro de papel y tinta, sin color dinámico. Títulos con serif, controles con sans serif y cifras tabulares
-  para comparar cantidades. Usar los tokens del tema, no valores crudos en cada pantalla.
+  para comparar cantidades. Usar los tokens del tema, no valores crudos en cada pantalla. `:core:designsystem` usa
+  `MaterialExpressiveTheme` con `MotionScheme.standard()` y conserva los tokens, radios y formas Tinta; los botones
+  mantienen radio de 6 dp en lugar de la forma pill expresiva.
 - Espaciado regular, bordes discretos y sin sombras decorativas. No usar el icono ni el color como única señal de estado.
+- La iconografía funcional usa vectores Lucide (licencia ISC, aviso en el módulo) vendorizados en
+  `:core:designsystem` y expuestos por `AgroIcons`; no agrega librería ni dependencia de iconos. Los iconos decorativos
+  no se anuncian y las acciones con icono conservan etiqueta textual o descripción accesible.
+- Las microinteracciones son locales (estado de botón, selección, progreso y mensajes) y respetan la reducción de
+  movimiento mediante `rememberAgroReduceMotion`; no hay transiciones globales, animaciones ornamentales ni Lottie/Rive.
 - Priorizar tareas concretas del productor. Validar contraste a plena luz y texto al 200 % sin recortes ni alturas fijas.
 
 ## Accesibilidad

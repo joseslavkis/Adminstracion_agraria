@@ -3,7 +3,8 @@
 package com.joseslavkis.agro.mobile.core.designsystem
 
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
@@ -206,8 +207,9 @@ object AgroTheme {
 @Composable
 fun AgroTheme(content: @Composable () -> Unit) {
     CompositionLocalProvider(LocalAgroColors provides AgroExtendedColors) {
-        MaterialTheme(
+        MaterialExpressiveTheme(
             colorScheme = AgroLightColorScheme,
+            motionScheme = MotionScheme.standard(),
             typography = AgroTypography,
             shapes = AgroShapes,
             content = content,
