@@ -2,6 +2,7 @@ package com.joseslavkis.agro.mobile.fields
 
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
@@ -9,8 +10,10 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.clearFieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.createField
 import com.joseslavkis.agro.mobile.core.domain.fields.editField
+import com.joseslavkis.agro.mobile.core.domain.fields.setFieldBoundary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -81,6 +84,7 @@ class FakeFieldRepository(
     override suspend fun create(
         id: FieldId,
         values: FieldValues,
+        boundary: FieldBoundary?,
     ): FieldSaveResult {
         createRequests += CreateRequest(id, values)
         return createGate?.await()
@@ -88,7 +92,7 @@ class FakeFieldRepository(
             ?: rejection?.let { FieldSaveResult.Rejected(it) }
             ?: run {
                 val existing = stored.value.firstOrNull { it.id == id }
-                createField(existing, id, values, clock.instant()).also { result ->
+                createField(existing, id, values, clock.instant(), boundary).also { result ->
                     if (result is FieldSaveResult.Saved && existing == null) {
                         stored.value = stored.value + result.field
                     }
@@ -113,6 +117,19 @@ class FakeFieldRepository(
                 }
             }
     }
+
+    override suspend fun setBoundary(
+        id: FieldId,
+        boundary: FieldBoundary,
+    ): FieldSaveResult =
+        setFieldBoundary(stored.value.firstOrNull { it.id == id }, id, boundary, clock.instant()).also { result ->
+            if (result is FieldSaveResult.Saved) replaceStored(result.field)
+        }
+
+    override suspend fun clearBoundary(id: FieldId): FieldSaveResult =
+        clearFieldBoundary(stored.value.firstOrNull { it.id == id }, id, clock.instant()).also { result ->
+            if (result is FieldSaveResult.Saved) replaceStored(result.field)
+        }
 }
 
 fun testField(

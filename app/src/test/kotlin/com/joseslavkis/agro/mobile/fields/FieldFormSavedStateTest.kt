@@ -77,8 +77,9 @@ class FieldFormSavedStateTest {
                     override suspend fun create(
                         id: FieldId,
                         values: FieldValues,
+                        boundary: com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary?,
                     ): FieldSaveResult {
-                        val result = delegate.create(id, values)
+                        val result = delegate.create(id, values, boundary)
                         if (loseResponse) throw IOException("response lost after commit")
                         return result
                     }

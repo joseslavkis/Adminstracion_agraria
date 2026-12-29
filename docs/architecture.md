@@ -34,15 +34,19 @@ Valida la topología del anillo y mide superficie y perímetro sobre el elipsoid
 medida se redondea una sola vez a metros cuadrados enteros para respetar `Hectares`; no es una mensura catastral.
 Se admiten hasta 2.048 vértices por anillo, sin cruces del antimeridiano ni vértices en los polos.
 
-Room usa una única base SQLite (`agro.db`) y exporta el esquema v1 en `core/data/schemas`. La superficie se guarda como
-entero exacto de metros cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos.
-Crear y editar ejecutan la decisión del dominio y la escritura en una misma transacción; los reintentos son idempotentes
-y los rechazos no dejan escrituras parciales. `AgroApplication` es la raíz manual de composición y dueña de la única
+Room usa una única base SQLite (`agro.db`) y exporta el esquema v2 en `core/data/schemas`, con migración explícita no
+destructiva `1 → 2` que agrega `boundaryGeoJson` nullable. La superficie se guarda como entero exacto de metros
+cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos. El perímetro opcional se
+persiste cohesivo con el campo como un único GeoJSON `Polygon` WGS84 en orden longitud/latitud, cerrado en el
+intercambio y validado nuevamente al leer; la superficie medida no se almacena. Crear con perímetro escribe ambos en
+una transacción; editar el área manual preserva el perímetro; reemplazar o quitar el perímetro no modifica el área
+declarada. Los reintentos son idempotentes y los rechazos no dejan escrituras parciales. `AgroApplication` es la raíz manual de composición y dueña de la única
 instancia de base y repositorio; la presentación recibe el contrato de dominio y ViewModels/StateFlow. El alta valida
 con los tipos del dominio, conserva el identificador de la operación para reintentos sin duplicados y no confirma el
 guardado hasta que el repositorio responde `Saved`. La edición conserva identidad y fecha de creación; el formulario
 restaura el borrador y la operación de alta desde estado guardado al recrearse y no pisa cambios sin guardar ante
-emisiones del repositorio.
+emisiones del repositorio. La UI todavía no expone la edición cartográfica; el núcleo y la persistencia están listos
+para esa integración.
 
 ## Contrato offline-first
 
