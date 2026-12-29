@@ -121,8 +121,8 @@ modificarlo, copiar datos ni reutilizar credenciales.
 - Títulos y descripciones de PR en español; descripción de hasta cuatro párrafos explicativos: contexto, cambios,
   impacto y validación.
 - No abrir PRs con checks obligatorios fallidos. Para mergear: compilación, pruebas relevantes, checks verdes,
-  conversaciones resueltas, aprobación independiente y autorización explícita. No hacer pushes, force pushes, releases
-  ni otros cambios remotos sin autorización explícita.
+  conversaciones resueltas y autorización explícita. No hacer pushes, force pushes, releases ni otros cambios remotos
+  sin autorización explícita.
 - Mantener CI/CD mínimo y reproducible: permisos de lectura, acciones fijadas por SHA verificado, sin
   `continue-on-error`, `pull_request_target` ni secretos en PR, y verificación estricta de dependencias. Exigir revisión
   explícita de cambios en seguridad y workflows.
