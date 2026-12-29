@@ -8,7 +8,10 @@ modificarlo, copiar datos ni reutilizar credenciales.
 
 - La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. `Inicio`, `Mis campos`, `Nuevo campo`,
   detalle y edición usan la persistencia Room de Campos, con esquema v2 exportado y migración explícita no destructiva
-  desde v1; el núcleo geoespacial admite un perímetro WGS84 opcional con superficie medida, aún sin editor en la UI. `Actualizaciones` consulta la
+  desde v1. El editor cartográfico de `:app` usa MapLibre Native OpenGL con mapa base de referencia OpenStreetMap
+  desactivable, permite dibujar y ajustar vértices, importar KML/GeoJSON por SAF con vista previa y confirmación, mide
+  con GeographicLib de forma orientativa y guarda un perímetro WGS84 opcional sin sobrescribir la superficie declarada
+  salvo elección explícita. `Actualizaciones` consulta la
   versión instalada y las releases públicas de `joseslavkis/Adminstracion_agraria` sin tokens: comprobación automática
   al abrir como máximo cada 24 horas entre comprobaciones exitosas, con reintentos acotados para fallos transitorios y
   respeto de los rate limits, asíncrona y sin bloquear el inicio ni el uso offline, más búsqueda manual. Un aviso no

@@ -45,8 +45,33 @@ instancia de base y repositorio; la presentación recibe el contrato de dominio 
 con los tipos del dominio, conserva el identificador de la operación para reintentos sin duplicados y no confirma el
 guardado hasta que el repositorio responde `Saved`. La edición conserva identidad y fecha de creación; el formulario
 restaura el borrador y la operación de alta desde estado guardado al recrearse y no pisa cambios sin guardar ante
-emisiones del repositorio. La UI todavía no expone la edición cartográfica; el núcleo y la persistencia están listos
-para esa integración.
+emisiones del repositorio. El formulario y el detalle exponen el perímetro opcional: el alta admite un borrador de perímetro que se persiste
+atómicamente al guardar el campo; el detalle y la edición de un campo existente abren el editor dedicado, que al
+confirmar reemplaza o elimina el perímetro sin modificar la superficie declarada. La UI de formulario y detalle muestra
+la superficie medida y el perímetro, compara con la declarada y solo la reemplaza mediante la acción explícita
+`Usar superficie medida`. Ver [ADR 0014](adr/0014-field-boundary-editor.md).
+
+## Delimitación cartográfica
+
+El editor vive en `:app` (`fields/FieldBoundary*`) y usa MapLibre Native Android OpenGL 13.8.1; el dominio, Room y
+`:core:designsystem` no conocen tipos del SDK. La pantalla mantiene un único `MapView` mientras está activa y lo
+destruye al salir; la lista de campos no crea vistas de mapa. El mapa base es una capa raster HTTPS de OpenStreetMap
+con atribución visible y enlace a su licencia, sin precarga ni descarga masiva; la caché es la normal del motor y la
+capa se puede ocultar. Si no hay red, el editor continúa dibujando, importando y midiendo sobre el fondo local, sin
+bloquear la tarea ni prometer cobertura. El proveedor de imágenes no es definitivo: el estilo está aislado para
+reemplazarlo; GeoARBA y Sentinel-2 permanecen como evidencia de investigación y no se consultan ni almacenan en
+producción. El `ACCESS_NETWORK_STATE` que aporta el SDK se conserva para su estado de conectividad, mientras que los
+permisos de ubicación y Wi-Fi del AAR se retiran del manifiesto porque la app no los usa.
+
+El borrador del editor (vértices, modo, vértice seleccionado, capa base y cámara) se guarda en `SavedStateHandle` con
+un máximo acotado de puntos; el historial de deshacer vive en memoria. `Ir a coordenadas` y la edición de vértices
+usan latitud/longitud WGS84 validadas; no hay geocoder ni permisos de ubicación. La lista de vértices ofrece una vía
+accesible para seleccionar, mover a la mira, editar coordenadas o eliminar sin depender de arrastre. La importación
+KML/GeoJSON usa `OpenDocument` (SAF), lee como máximo 1 MiB, valida UTF-8, CRS WGS84, un único polígono exterior
+cerrado sin huecos, hasta 2.048 vértices y topología simple con el mismo núcleo geodésico, y muestra vista previa y
+confirmación antes de reemplazar el borrador; los archivos externos se tratan como no confiables. La medición siempre
+se deriva en el dominio con `FieldBoundary.create`; MapLibre solo dibuja y edita. La interfaz muestra de forma
+persistente `Medición geodésica orientativa. No constituye mensura.`
 
 ## Contrato offline-first
 

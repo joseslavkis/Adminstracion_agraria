@@ -82,6 +82,7 @@ dependencies {
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
     implementation(libs.coroutines.core)
+    implementation(libs.maplibre.android.opengl)
     implementation(libs.room.runtime)
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
@@ -93,6 +94,7 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     testImplementation(kotlin("test-junit"))
     testImplementation(libs.coroutines.test)
+    testImplementation(libs.json.test)
     testImplementation(libs.robolectric)
     add(robolectricSdk.name, libs.robolectric.sdk)
 }

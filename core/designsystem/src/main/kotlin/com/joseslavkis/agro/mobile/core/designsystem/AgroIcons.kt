@@ -44,4 +44,16 @@ object AgroIcons {
     @DrawableRes val Settings = R.drawable.tinta_ic_settings
 
     @DrawableRes val WifiOff = R.drawable.tinta_ic_wifi_off
+
+    @DrawableRes val Map = R.drawable.tinta_ic_map
+
+    @DrawableRes val Undo = R.drawable.tinta_ic_undo
+
+    @DrawableRes val Upload = R.drawable.tinta_ic_upload
+
+    @DrawableRes val Trash = R.drawable.tinta_ic_trash
+
+    @DrawableRes val Locate = R.drawable.tinta_ic_locate
+
+    @DrawableRes val Ruler = R.drawable.tinta_ic_ruler
 }

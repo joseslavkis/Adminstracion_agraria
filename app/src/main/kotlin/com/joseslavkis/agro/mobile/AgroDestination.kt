@@ -35,14 +35,20 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.fields.FIELD_FORM_BOUNDARY_KEY
+import com.joseslavkis.agro.mobile.fields.FieldBoundaryEditorScreen
+import com.joseslavkis.agro.mobile.fields.FieldBoundaryEditorViewModel
 import com.joseslavkis.agro.mobile.fields.FieldDetailScreen
 import com.joseslavkis.agro.mobile.fields.FieldDetailViewModel
 import com.joseslavkis.agro.mobile.fields.FieldFormScreen
 import com.joseslavkis.agro.mobile.fields.FieldFormViewModel
 import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
+import com.joseslavkis.agro.mobile.fields.boundaryFromEncoded
+import com.joseslavkis.agro.mobile.fields.encodedVertices
 import com.joseslavkis.agro.mobile.home.HomeScreen
 import com.joseslavkis.agro.mobile.home.HomeViewModel
 import com.joseslavkis.agro.mobile.updates.NotificationOptInState
@@ -56,6 +62,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 private const val FIELD_ID_ARG = "fieldId"
 private const val SAVED_FIELD_KEY = "savedFieldName"
+private const val BOUNDARY_RESULT_KEY = "boundaryResult"
 private val emptyNotice: StateFlow<UpdateNotice?> = MutableStateFlow(null)
 
 enum class AgroDestination(
@@ -64,8 +71,10 @@ enum class AgroDestination(
     Inicio("inicio"),
     Fields("campos"),
     NewField("nuevo-campo"),
+    NewFieldBoundary("nuevo-campo/perimetro"),
     FieldDetail("campos/{$FIELD_ID_ARG}"),
     EditField("campos/{$FIELD_ID_ARG}/editar"),
+    FieldBoundary("campos/{$FIELD_ID_ARG}/perimetro"),
     Updates("actualizaciones"),
     ;
 
@@ -170,15 +179,67 @@ private fun ColumnScope.AgroNavHost(
                 onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
             )
         }
-        composable(AgroDestination.NewField.route) {
-            FieldFormScreen(
-                stringResource(R.string.new_field_title),
-                viewModel { FieldFormViewModel(repository, createSavedStateHandle()) },
-                onExit = { navigator.back(AgroDestination.NewField) },
-                onSaved = { name -> navigator.backWithResult(AgroDestination.NewField, name) },
-            )
-        }
+        newFieldDestination(repository, navigator)
+        newFieldBoundaryDestination(repository, navigator, navController)
         fieldDestinations(repository, navigator)
+    }
+}
+
+private fun NavGraphBuilder.newFieldDestination(
+    repository: FieldRepository,
+    navigator: AgroNavigator,
+) {
+    composable(AgroDestination.NewField.route) { entry ->
+        val viewModel = viewModel { FieldFormViewModel(repository, createSavedStateHandle()) }
+        val boundaryResult by
+            entry.savedStateHandle
+                .getStateFlow<DoubleArray?>(BOUNDARY_RESULT_KEY, null)
+                .collectAsStateWithLifecycle()
+        LaunchedEffect(boundaryResult) {
+            boundaryResult?.let { encoded ->
+                viewModel.applyDraftBoundary(boundaryFromEncoded(encoded))
+                entry.savedStateHandle.remove<DoubleArray>(BOUNDARY_RESULT_KEY)
+            }
+        }
+        FieldFormScreen(
+            stringResource(R.string.new_field_title),
+            viewModel,
+            onExit = { navigator.back(AgroDestination.NewField) },
+            onSaved = { name -> navigator.backWithResult(AgroDestination.NewField, name) },
+            onEditBoundary = {
+                navigator.navigate(AgroDestination.NewField, AgroDestination.NewFieldBoundary)
+            },
+        )
+    }
+}
+
+private fun NavGraphBuilder.newFieldBoundaryDestination(
+    repository: FieldRepository,
+    navigator: AgroNavigator,
+    navController: NavHostController,
+) {
+    composable(AgroDestination.NewFieldBoundary.route) {
+        val initialBoundary =
+            remember(navController.previousBackStackEntry) {
+                boundaryFromEncoded(
+                    navController.previousBackStackEntry
+                        ?.savedStateHandle
+                        ?.get<DoubleArray>(FIELD_FORM_BOUNDARY_KEY),
+                )
+            }
+        FieldBoundaryEditorScreen(
+            viewModel {
+                FieldBoundaryEditorViewModel(
+                    repository = repository,
+                    savedStateHandle = createSavedStateHandle(),
+                    initialBoundary = initialBoundary,
+                )
+            },
+            onExit = { navigator.back(AgroDestination.NewFieldBoundary) },
+            onBoundaryConfirmed = { boundary ->
+                navigator.backWithBoundary(AgroDestination.NewFieldBoundary, boundary)
+            },
+        )
     }
 }
 
@@ -232,6 +293,16 @@ internal class AgroNavigator(
         return navController.popBackStack()
     }
 
+    fun backWithBoundary(
+        from: AgroDestination,
+        boundary: FieldBoundary,
+    ): Boolean {
+        val previous = navController.previousBackStackEntry
+        if (!isActive(from) || previous == null) return false
+        previous.savedStateHandle[BOUNDARY_RESULT_KEY] = boundary.encodedVertices()
+        return navController.popBackStack()
+    }
+
     private fun isActive(from: AgroDestination): Boolean = navController.currentDestination?.route == from.route
 }
 
@@ -257,6 +328,12 @@ private fun NavGraphBuilder.fieldDestinations(
                 },
                 savedFieldName = savedFieldName,
                 onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
+                onEditBoundary = {
+                    navigator.navigate(
+                        AgroDestination.FieldDetail,
+                        AgroDestination.FieldBoundary.withFieldId(fieldId),
+                    )
+                },
             )
         }
     }
@@ -273,6 +350,34 @@ private fun NavGraphBuilder.fieldDestinations(
                 viewModel { FieldFormViewModel(repository, createSavedStateHandle(), fieldId) },
                 onExit = { navigator.back(AgroDestination.EditField) },
                 onSaved = { name -> navigator.backWithResult(AgroDestination.EditField, name) },
+                onEditBoundary = {
+                    navigator.navigate(
+                        AgroDestination.EditField,
+                        AgroDestination.FieldBoundary.withFieldId(fieldId),
+                    )
+                },
+            )
+        }
+    }
+    fieldBoundaryDestination(repository, navigator)
+}
+
+private fun NavGraphBuilder.fieldBoundaryDestination(
+    repository: FieldRepository,
+    navigator: AgroNavigator,
+) {
+    composable(
+        AgroDestination.FieldBoundary.route,
+        arguments = listOf(navArgument(FIELD_ID_ARG) { type = NavType.StringType }),
+    ) { entry ->
+        val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
+        if (fieldId == null) {
+            LaunchedEffect(Unit) { navigator.back(AgroDestination.FieldBoundary) }
+        } else {
+            FieldBoundaryEditorScreen(
+                viewModel { FieldBoundaryEditorViewModel(repository, createSavedStateHandle(), fieldId) },
+                onExit = { navigator.back(AgroDestination.FieldBoundary) },
+                onSaved = { navigator.back(AgroDestination.FieldBoundary) },
             )
         }
     }
