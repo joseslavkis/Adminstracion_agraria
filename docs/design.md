@@ -62,7 +62,9 @@ redundante. Abrir desde la notificación lleva a `Actualizaciones` sin descartar
 plano: al volver se conserva el borrador. Mientras el teclado está visible, el aviso del shell se oculta temporalmente
 para no restar espacio al formulario activo; al cerrarse reaparece y la oferta sigue disponible en `Actualizaciones`.
 Sin conexión o sin releases no aparece como error permanente en el shell. La oferta disponible se conserva al reabrir
-la aplicación dentro del cooldown y se descarta si la versión instalada ya la alcanzó o deja de ser válida.
+la aplicación dentro del cooldown, se restaura para avisos y notificaciones aunque no haya red y se descarta si la
+versión instalada ya la alcanzó o deja de ser válida. El aviso automático persistente sigue activo en segundo plano
+según las restricciones de WorkManager; al volver a primer plano se evita una notificación nativa redundante.
 `Actualizaciones` muestra la versión instalada en una tarjeta con icono y la versión disponible con sus novedades en
 una tarjeta Tinta; la búsqueda manual sigue disponible después de una comprobación automática reciente, respetando los
 límites del proveedor. Estados y feedback son textuales con icono y tono semántico: búsqueda e instalación usan un
