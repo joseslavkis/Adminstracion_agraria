@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.pm.ApplicationInfo
 import com.joseslavkis.agro.mobile.AgroContainer
 import com.joseslavkis.agro.mobile.R
+import com.joseslavkis.agro.mobile.notifications.ForegroundTracker
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
@@ -26,10 +27,11 @@ class UpdatesContainerTest {
         val originalFlags = context.applicationInfo.flags
         try {
             context.applicationInfo.flags = originalFlags or ApplicationInfo.FLAG_DEBUGGABLE
-            assertNull(AgroContainer(context).updateDependencies.service)
+            val debugRuntime = UpdateRuntime(context, ForegroundTracker(context))
+            assertNull(AgroContainer(context, debugRuntime).updateDependencies.service)
 
             context.applicationInfo.flags = originalFlags and ApplicationInfo.FLAG_DEBUGGABLE.inv()
-            val container = AgroContainer(context)
+            val container = AgroContainer(context, UpdateRuntime(context, ForegroundTracker(context)))
             assertNotNull(container.updateDependencies.service)
             assertSame(container.updateMonitor, container.updateMonitor)
             assertEquals(UpdateStatus.Idle, container.updateMonitor.status.value)

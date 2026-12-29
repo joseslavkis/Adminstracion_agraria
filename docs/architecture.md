@@ -110,25 +110,32 @@ HTTPS escribe un archivo temporal privado, valida tamaño y SHA-256 por streamin
 elimina parciales. La instalación usa `PackageInstaller` con confirmación obligatoria y permiso de fuentes
 desconocidas; no hay backend ni servidor auxiliar.
 
-`AgroContainer` crea las dependencias de actualizaciones y un `UpdateMonitor` compartido con dependencias perezosas que
-se resuelven en E/S. La comprobación automática se lanza al pasar la aplicación a primer plano (`onStart`) de forma
-asíncrona, solo sobre el canal estable y como máximo una vez cada dos horas entre comprobaciones automáticas exitosas; no
-bloquea el inicio, no impide operar offline ni descarga APKs sin consentimiento. El intento no se persiste antes de
-consultar: la deduplicación de solicitudes en vuelo es en memoria y un proceso interrumpido no consume el cooldown. El
-monitor persiste en preferencias privadas la hora de la última comprobación automática exitosa, el `retryAt` de los rate
-limits, la espera acotada y creciente de fallos transitorios (sin consumir el plazo de dos horas) y la última oferta
-disponible validada con la política de `UpdateService` (sin modificar el esquema Room); al reabrir dentro del cooldown
-reutiliza esa oferta si sigue siendo válida para la versión instalada y la descarta cuando la instalada ya la alcanzó.
-Serializa las consultas para evitar solicitudes concurrentes y comparte el estado con la búsqueda manual. La
-interacción es explícita: la búsqueda manual puede ejecutarse aunque haya una comprobación automática reciente o un
-`automaticRetryAt` futuro, pero respeta `rateLimitedUntil` igual que la automática y un rate limit manual lo persiste
-para ambas. Una comprobación manual no modifica `lastAutomaticCheckAt`, `automaticRetryAt` ni
-`automaticFailureCount`: no consume el cupo de dos horas ni reinicia el backoff automático. Si hay una consulta en
-vuelo, ambas se coalescen sin escribir un intento previo; un fallo transitorio manual conserva la oferta sin programar
-reintento automático y uno automático programa el backoff sin borrar la oferta. Si falla la escritura, el monitor
-no muestra ofertas nuevas, retira las invalidadas y reintenta guardar el resultado en la siguiente comprobación antes
-de consultar de nuevo. Una escritura recuperada y la caché inicial se reconcilian con `UpdateAlerts` antes de iniciar
-una consulta cancelable. Una oferta nueva se reconcilia después de persistirla y antes de retornar.
+`AgroApplication` conserva un `UpdateRuntime` perezoso que reúne dependencias de actualizaciones, un `UpdateMonitor`
+compartido, `UpdateAlerts`, la conectividad y el planificador; `AgroContainer` delega en él y construye Room y los
+campos solo al mostrarlos. `UpdateWorker` (WorkManager 2.12.0, `CoroutineWorker`) usa ese runtime sin Activity, Room,
+MapLibre ni pantallas, incluso cuando Android inicia el proceso únicamente para trabajar. WorkManager programa un
+trabajo periódico único de dos horas (aplazamiento inicial de dos horas), una comprobación única al abrir con `KEEP` y
+un trabajo único por instante de reintento; reabrir no recrea el trabajo periódico ni reinicia su planificación. Android
+puede diferir la ejecución y conserva la planificación bajo sus restricciones de reinicio y batería.
+
+Todos los trabajos exigen `NetworkType.CONNECTED`; además, antes de consultar, el worker valida bajo demanda con
+`ConnectivityManager`/`NetworkCapabilities` las capacidades `INTERNET` y `VALIDATED` (sin polling). Sin conexión no se
+pide nada a GitHub, no se consume el cooldown y el trabajo pendiente espera la conectividad. La comprobación automática
+usa solo el canal estable y la política `UpdateCheckPolicy` de dos horas entre éxitos; la comprobación manual sigue
+disponible y respeta los rate limits. El intento no se persiste antes de consultar: la deduplicación de solicitudes en
+vuelo es en memoria y un proceso interrumpido no consume el cooldown. El monitor persiste en preferencias privadas la
+hora de la última comprobación automática exitosa, el `retryAt` de los rate limits, la espera acotada y creciente de
+fallos transitorios (sin consumir el plazo de dos horas) y la última oferta disponible validada con la política de
+`UpdateService` (sin modificar el esquema Room). El worker restaura y reconcilia esa oferta antes de cualquier
+comprobación y retira las invalidadas; un trabajo omitido por cooldown o concurrencia no registra un éxito nuevo. Los
+fallos transitorios y los rate limits no usan el backoff propio de WorkManager: dejan la espera en la política
+persistida y programan un único trabajo diferido para ese instante, con un tope operativo de seis horas por tramo; los
+errores de persistencia se reintentan sin pedir otra consulta. La búsqueda manual no modifica `lastAutomaticCheckAt`,
+`automaticRetryAt` ni `automaticFailureCount`; ambas comparten la serialización del monitor y se coalescen si ya hay una
+consulta en vuelo. Una oferta nueva se reconcilia después de persistirla y antes de retornar; si falla la escritura, no
+se muestran ofertas nuevas y se retira cualquier oferta invalidada, reintentando guardar el resultado antes de volver a
+consultar. Una escritura recuperada y la caché inicial se reconcilian con `UpdateAlerts` antes de iniciar una consulta
+cancelable.
 
 `UpdateAlerts` usa `ForegroundTracker` para reconciliar ofertas al cambiar de visibilidad y vuelve a evaluar el permiso
 al regresar a la app. Publica en el canal `updates` con una `PendingIntent` explícita hacia `Actualizaciones`. Cancela
@@ -136,11 +143,12 @@ avisos obsoletos, pospuestos o al volver a primer plano. Si la escritura de la v
 guardarla en la siguiente reconciliación. Tras una interrupción, si Android aún muestra el aviso de esa versión,
 registra la entrega sin volver a publicar. Android y las preferencias no comparten una transacción: si el aviso ya
 desapareció y la escritura se perdió durante la interrupción, una oferta todavía vigente podría anunciarse de nuevo.
-El trabajo sigue en el ámbito de aplicación, sin WorkManager, servicios permanentes ni polling. `AgroContainer` toma el
-repositorio publicado de `joseslavkis/Adminstracion_agraria`
-desde el recurso `update_repository`; las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras
-que cualquier variante release no depurable puede configurar un canal controlado con ese recurso sin casos especiales por
-`applicationId`. `UpdatesViewModel` coordina la descarga y la instalación y conserva la oferta visible aunque una
+WorkManager solo programa y ejecuta el trabajo diferido: no hay servicios permanentes, workers en primer plano, alarmas
+exactas, wake locks administrados manualmente ni polling; el manifiesto fusionado retira el servicio y permiso de primer
+plano y el receptor de diagnóstico del AAR, conservando los permisos internos necesarios para red y reinicio. El
+`UpdateRuntime` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria` desde el recurso `update_repository`;
+las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras que cualquier variante release no
+depurable puede configurar un canal controlado con ese recurso sin casos especiales por `applicationId`. `UpdatesViewModel` coordina la descarga y la instalación y conserva la oferta visible aunque una
 comprobación manual falle de forma transitoria. `AgroApp` centraliza el aviso de `UpdateAlerts` en el shell, visible
 desde cualquier pantalla excepto `Actualizaciones`, sin modales ni duplicar el aviso; permite abrir `Actualizaciones` y
 posponerlo por `versionCode` sin borrar la oferta; `Actualizaciones` permite activar notificaciones de forma voluntaria
@@ -150,7 +158,7 @@ avisos internos. La disponibilidad se recalcula al volver a primer plano. Nunca 
 por falta de conexión o de releases. La comprobación oportunista no garantiza continuar tras la muerte del proceso: al
 reabrir se aplica de nuevo la política. La `PendingIntent` es inmutable y `MainActivity` `singleTop` consume la acción
 de apertura una sola vez, incluso ante recreación con estado guardado, navegando a `Actualizaciones` sin descartar el
-formulario que quedó detrás. No hay polling ni workers permanentes.
+formulario que quedó detrás. No hay polling ni workers permanentes fuera de las ejecuciones programadas por WorkManager.
 
 Incorporar capacidades externas o reemplazables con un caso de uso real, contratos del dominio e implementaciones en datos/app:
 
@@ -165,5 +173,5 @@ No existen mediciones todavía. Las metas iniciales son presupuestos a validar c
 - Arranque en frío ≤ 2,5 s en Android 14 modesto y ≤ 2,0 s en Android 17; respuesta a contenido local ≤ 300 ms.
 - Memoria estable y acotada; objetivo orientativo de RSS ≤ 150 MB en el dispositivo modesto y APK release ≤ 20 MB cuando exista producto completo. No usar listas, bitmaps o cachés ilimitadas.
 - Sin consultas de base en el hilo principal; consultas típicas de pantalla ≤ 16 ms, paginación por clave y sin N+1.
-- Sin polling ni workers permanentes; trabajo diferido solo cuando sea imprescindible. Un fallo de datos no debe dejar estados parciales.
+- Sin polling ni workers permanentes; el trabajo diferido persistente se delega a WorkManager solo cuando corresponde. Un fallo de datos no debe dejar estados parciales.
 - Revisar los presupuestos tras la primera medición real; hasta entonces son objetivos, no resultados.

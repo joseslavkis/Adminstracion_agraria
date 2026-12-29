@@ -3,6 +3,7 @@ agp = "9.5.3"
 kotlin = "2.5.0"
 coroutines = "1.11.0"
 room = "2.8.5"
+work = "2.12.0"
 geographiclib = "2.1"
 maplibre = "13.8.1"
 ksp = "2.3.16"
@@ -33,6 +34,8 @@ maplibre-android-opengl = { module = "org.maplibre.gl:android-sdk-opengl", versi
 coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "coroutines" }
 room-runtime = { module = "androidx.room:room-runtime", version.ref = "room" }
 room-compiler = { module = "androidx.room:room-compiler", version.ref = "room" }
+androidx-work-runtime = { module = "androidx.work:work-runtime", version.ref = "work" }
+androidx-work-testing = { module = "androidx.work:work-testing", version.ref = "work" }
 robolectric = { module = "org.robolectric:robolectric", version.ref = "robolectric" }
 robolectric-sdk = { module = "org.robolectric:android-all-instrumented", version.ref = "robolectricSdk" }
 json-test = { module = "org.json:json", version.ref = "jsonTest" }

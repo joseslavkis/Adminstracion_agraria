@@ -14,10 +14,12 @@ modificarlo, copiar datos ni reutilizar credenciales.
   de forma orientativa; guarda un perímetro WGS84 opcional sin sobrescribir la superficie declarada salvo elección
   explícita. `Actualizaciones` consulta la
   versión instalada y las releases públicas de `joseslavkis/Adminstracion_agraria` sin tokens: comprobación automática
-  al abrir como máximo cada dos horas entre comprobaciones exitosas, con reintentos acotados para fallos transitorios y
-  respeto de los rate limits, asíncrona y sin bloquear el inicio ni el uso offline, más búsqueda manual. Un aviso no
-  intrusivo del shell muestra la actualización disponible desde cualquier pantalla. Al pasar a segundo plano también se
-  evalúan ofertas pendientes, incluidas las restauradas; la notificación nativa se deduplica por `versionCode` en su canal propio, con permiso
+  compartida cada dos horas entre comprobaciones exitosas, programada de forma persistente con WorkManager (`UpdateWorker`),
+  trabajo periódico único, comprobación al abrir y reintentos acotados para fallos transitorios con respeto de los rate
+  limits, solo con conectividad validada y sin bloquear el inicio ni el uso offline, más búsqueda manual. Android puede
+  diferir la ejecución; no hay servicios permanentes, alarmas exactas ni polling. Un aviso no intrusivo del shell muestra
+  la actualización disponible desde cualquier pantalla. Al pasar a segundo plano también se evalúan ofertas pendientes,
+  incluidas las restauradas; la notificación nativa se deduplica por `versionCode` en su canal propio, con permiso
   `POST_NOTIFICATIONS` solicitado de forma contextual y sin insistir; si se rechaza se conservan los avisos internos.
   `Actualizaciones` permite activar notificaciones voluntariamente aunque no haya una oferta pendiente y, si el permiso
   fue rechazado o revocado o el canal está desactivado, abre los ajustes del sistema. La descarga y la solicitud de
@@ -64,7 +66,7 @@ modificarlo, copiar datos ni reutilizar credenciales.
 ## Concurrencia y dependencias
 
 - Usar Coroutines y Flow con cancelación estructurada; no bloquear el hilo principal ni usar `GlobalScope`, hilos
-  manuales, polling o workers permanentes.
+  manuales ni polling; el trabajo diferido persistente es de WorkManager.
 - Proteger el estado mutable compartido, liberar recursos y delegar trabajo diferido a WorkManager.
 - Preferir APIs estándar y reutilizar dependencias; justificar cada nueva por mantenimiento, compatibilidad, seguridad,
   licencia y costo.
