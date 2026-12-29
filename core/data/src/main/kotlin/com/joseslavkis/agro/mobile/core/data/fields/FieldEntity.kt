@@ -20,6 +20,7 @@ internal data class FieldEntity(
     val createdAtNanos: Int,
     val modifiedAtSeconds: Long,
     val modifiedAtNanos: Int,
+    val boundaryGeoJson: String? = null,
 )
 
 @Dao

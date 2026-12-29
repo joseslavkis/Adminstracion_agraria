@@ -68,6 +68,7 @@ class AgroContainer(
     private val database: AgroDatabase =
         Room
             .databaseBuilder(appContext, AgroDatabase::class.java, AgroDatabase.DATABASE_NAME)
+            .addMigrations(AgroDatabase.MIGRATION_1_2)
             .build()
 
     val fieldRepository: FieldRepository = RoomFieldRepository(database)

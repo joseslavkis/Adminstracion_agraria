@@ -31,7 +31,7 @@ class AgroDatabaseTest {
     }
 
     @Test
-    fun createsVersionOneSchemaWithNonNullColumnsAndPrimaryKey() {
+    fun createsVersionTwoSchemaWithNonNullBaseColumnsAndNullableBoundary() {
         val database = databases.memory()
         val sqlite = database.openHelper.readableDatabase
         val columns = mutableMapOf<String, ColumnInfo>()
@@ -61,6 +61,7 @@ class AgroDatabaseTest {
                 "createdAtNanos" to ColumnInfo("INTEGER", notNull = true, primaryKey = false),
                 "modifiedAtSeconds" to ColumnInfo("INTEGER", notNull = true, primaryKey = false),
                 "modifiedAtNanos" to ColumnInfo("INTEGER", notNull = true, primaryKey = false),
+                "boundaryGeoJson" to ColumnInfo("TEXT", notNull = false, primaryKey = false),
             ),
             columns,
         )
@@ -69,7 +70,7 @@ class AgroDatabaseTest {
                 check(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-        assertEquals(1, version)
+        assertEquals(2, version)
         val tables = mutableListOf<String>()
         sqlite.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
             while (cursor.moveToNext()) {

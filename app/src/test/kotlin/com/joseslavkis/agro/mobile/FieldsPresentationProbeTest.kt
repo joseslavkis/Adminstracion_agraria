@@ -146,9 +146,10 @@ class FieldsPresentationProbeTest {
                     override suspend fun create(
                         id: FieldId,
                         values: FieldValues,
+                        boundary: com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary?,
                     ): FieldSaveResult {
                         finish.await()
-                        return super.create(id, values)
+                        return super.create(id, values, boundary)
                     }
                 }
             val form = filled(repo)
@@ -177,8 +178,9 @@ class FieldsPresentationProbeTest {
                     override suspend fun create(
                         id: FieldId,
                         values: FieldValues,
+                        boundary: com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary?,
                     ): FieldSaveResult {
-                        val saved = super.create(id, values)
+                        val saved = super.create(id, values, boundary)
                         if (calls.size == 1) throw IOException("response lost after commit")
                         return saved
                     }
@@ -208,13 +210,14 @@ class FieldsPresentationProbeTest {
                     override suspend fun create(
                         id: FieldId,
                         values: FieldValues,
+                        boundary: com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary?,
                     ): FieldSaveResult {
                         if (calls.isEmpty()) {
                             calls += id
                             allowed.await()
                             return FieldSaveResult.Rejected(FieldSaveRejection.CONFLICT)
                         }
-                        return super.create(id, values)
+                        return super.create(id, values, boundary)
                     }
                 }
             val form = filled(repo)
@@ -305,10 +308,11 @@ class FieldsPresentationProbeTest {
         override suspend fun create(
             id: FieldId,
             values: FieldValues,
+            boundary: com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary?,
         ): FieldSaveResult {
             calls += id
             val existing = records.value.firstOrNull { it.id == id }
-            val result = createField(existing, id, values, Instant.EPOCH)
+            val result = createField(existing, id, values, Instant.EPOCH, boundary)
             if (existing == null && result is FieldSaveResult.Saved) records.value += result.field
             return result
         }
@@ -317,5 +321,12 @@ class FieldsPresentationProbeTest {
             id: FieldId,
             values: FieldValues,
         ): FieldSaveResult = error("Unexpected edit")
+
+        override suspend fun setBoundary(
+            id: FieldId,
+            boundary: com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary,
+        ): FieldSaveResult = error("Unexpected boundary update")
+
+        override suspend fun clearBoundary(id: FieldId): FieldSaveResult = error("Unexpected boundary clear")
     }
 }

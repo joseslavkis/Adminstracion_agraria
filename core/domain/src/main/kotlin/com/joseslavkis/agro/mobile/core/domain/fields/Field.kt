@@ -143,6 +143,7 @@ data class Field(
     val activities: FieldActivities,
     val createdAt: Instant,
     val modifiedAt: Instant,
+    val boundary: FieldBoundary? = null,
 ) {
     init {
         require(!modifiedAt.isBefore(createdAt)) {
@@ -162,11 +163,21 @@ data class Field(
             modifiedAt = maxOf(modifiedAt, at),
         )
 
+    fun withBoundary(
+        boundary: FieldBoundary?,
+        at: Instant,
+    ): Field =
+        copy(
+            boundary = boundary,
+            modifiedAt = maxOf(modifiedAt, at),
+        )
+
     companion object {
         fun create(
             id: FieldId,
             values: FieldValues,
             at: Instant,
+            boundary: FieldBoundary? = null,
         ): Field =
             Field(
                 id = id,
@@ -175,6 +186,7 @@ data class Field(
                 activities = values.activities,
                 createdAt = at,
                 modifiedAt = at,
+                boundary = boundary,
             )
     }
 }

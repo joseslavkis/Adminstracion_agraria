@@ -4,6 +4,7 @@ import androidx.room.withTransaction
 import com.joseslavkis.agro.mobile.core.data.AgroDatabase
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
@@ -11,8 +12,10 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.clearFieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.createField
 import com.joseslavkis.agro.mobile.core.domain.fields.editField
+import com.joseslavkis.agro.mobile.core.domain.fields.setFieldBoundary
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -45,10 +48,11 @@ class RoomFieldRepository(
     override suspend fun create(
         id: FieldId,
         values: FieldValues,
+        boundary: FieldBoundary?,
     ): FieldSaveResult =
         database.withTransaction {
             val existing = dao.find(id.value)?.toField()
-            when (val result = createField(existing, id, values, clock.instant())) {
+            when (val result = createField(existing, id, values, clock.instant(), boundary)) {
                 is FieldSaveResult.Saved -> {
                     if (existing == null) dao.insert(result.field.toEntity())
                     result
@@ -67,20 +71,39 @@ class RoomFieldRepository(
         database.withTransaction {
             val existing = dao.find(id.value)?.toField()
             when (val result = editField(existing, id, values, clock.instant())) {
-                is FieldSaveResult.Saved -> {
-                    if (existing != null && result.field != existing) {
-                        val updated = dao.update(result.field.toEntity())
-                        if (updated == 1) result else FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
-                    } else {
-                        result
-                    }
-                }
-
-                is FieldSaveResult.Rejected -> {
-                    result
-                }
+                is FieldSaveResult.Saved -> saveChanged(existing, result)
+                is FieldSaveResult.Rejected -> result
             }
         }
+
+    override suspend fun setBoundary(
+        id: FieldId,
+        boundary: FieldBoundary,
+    ): FieldSaveResult =
+        database.withTransaction {
+            val existing = dao.find(id.value)?.toField()
+            val result = setFieldBoundary(existing, id, boundary, clock.instant())
+            if (result is FieldSaveResult.Saved) saveChanged(existing, result) else result
+        }
+
+    override suspend fun clearBoundary(id: FieldId): FieldSaveResult =
+        database.withTransaction {
+            val existing = dao.find(id.value)?.toField()
+            val result = clearFieldBoundary(existing, id, clock.instant())
+            if (result is FieldSaveResult.Saved) saveChanged(existing, result) else result
+        }
+
+    private suspend fun saveChanged(
+        existing: Field?,
+        result: FieldSaveResult.Saved,
+    ): FieldSaveResult =
+        if (existing != null && result.field != existing) {
+            if (dao.update(result.field.toEntity()) == 1) result else rejectedNotFound()
+        } else {
+            result
+        }
+
+    private fun rejectedNotFound(): FieldSaveResult = FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
 }
 
 private fun FieldEntity.toField(): Field =
@@ -95,6 +118,11 @@ private fun FieldEntity.toField(): Field =
                 ?: error("Stored field must have at least one productive activity"),
         createdAt = storedInstant(createdAtSeconds, createdAtNanos),
         modifiedAt = storedInstant(modifiedAtSeconds, modifiedAtNanos),
+        boundary =
+            boundaryGeoJson?.let { raw ->
+                FieldBoundaryGeoJson.decode(raw)
+                    ?: error("Stored field boundary must be a valid WGS84 GeoJSON polygon")
+            },
     )
 
 private fun Field.toEntity(): FieldEntity =
@@ -108,6 +136,7 @@ private fun Field.toEntity(): FieldEntity =
         createdAtNanos = createdAt.nano,
         modifiedAtSeconds = modifiedAt.epochSecond,
         modifiedAtNanos = modifiedAt.nano,
+        boundaryGeoJson = boundary?.let(FieldBoundaryGeoJson::encode),
     )
 
 private fun storedInstant(

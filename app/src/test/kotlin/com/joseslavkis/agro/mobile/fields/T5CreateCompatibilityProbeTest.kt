@@ -123,10 +123,11 @@ internal class T5ProbeRepository : FieldRepository {
     override suspend fun create(
         id: FieldId,
         values: FieldValues,
+        boundary: com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary?,
     ): FieldSaveResult {
         creates += id
         beforeWrite()
-        return commit(createField(rows.value.find { it.id == id }, id, values, now))
+        return commit(createField(rows.value.find { it.id == id }, id, values, now, boundary))
     }
 
     override suspend fun edit(
@@ -136,6 +137,32 @@ internal class T5ProbeRepository : FieldRepository {
         edits += id
         beforeWrite()
         return commit(editField(rows.value.find { it.id == id }, id, values, now))
+    }
+
+    override suspend fun setBoundary(
+        id: FieldId,
+        boundary: com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary,
+    ): FieldSaveResult {
+        beforeWrite()
+        return commit(
+            com.joseslavkis.agro.mobile.core.domain.fields.setFieldBoundary(
+                rows.value.find { it.id == id },
+                id,
+                boundary,
+                now,
+            ),
+        )
+    }
+
+    override suspend fun clearBoundary(id: FieldId): FieldSaveResult {
+        beforeWrite()
+        return commit(
+            com.joseslavkis.agro.mobile.core.domain.fields.clearFieldBoundary(
+                rows.value.find { it.id == id },
+                id,
+                now,
+            ),
+        )
     }
 
     private suspend fun commit(result: FieldSaveResult): FieldSaveResult {

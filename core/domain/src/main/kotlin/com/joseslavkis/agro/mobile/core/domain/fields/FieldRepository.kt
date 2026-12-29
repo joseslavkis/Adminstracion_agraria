@@ -23,10 +23,11 @@ fun createField(
     id: FieldId,
     values: FieldValues,
     at: Instant,
+    boundary: FieldBoundary? = null,
 ): FieldSaveResult =
     when {
-        existing == null -> FieldSaveResult.Saved(Field.create(id, values, at))
-        existing.matches(id, values) -> FieldSaveResult.Saved(existing)
+        existing == null -> FieldSaveResult.Saved(Field.create(id, values, at, boundary))
+        existing.matches(id, values) && existing.boundary == boundary -> FieldSaveResult.Saved(existing)
         else -> FieldSaveResult.Rejected(FieldSaveRejection.CONFLICT)
     }
 
@@ -40,6 +41,29 @@ fun editField(
         existing == null || existing.id != id -> FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
         existing.matches(id, values) -> FieldSaveResult.Saved(existing)
         else -> FieldSaveResult.Saved(existing.edited(values, at))
+    }
+
+fun setFieldBoundary(
+    existing: Field?,
+    id: FieldId,
+    boundary: FieldBoundary,
+    at: Instant,
+): FieldSaveResult =
+    when {
+        existing == null || existing.id != id -> FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
+        existing.boundary == boundary -> FieldSaveResult.Saved(existing)
+        else -> FieldSaveResult.Saved(existing.withBoundary(boundary, at))
+    }
+
+fun clearFieldBoundary(
+    existing: Field?,
+    id: FieldId,
+    at: Instant,
+): FieldSaveResult =
+    when {
+        existing == null || existing.id != id -> FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
+        existing.boundary == null -> FieldSaveResult.Saved(existing)
+        else -> FieldSaveResult.Saved(existing.withBoundary(null, at))
     }
 
 private fun Field.matches(
@@ -66,6 +90,9 @@ private fun Field.matches(
  *   identifier is rejected with [FieldSaveRejection.CONFLICT].
  * - [edit] preserves identity and creation; retrying the same request returns the existing field
  *   unchanged; an unknown identifier is rejected with [FieldSaveRejection.NOT_FOUND].
+ * - [create] accepts an optional boundary and writes it atomically with the field.
+ * - [edit] edits manual business values and preserves the existing boundary.
+ * - [setBoundary] and [clearBoundary] change only the optional boundary and are idempotent.
  */
 interface FieldRepository {
     fun fields(): Flow<List<Field>>
@@ -79,10 +106,18 @@ interface FieldRepository {
     suspend fun create(
         id: FieldId,
         values: FieldValues,
+        boundary: FieldBoundary? = null,
     ): FieldSaveResult
 
     suspend fun edit(
         id: FieldId,
         values: FieldValues,
     ): FieldSaveResult
+
+    suspend fun setBoundary(
+        id: FieldId,
+        boundary: FieldBoundary,
+    ): FieldSaveResult
+
+    suspend fun clearBoundary(id: FieldId): FieldSaveResult
 }

@@ -412,7 +412,7 @@ class IndependentRoomProbeTest {
         }
 
     @Test
-    fun schemaMatchesExportedVersionOneJson() {
+    fun schemaMatchesExportedVersionTwoJson() {
         val database = memory()
         val sqlite = database.openHelper.readableDatabase
         val version =
@@ -420,7 +420,7 @@ class IndependentRoomProbeTest {
                 check(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-        assertEquals(1, version)
+        assertEquals(2, version)
         val expectedColumns =
             mapOf(
                 "id" to Triple("TEXT", true, true),
@@ -432,6 +432,7 @@ class IndependentRoomProbeTest {
                 "createdAtNanos" to Triple("INTEGER", true, false),
                 "modifiedAtSeconds" to Triple("INTEGER", true, false),
                 "modifiedAtNanos" to Triple("INTEGER", true, false),
+                "boundaryGeoJson" to Triple("TEXT", false, false),
             )
         assertEquals(expectedColumns, tableColumns(sqlite))
         val tables = mutableListOf<String>()
@@ -541,13 +542,13 @@ class IndependentRoomProbeTest {
     ) {
         val schemaFile =
             listOf(
-                File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/1.json"),
-                File("core/data/schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/1.json"),
-            ).firstOrNull { it.isFile } ?: fail("schema 1.json not found from ${File("").absolutePath}")
+                File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/2.json"),
+                File("core/data/schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/2.json"),
+            ).firstOrNull { it.isFile } ?: fail("schema 2.json not found from ${File("").absolutePath}")
         val root = JSONObject(schemaFile.readText())
         assertEquals(1, root.getInt("formatVersion"))
         val exported = root.getJSONObject("database")
-        assertEquals(1, exported.getInt("version"))
+        assertEquals(2, exported.getInt("version"))
         assertEquals(identityHash, exported.getString("identityHash"))
         val entities = exported.getJSONArray("entities")
         assertEquals(1, entities.length())
@@ -558,7 +559,7 @@ class IndependentRoomProbeTest {
         for (index in 0 until jsonFields.length()) {
             val field = jsonFields.getJSONObject(index)
             jsonColumns[field.getString("columnName")] =
-                field.getString("affinity") to field.getBoolean("notNull")
+                field.getString("affinity") to field.optBoolean("notNull", false)
         }
         assertEquals(expectedColumns.mapValues { it.value.first to it.value.second }, jsonColumns)
         val primaryKey = entity.getJSONObject("primaryKey")
