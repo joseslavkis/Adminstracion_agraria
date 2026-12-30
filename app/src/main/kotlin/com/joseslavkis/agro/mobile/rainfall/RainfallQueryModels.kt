@@ -36,7 +36,7 @@ sealed interface RainfallPeriodFilter {
     ) : RainfallPeriodFilter
 }
 
-sealed interface RainfallQueryState {
+internal sealed interface RainfallQueryState {
     data object Loading : RainfallQueryState
 
     data object Error : RainfallQueryState
@@ -44,6 +44,8 @@ sealed interface RainfallQueryState {
     data class Ready(
         val readings: List<RainfallReading>,
         val fieldSummaries: List<FieldRainfallSummary>,
+        val periodChart: RainfallChartModel?,
+        val accumulatedChart: RainfallChartModel?,
     ) : RainfallQueryState {
         /** Fields without measurements in the queried range; an explicit zero reading is present. */
         val fieldsWithoutReadings: List<FieldId>
@@ -51,7 +53,7 @@ sealed interface RainfallQueryState {
     }
 }
 
-data class RainfallUiState(
+internal data class RainfallUiState(
     val fieldChoices: LoadState<List<RainfallFieldOption>>,
     val fieldFilter: RainfallFieldFilter,
     val periodFilter: RainfallPeriodFilter,

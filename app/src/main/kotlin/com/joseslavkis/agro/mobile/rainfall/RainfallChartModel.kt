@@ -9,6 +9,8 @@ import java.math.BigInteger
 import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
+internal const val MAX_TEMPORAL_SERIES = 4
+
 internal data class RainfallChartModel(
     val range: RainfallRange,
     val granularity: RainfallGranularity,
@@ -17,6 +19,11 @@ internal data class RainfallChartModel(
     val maxTenths: BigInteger,
 ) {
     fun startOfPeriod(index: Long): LocalDate = granularity.unit().addTo(granularity.startOf(range.start), index)
+
+    fun periodOf(day: LocalDate): Long {
+        val first = granularity.startOf(range.start)
+        return granularity.unit().between(first, granularity.startOf(day))
+    }
 }
 
 internal data class RainfallChartSeries(
@@ -34,6 +41,7 @@ internal fun prepareRainfallChart(
     granularity: RainfallGranularity,
     summaries: List<FieldRainfallSummary>,
     accumulated: Boolean,
+    checkCancelled: () -> Unit = {},
 ): RainfallChartModel {
     val unit = granularity.unit()
     val first = granularity.startOf(range.start)
@@ -42,13 +50,17 @@ internal fun prepareRainfallChart(
         summaries
             .asSequence()
             .flatMap { it.buckets.asSequence() }
-            .maxOfOrNull { it.value(accumulated) }
+            .maxOfOrNull {
+                checkCancelled()
+                it.value(accumulated)
+            }
             ?: BigInteger.ZERO
     val divisor = peak.toDouble().coerceAtLeast(1.0)
     val series =
         summaries.map { summary ->
             val entries =
                 summary.buckets.associate { bucket ->
+                    checkCancelled()
                     val index = unit.between(first, bucket.start)
                     val amount = bucket.value(accumulated)
                     index to RainfallChartEntry(amount, (amount.toDouble() / divisor).toFloat())

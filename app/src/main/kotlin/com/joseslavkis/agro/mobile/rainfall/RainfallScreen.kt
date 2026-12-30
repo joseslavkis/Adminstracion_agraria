@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -90,6 +91,8 @@ internal fun RainfallScreen(
     }
     var deletion by rememberSaveable { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf(false) }
+    var accumulated by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     LaunchedEffect(savedNotice) {
         if (savedNotice) {
             snackbar.showSnackbar(notice)
@@ -104,16 +107,17 @@ internal fun RainfallScreen(
     ) { padding ->
         LazyColumn(
             Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background),
+            state = listState,
             contentPadding = PaddingValues(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
             verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
         ) {
             if (onBack != null) {
-                item {
+                item("header") {
                     AgroScreenHeader(stringResource(R.string.rain_title), onBack, stringResource(R.string.action_back))
                     LocalGlobalNotice.current()
                 }
             }
-            item {
+            item("filters") {
                 if (choices.isNotEmpty()) {
                     RainfallFilters(state, choices, viewModel)
                     AgroPrimaryButton(
@@ -152,7 +156,29 @@ internal fun RainfallScreen(
                 }
 
                 else -> {
-                    item { RainfallSummary(state, names, viewModel::selectGranularity) }
+                    val ready = state.query as RainfallQueryState.Ready
+                    item("statistics") { RainfallStatistics(ready, names) }
+                    item("chart-controls") {
+                        RainfallChartControls(state.granularity, viewModel::selectGranularity, accumulated) {
+                            accumulated = it
+                        }
+                    }
+                    item("chart") {
+                        val model = if (accumulated) ready.accumulatedChart else ready.periodChart
+                        when {
+                            model != null -> {
+                                RainfallChart(model, names, accumulated)
+                            }
+
+                            ready.fieldSummaries.none { it.totalTenths != null } -> {
+                                Text(stringResource(R.string.rain_chart_no_records))
+                            }
+
+                            else -> {
+                                Text(stringResource(R.string.rain_chart_limit, MAX_TEMPORAL_SERIES))
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -319,27 +345,11 @@ private fun RainfallTabs(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun RainfallSummary(
-    state: RainfallUiState,
+private fun RainfallStatistics(
+    state: RainfallQueryState.Ready,
     names: Map<FieldId, String>,
-    onGranularity: (RainfallGranularity) -> Unit,
 ) {
-    var accumulated by rememberSaveable { mutableStateOf(false) }
-    val model by
-        produceState<RainfallChartModel?>(
-            null,
-            state.range,
-            state.granularity,
-            state.fieldSummaries,
-            accumulated,
-        ) {
-            value =
-                withContext(Dispatchers.Default) {
-                    prepareRainfallChart(state.range, state.granularity, state.fieldSummaries, accumulated)
-                }
-        }
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm)) {
         if (state.readings.isEmpty()) Text(stringResource(R.string.rain_no_history))
         Text(stringResource(R.string.rain_total_by_field), style = MaterialTheme.typography.titleLarge)
@@ -360,17 +370,28 @@ private fun RainfallSummary(
             }
         }
         AgroDivider()
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RainfallChartControls(
+    granularity: RainfallGranularity,
+    onGranularity: (RainfallGranularity) -> Unit,
+    accumulated: Boolean,
+    onAccumulated: (Boolean) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm)) {
         Text(stringResource(R.string.rain_granularity))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
             RainfallGranularity.entries.forEach {
-                RainfallChip(stringResource(it.label), state.granularity == it) { onGranularity(it) }
+                RainfallChip(stringResource(it.label), granularity == it) { onGranularity(it) }
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
-            RainfallChip(stringResource(R.string.rain_by_period), !accumulated) { accumulated = false }
-            RainfallChip(stringResource(R.string.rain_cumulative), accumulated) { accumulated = true }
+            RainfallChip(stringResource(R.string.rain_by_period), !accumulated) { onAccumulated(false) }
+            RainfallChip(stringResource(R.string.rain_cumulative), accumulated) { onAccumulated(true) }
         }
-        model?.let { RainfallChart(it, names, accumulated) }
     }
 }
 

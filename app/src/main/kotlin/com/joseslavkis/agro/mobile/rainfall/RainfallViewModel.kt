@@ -8,7 +8,6 @@ import com.joseslavkis.agro.mobile.LoadState
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
-import com.joseslavkis.agro.mobile.core.domain.rainfall.FieldRainfallSummary
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallGranularity
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallPeriod
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRange
@@ -19,22 +18,30 @@ import com.joseslavkis.agro.mobile.core.domain.rainfall.summarizeRainfall
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.runningFold
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import java.time.DateTimeException
 import java.time.LocalDate
+import kotlin.coroutines.coroutineContext
 
 /**
  * Reactive query state for Registro de lluvias.
@@ -47,7 +54,7 @@ import java.time.LocalDate
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @Suppress("TooManyFunctions") // Query actions, saved-state persistence and flow wiring form one state machine.
-class RainfallViewModel(
+internal class RainfallViewModel(
     private val fieldRepository: FieldRepository,
     private val rainfallRepository: RainfallRepository,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
@@ -79,16 +86,23 @@ class RainfallViewModel(
         config.map { it.querySpec }.distinctUntilChanged()
 
     private val queryStateFlow: Flow<QuerySnapshot> =
-        combine(fieldsFlow, readingsFlow, querySpecFlow) { fields, readings, spec ->
-            snapshotFor(fields, readings, spec)
-        }.flowOn(computeDispatcher)
+        combine(fieldsFlow, readingsFlow.flowOn(computeDispatcher), querySpecFlow, ::QueryInput)
+            .mapLatest { (fields, readings, spec) ->
+                val query = queryStateOf(fields, readings, spec)
+                QuerySnapshot(spec, fields, query)
+            }.buffer(0)
+            .filter { it.spec == config.value.querySpec }
+
+    private val initialUiState = config.value.toUiState(QuerySnapshot.initial(config.value.querySpec))
 
     val uiState: StateFlow<RainfallUiState> =
-        combine(config, queryStateFlow) { current, snapshot -> current.toUiState(snapshot) }
+        combine(config, queryStateFlow, ::Pair)
+            .runningFold(initialUiState) { previous, (current, snapshot) -> current.toUiState(snapshot, previous) }
+            .drop(1)
             .stateIn(
                 viewModelScope,
                 SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS),
-                config.value.toUiState(QuerySnapshot.initial(config.value.querySpec)),
+                initialUiState,
             )
 
     fun selectTab(tab: RainfallTab) {
@@ -205,18 +219,7 @@ class RainfallViewModel(
             )
         }.catch { emit(ReadingsSnapshot(spec, LoadState.Error)) }
 
-    private fun snapshotFor(
-        fields: LoadState<List<RainfallFieldOption>>,
-        readings: ReadingsSnapshot,
-        spec: QuerySpec,
-    ): QuerySnapshot =
-        QuerySnapshot(
-            spec = spec,
-            fieldChoices = fields,
-            query = queryStateOf(fields, readings, spec),
-        )
-
-    private fun queryStateOf(
+    private suspend fun queryStateOf(
         fields: LoadState<List<RainfallFieldOption>>,
         readings: ReadingsSnapshot,
         spec: QuerySpec,
@@ -232,12 +235,12 @@ class RainfallViewModel(
             }
 
             else -> {
-                readyState(fields, loaded, spec)
+                withContext(computeDispatcher) { readyState(fields, loaded, spec) }
             }
         }
     }
 
-    private fun readyState(
+    private suspend fun readyState(
         fields: LoadState<List<RainfallFieldOption>>,
         readings: List<RainfallReading>,
         spec: QuerySpec,
@@ -252,19 +255,46 @@ class RainfallViewModel(
                 RainfallFieldFilter.AllFields -> allFieldIds
                 is RainfallFieldFilter.SelectedFields -> allFieldIds.filter { it in filter.fieldIds }
             }
+        val context = coroutineContext
+        val checkCancelled = { context.ensureActive() }
+        val summaries = summarizeRainfall(summaryFieldIds, spec.range, readings, spec.granularity, checkCancelled)
+        val showChart = summaries.size <= MAX_TEMPORAL_SERIES && summaries.any { it.totalTenths != null }
         return RainfallQueryState.Ready(
             readings = readings,
-            fieldSummaries = summarizeRainfall(summaryFieldIds, spec.range, readings, spec.granularity),
+            fieldSummaries = summaries,
+            periodChart =
+                if (showChart) {
+                    prepareRainfallChart(spec.range, spec.granularity, summaries, accumulated = false, checkCancelled)
+                } else {
+                    null
+                },
+            accumulatedChart =
+                if (showChart) {
+                    prepareRainfallChart(spec.range, spec.granularity, summaries, accumulated = true, checkCancelled)
+                } else {
+                    null
+                },
         )
     }
 
-    private fun QueryConfig.toUiState(snapshot: QuerySnapshot): RainfallUiState {
+    private fun QueryConfig.toUiState(
+        snapshot: QuerySnapshot,
+        previous: RainfallUiState? = null,
+    ): RainfallUiState {
+        // Only reuse what was already visible, never publish a late result for an intervening scale.
+        val retained =
+            previous?.takeIf {
+                it.query is RainfallQueryState.Ready && it.fieldFilter == fieldFilter && it.range == range
+            }
         val query =
             when {
                 snapshot.fieldChoices is LoadState.Error -> RainfallQueryState.Error
-                snapshot.spec != querySpec -> RainfallQueryState.Loading
-                else -> snapshot.query
+                snapshot.spec.readingsSpec != readingsSpec -> RainfallQueryState.Loading
+                snapshot.spec == querySpec || snapshot.query is RainfallQueryState.Error -> snapshot.query
+                else -> retained?.query ?: RainfallQueryState.Loading
             }
+        val holdingPrevious = query is RainfallQueryState.Ready && snapshot.spec != querySpec
+        val visible = retained?.takeIf { holdingPrevious }
         return RainfallUiState(
             fieldChoices = snapshot.fieldChoices,
             fieldFilter = fieldFilter,
@@ -272,8 +302,8 @@ class RainfallViewModel(
             range = range,
             tab = tab,
             suggestedGranularity = suggestedGranularity,
-            granularity = granularity,
-            granularityIsCustom = granularityOverride != null,
+            granularity = visible?.granularity ?: granularity,
+            granularityIsCustom = visible?.granularityIsCustom ?: (granularityOverride != null),
             query = query,
         )
     }
@@ -307,6 +337,12 @@ private data class QuerySnapshot(
         fun initial(spec: QuerySpec): QuerySnapshot = QuerySnapshot(spec, LoadState.Loading, RainfallQueryState.Loading)
     }
 }
+
+private data class QueryInput(
+    val fields: LoadState<List<RainfallFieldOption>>,
+    val readings: ReadingsSnapshot,
+    val spec: QuerySpec,
+)
 
 private data class QueryConfig(
     val tab: RainfallTab,
