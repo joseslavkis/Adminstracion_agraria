@@ -34,16 +34,23 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
@@ -163,20 +170,28 @@ private fun DrawerSheet(
 @Composable
 private fun DrawerContent(
     primary: PrimaryDestination?,
-    open: Boolean,
+    modal: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Column(
+    val focusManager = LocalFocusManager.current
+    var contentFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(modal, contentFocused) {
+        if (modal && contentFocused) focusManager.clearFocus(force = true)
+    }
+    val interactionModifier =
         Modifier
             .fillMaxSize()
-            .then(
-                if (open) {
-                    Modifier.semantics(mergeDescendants = true) { hideFromAccessibility() }
-                } else {
-                    Modifier
-                },
-            ),
-    ) {
+            .onFocusChanged { contentFocused = it.hasFocus }
+            .onPreviewKeyEvent { event ->
+                modal && event.key != Key.Back && event.key != Key.Tab
+            }
+    val modifier =
+        if (modal) {
+            interactionModifier.clearAndSetSemantics { hideFromAccessibility() }
+        } else {
+            interactionModifier
+        }
+    Column(modifier) {
         if (primary != null) {
             PrimaryHeader(primary)
         }

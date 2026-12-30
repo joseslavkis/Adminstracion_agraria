@@ -36,8 +36,8 @@ se elimina.
 El menú lateral de Material 3 reúne los destinos principales. Un único botón de 48 dp conserva su posición
 mientras se transforma de hamburguesa a cruz según el desplazamiento real del menú, incluso al revertir un gesto.
 Con reducción de movimiento, el cambio es inmediato. Mientras el menú está abierto, el contenido cubierto
-queda fuera del foco de accesibilidad; el botón fijo, la hoja y el área de cierre siguen disponibles.
-Atrás cierra primero el menú. Los formularios y editores conservan su propio contexto y el historial mantiene `Inicio` en la raíz.
+queda fuera del foco de accesibilidad y no acepta acciones de accesibilidad ni teclas; el botón fijo, la hoja y el área de cierre siguen disponibles.
+Atrás cierra primero el menú. Los formularios y editores conservan su propio contexto y no abren el menú lateral. Elegir un destino no apila destinos y el historial conserva `Inicio` en la raíz.
 El formulario de campos admite coma o punto decimal, teclado numérico,
 errores junto al dato afectado, protección contra guardados duplicados y confirmación antes de descartar cambios.
 Durante el guardado, Atrás y Volver no permiten salir; si falla, el borrador vuelve a estar disponible. La edición
