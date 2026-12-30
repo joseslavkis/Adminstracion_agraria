@@ -7,8 +7,9 @@ modificarlo, copiar datos ni reutilizar credenciales.
 ## Estado y alcance
 
 - La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. `Inicio`, `Mis campos`, `Nuevo campo`,
-  detalle y edición usan la persistencia Room de Campos, con esquema v2 exportado y migración explícita no destructiva
-  desde v1. El editor cartográfico de `:app` usa MapLibre Native OpenGL con satélite híbrido de Google como capa
+  detalle y edición usan la persistencia Room de Campos. El esquema v3 exportado conserva la migración no destructiva
+  `1 → 2` de Campos y agrega `2 → 3` para lluvias, todavía sin pantallas de usuario.
+  El editor cartográfico de `:app` usa MapLibre Native OpenGL con satélite híbrido de Google como capa
   predeterminada, OpenStreetMap como alternativa y opción sin mapa de fondo, edición directa de vértices y manejadores
   intermedios virtuales, importación KML/GeoJSON por SAF con vista previa y confirmación, y medición con GeographicLib
   de forma orientativa; guarda un perímetro WGS84 opcional sin sobrescribir la superficie declarada salvo elección
