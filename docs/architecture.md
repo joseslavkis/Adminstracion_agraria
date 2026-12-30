@@ -97,9 +97,11 @@ comparación multi-serie y la accesibilidad de esta pantalla; Canvas reutiliza T
 
 ## Navegación y avisos generales
 
-`AgroDrawer` envuelve el grafo con `ModalNavigationDrawer` de Material 3 sin transiciones de pantalla; el botón de
-menú anima tres trazos en Canvas según el desplazamiento real (`inlineDrawerMenuProgress`), con estado reversible y
-reducción de movimiento. Los destinos principales se reemplazan sin acumularlos y conservan `Inicio` como raíz; los
+`AgroDrawer` envuelve el grafo con `ModalNavigationDrawer` de Material 3 sin transiciones de pantalla. Un único
+control fijo sobre la hoja conserva el centro y la zona táctil; el shell gestiona los insets. Los trazos exteriores rotan
+simétricamente a medida que sus puntos medios se acercan al centro; el central se contrae y desvanece. Los trazos
+siguen el desplazamiento efectivo y respetan la reducción de movimiento. El contenido cubierto queda fuera del
+foco de accesibilidad sin ocultar la hoja ni el botón fijo. Los destinos principales se reemplazan sin acumularlos y conservan `Inicio` como raíz; los
 editores mantienen su propio botón Atrás y el borrador. `AgroNavigator` descarta callbacks de un destino que ya no está
 activo; las rutas de formulario, edición y detalle de lluvias reutilizan los mismos destinos y controlan el retorno.
 
