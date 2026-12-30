@@ -40,6 +40,7 @@ data class BoundaryDragPreview(
     val target: BoundaryHit.DragTarget,
     val vertices: List<GeoPoint>,
     val area: Hectares?,
+    val valid: Boolean,
     val version: Long,
 ) {
     val vertexIndex: Int
@@ -51,6 +52,8 @@ data class BoundaryEditorUiState(
     val vertices: List<GeoPoint> = emptyList(),
     val drawing: Boolean = true,
     val boundary: FieldBoundary? = null,
+    val estimatedArea: Hectares? = null,
+    val openPathValid: Boolean? = null,
     val validating: Boolean = false,
     val validationFailed: Boolean = false,
     val drag: BoundaryDragPreview? = null,
@@ -69,6 +72,9 @@ data class BoundaryEditorUiState(
     val importPreview: BoundaryImportPreview? = null,
     val importError: BoundaryImportProblem? = null,
 ) {
+    val topology: BoundaryTopology
+        get() = if (drawing) BoundaryTopology.OPEN else BoundaryTopology.CLOSED
+
     val displayVertices: List<GeoPoint>
         get() = drag?.vertices ?: vertices
 
@@ -81,13 +87,20 @@ data class BoundaryEditorUiState(
         get() = vertices.size >= FieldBoundary.MAX_VERTICES
 
     val invalidShape: Boolean
-        get() = drag == null && validationFailed && vertices.size >= MIN_POLYGON_VERTICES
+        get() =
+            when {
+                drag != null -> !drag.valid
+                topology == BoundaryTopology.OPEN -> openPathValid == false
+                else -> validationFailed && vertices.size >= MIN_POLYGON_VERTICES
+            }
 
     val validatingShape: Boolean
         get() = drag == null && validating
 
     val measuredArea: Hectares?
-        get() = drag?.area ?: boundary?.area
+        get() =
+            drag?.area
+                ?: if (topology == BoundaryTopology.OPEN) estimatedArea ?: boundary?.area else boundary?.area
 
     val canClose: Boolean
         get() =
@@ -131,7 +144,7 @@ class FieldBoundaryEditorViewModel(
         _uiState = MutableStateFlow(initial)
         uiState = _uiState.asStateFlow()
         observePreviewRequests()
-        if (initial.validating) scheduleValidation(initial.vertices)
+        if (initial.validating) scheduleValidation(initial.vertices, initial.topology)
         if (fieldId == null) persistState() else observeField(fieldId, persisted)
     }
 
@@ -176,11 +189,14 @@ class FieldBoundaryEditorViewModel(
         geometryRevision++
         val closed = !previous.drawing && previous.vertices.size >= MIN_POLYGON_VERTICES
         val validates = previous.vertices.size >= MIN_POLYGON_VERTICES
+        val topology = if (closed) BoundaryTopology.CLOSED else BoundaryTopology.OPEN
         updateState(
             current.copy(
                 vertices = previous.vertices,
                 drawing = !closed,
                 boundary = null,
+                estimatedArea = null,
+                openPathValid = null,
                 validating = validates,
                 validationFailed = false,
                 drag = null,
@@ -196,7 +212,7 @@ class FieldBoundaryEditorViewModel(
             ),
         )
         persistHistory()
-        if (validates) scheduleValidation(previous.vertices)
+        if (validates) scheduleValidation(previous.vertices, topology)
     }
 
     fun clearVertices() {
@@ -218,7 +234,10 @@ class FieldBoundaryEditorViewModel(
     fun selectEdges(edges: List<Int>) {
         val current = _uiState.value
         if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drag != null) return
-        val selected = if (current.drawing) emptyList() else edges.distinct().filter { it in current.vertices.indices }
+        val selected =
+            edges
+                .distinct()
+                .filter { current.topology.isValidSegment(it, current.vertices.size) }
         if (selected == current.selectedEdges && current.selectedVertex == null && current.notice == null) return
         updateState(current.copy(selectedVertex = null, selectedEdges = selected, notice = null))
     }
@@ -272,7 +291,8 @@ class FieldBoundaryEditorViewModel(
 
     fun startDrag(target: BoundaryHit.DragTarget) {
         val current = _uiState.value
-        if (current.loadStatus != BoundaryEditorLoadStatus.READY || current.saving || current.drawing) return
+        val editable = current.loadStatus == BoundaryEditorLoadStatus.READY && !current.saving && current.drag == null
+        if (!editable) return
         val valid =
             when (target) {
                 is BoundaryHit.Vertex -> {
@@ -280,11 +300,12 @@ class FieldBoundaryEditorViewModel(
                 }
 
                 is BoundaryHit.Midpoint -> {
-                    target.edge in current.vertices.indices && current.vertices.size < FieldBoundary.MAX_VERTICES
+                    current.topology.isValidSegment(target.edge, current.vertices.size) &&
+                        current.vertices.size < FieldBoundary.MAX_VERTICES
                 }
             }
         if (!valid || dragSession != null) return
-        dragSession = DragSession(current.vertices, target)
+        dragSession = DragSession(current.vertices, target, current.topology)
         if (current.notice != null) _uiState.value = current.copy(notice = null)
     }
 
@@ -292,17 +313,30 @@ class FieldBoundaryEditorViewModel(
         val session = dragSession
         val moved =
             if (session != null && point.isValidCoordinate()) {
-                moveBoundaryPoint(session.original, session.target, point)
+                moveBoundaryPoint(session.original, session.target, point, session.topology)
             } else {
                 null
             }
         if (session == null || moved == null) return
         val current = _uiState.value
-        val preview = current.drag ?: BoundaryDragPreview(session.target, session.original, current.boundary?.area, 0L)
+        val preview =
+            current.drag
+                ?: BoundaryDragPreview(
+                    target = session.target,
+                    vertices = session.original,
+                    area = current.measuredArea,
+                    valid =
+                        if (session.topology == BoundaryTopology.OPEN) {
+                            current.openPathValid != false
+                        } else {
+                            !current.invalidShape
+                        },
+                    version = 0L,
+                )
         if (moved == preview.vertices) return
         val next = preview.copy(vertices = moved, version = ++previewSequence)
         _uiState.value = current.copy(drag = next)
-        previewRequests.trySend(PreviewRequest(next.version, moved))
+        previewRequests.trySend(PreviewRequest(next.version, moved, session.topology))
     }
 
     fun finishDrag(point: GeoPoint) {
@@ -312,7 +346,7 @@ class FieldBoundaryEditorViewModel(
         val preview = current.drag
         val moved =
             point.takeIf(GeoPoint::isValidCoordinate)?.let {
-                moveBoundaryPoint(session.original, session.target, it)
+                moveBoundaryPoint(session.original, session.target, it, session.topology)
             }
         if (moved == null || moved == session.original) {
             if (preview != null) _uiState.value = current.copy(drag = null)
@@ -429,6 +463,8 @@ class FieldBoundaryEditorViewModel(
                         vertices = emptyList(),
                         drawing = true,
                         boundary = null,
+                        estimatedArea = null,
+                        openPathValid = null,
                         validating = false,
                         validationFailed = false,
                         drag = null,
@@ -483,6 +519,7 @@ class FieldBoundaryEditorViewModel(
         val vertices = persisted.vertices ?: initialBoundary?.vertices.orEmpty()
         val known = initialBoundary?.takeIf { it.vertices == vertices }
         val drawing = vertices.size < MIN_POLYGON_VERTICES || (persisted.drawing ?: (initialBoundary == null))
+        val topology = if (drawing) BoundaryTopology.OPEN else BoundaryTopology.CLOSED
         return BoundaryEditorUiState(
             loadStatus = BoundaryEditorLoadStatus.READY,
             vertices = vertices,
@@ -490,7 +527,7 @@ class FieldBoundaryEditorViewModel(
             boundary = known,
             validating = vertices.size >= MIN_POLYGON_VERTICES && known == null,
             selectedVertex = persisted.selected?.takeIf { it in vertices.indices },
-            selectedEdges = if (drawing) emptyList() else persisted.selectedEdges.filter { it in vertices.indices },
+            selectedEdges = persisted.selectedEdges.distinct().filter { topology.isValidSegment(it, vertices.size) },
             crosshair = persisted.crosshair,
             canUndo = undoStack.isNotEmpty(),
             isDirty = vertices != currentOriginalVertices,
@@ -503,11 +540,17 @@ class FieldBoundaryEditorViewModel(
         viewModelScope.launch(calculationDispatcher) {
             for (request in previewRequests) {
                 val area = runCatching { FieldBoundary.estimateArea(request.vertices) }.getOrNull()
+                val valid =
+                    if (request.topology == BoundaryTopology.OPEN) {
+                        runCatching { FieldBoundary.isValidOpenPath(request.vertices) }.getOrDefault(false)
+                    } else {
+                        runCatching { FieldBoundary.create(request.vertices) }.getOrNull() != null
+                    }
                 withContext(Dispatchers.Main.immediate) {
                     val current = _uiState.value
                     val drag = current.drag
                     if (drag != null && drag.version == request.version) {
-                        _uiState.value = current.copy(drag = drag.copy(area = area))
+                        _uiState.value = current.copy(drag = drag.copy(area = area, valid = valid))
                     }
                 }
             }
@@ -548,17 +591,23 @@ class FieldBoundaryEditorViewModel(
         val known = field.boundary?.takeIf { it.vertices == vertices }
         val storedDrawing = field.boundary == null
         val drawing = if (vertices.size < MIN_POLYGON_VERTICES) true else (persisted.drawing ?: storedDrawing)
+        val topology = if (drawing) BoundaryTopology.OPEN else BoundaryTopology.CLOSED
         val ready =
             current.copy(
                 loadStatus = BoundaryEditorLoadStatus.READY,
                 vertices = vertices,
                 drawing = drawing,
                 boundary = known,
+                estimatedArea = null,
+                openPathValid = null,
                 validating = vertices.size >= MIN_POLYGON_VERTICES && known == null,
                 validationFailed = false,
                 drag = null,
                 selectedVertex = persisted.selected?.takeIf { it in vertices.indices },
-                selectedEdges = if (drawing) emptyList() else persisted.selectedEdges.filter { it in vertices.indices },
+                selectedEdges =
+                    persisted.selectedEdges.distinct().filter {
+                        topology.isValidSegment(it, vertices.size)
+                    },
                 canUndo = undoStack.isNotEmpty(),
                 isDirty = vertices != currentOriginalVertices,
                 fitRevision = if (vertices.isNotEmpty()) 1 else 0,
@@ -568,7 +617,7 @@ class FieldBoundaryEditorViewModel(
                 importError = null,
             )
         updateState(ready)
-        if (ready.validating) scheduleValidation(vertices)
+        if (ready.validating) scheduleValidation(vertices, topology)
     }
 
     private fun commitGeometry(change: GeometryChange) {
@@ -578,6 +627,7 @@ class FieldBoundaryEditorViewModel(
         geometryRevision++
         pushHistory(current.snapshot())
         val closed = !(change.drawing || vertices.size < MIN_POLYGON_VERTICES)
+        val topology = if (closed) BoundaryTopology.CLOSED else BoundaryTopology.OPEN
         val known = change.knownBoundary?.takeIf { it.vertices == vertices }
         val validates = vertices.size >= MIN_POLYGON_VERTICES && known == null
         updateState(
@@ -585,16 +635,16 @@ class FieldBoundaryEditorViewModel(
                 vertices = vertices,
                 drawing = !closed,
                 boundary = known,
+                estimatedArea = null,
+                openPathValid = null,
                 validating = validates,
                 validationFailed = false,
                 drag = null,
                 selectedVertex = change.selectedVertex?.takeIf { it in vertices.indices },
                 selectedEdges =
-                    if (closed) {
-                        change.selectedEdges.distinct().filter { it in vertices.indices }
-                    } else {
-                        emptyList()
-                    },
+                    change.selectedEdges
+                        .distinct()
+                        .filter { topology.isValidSegment(it, vertices.size) },
                 canUndo = undoStack.isNotEmpty(),
                 isDirty = vertices != currentOriginalVertices,
                 fitRevision = current.fitRevision + change.fitIncrement,
@@ -605,22 +655,46 @@ class FieldBoundaryEditorViewModel(
                 importError = null,
             ),
         )
-        if (_uiState.value.validating) scheduleValidation(vertices)
+        if (_uiState.value.validating) scheduleValidation(vertices, topology)
     }
 
-    private fun scheduleValidation(vertices: List<GeoPoint>) {
+    private fun scheduleValidation(
+        vertices: List<GeoPoint>,
+        topology: BoundaryTopology,
+    ) {
         validationJob?.cancel()
         val revision = ++geometryRevision
-        _uiState.value = _uiState.value.copy(boundary = null, validating = true, validationFailed = false)
+        _uiState.value =
+            _uiState.value.copy(
+                boundary = null,
+                estimatedArea = null,
+                openPathValid = null,
+                validating = true,
+                validationFailed = false,
+            )
         validationJob =
             viewModelScope.launch(calculationDispatcher) {
-                val result = runCatching { FieldBoundary.create(vertices) }.getOrNull()
+                val openPathValid =
+                    if (topology == BoundaryTopology.OPEN) {
+                        runCatching { FieldBoundary.isValidOpenPath(vertices) }.getOrDefault(false)
+                    } else {
+                        null
+                    }
+                val result =
+                    if (openPathValid == false) {
+                        null
+                    } else {
+                        runCatching { FieldBoundary.create(vertices) }.getOrNull()
+                    }
+                val estimate = runCatching { FieldBoundary.estimateArea(vertices) }.getOrNull()
                 withContext(Dispatchers.Main.immediate) {
                     if (revision != geometryRevision) return@withContext
                     val current = _uiState.value
                     updateState(
                         current.copy(
                             boundary = result,
+                            estimatedArea = estimate,
+                            openPathValid = openPathValid,
                             validating = false,
                             validationFailed = result == null && current.vertices.size >= MIN_POLYGON_VERTICES,
                         ),
@@ -779,11 +853,13 @@ class FieldBoundaryEditorViewModel(
     private data class DragSession(
         val original: List<GeoPoint>,
         val target: BoundaryHit.DragTarget,
+        val topology: BoundaryTopology,
     )
 
     private data class PreviewRequest(
         val version: Long,
         val vertices: List<GeoPoint>,
+        val topology: BoundaryTopology,
     )
 
     private companion object {

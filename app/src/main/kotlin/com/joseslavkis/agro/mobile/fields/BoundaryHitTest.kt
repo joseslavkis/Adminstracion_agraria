@@ -62,6 +62,7 @@ internal fun resolveBoundaryHit(
     handles: List<BoundaryHandle>,
     query: BoundaryScreenPoint,
     density: Float,
+    topology: BoundaryTopology,
 ): BoundaryHit {
     val pointHits = NearestBoundaryHit(POINT_RADIUS_DP * density, AMBIGUITY_DP * density)
     vertices.forEachIndexed { index, position ->
@@ -71,19 +72,21 @@ internal fun resolveBoundaryHit(
         pointHits.consider(BoundaryHit.Midpoint(handle.edge), handle.position.distanceTo(query))
     }
     // A close call between points is not permission to fall through to the edge.
-    return pointHits.resolved() ?: resolveBoundaryEdge(vertices, query, density)
+    return pointHits.resolved() ?: resolveBoundaryEdge(vertices, query, density, topology)
 }
 
 private fun resolveBoundaryEdge(
     vertices: List<BoundaryScreenPoint>,
     query: BoundaryScreenPoint,
     density: Float,
+    topology: BoundaryTopology,
 ): BoundaryHit {
-    if (vertices.size < MIN_VERTICES) return BoundaryHit.Background
+    val segmentCount = topology.segmentCount(vertices.size)
+    if (segmentCount == 0) return BoundaryHit.Background
     val edgeHits = NearestBoundaryHit(EDGE_RADIUS_DP * density, AMBIGUITY_DP * density)
-    vertices.forEachIndexed { index, start ->
-        val end = vertices[(index + 1) % vertices.size]
-        edgeHits.consider(BoundaryHit.Edge(index), distanceToSegment(query, start, end))
+    for (edge in 0 until segmentCount) {
+        val (start, end) = topology.segmentEndpoints(vertices, edge) ?: continue
+        edgeHits.consider(BoundaryHit.Edge(edge), distanceToSegment(query, start, end))
     }
     return edgeHits.resolved() ?: BoundaryHit.Background
 }
@@ -92,12 +95,12 @@ internal fun boundaryMidpoints(
     vertices: List<BoundaryScreenPoint>,
     edges: List<Int>,
     minimumSpacing: Float,
+    topology: BoundaryTopology,
 ): List<BoundaryHandle> {
-    if (vertices.size !in MIN_VERTICES until FieldBoundary.MAX_VERTICES) return emptyList()
+    if (vertices.isEmpty() || vertices.size >= FieldBoundary.MAX_VERTICES) return emptyList()
     val candidates =
         edges.distinct().mapNotNull { edge ->
-            val start = vertices.getOrNull(edge) ?: return@mapNotNull null
-            val end = vertices[(edge + 1) % vertices.size]
+            val (start, end) = topology.segmentEndpoints(vertices, edge) ?: return@mapNotNull null
             val midpoint = (start + end) * MIDPOINT_FRACTION
             BoundaryHandle(edge, midpoint).takeIf {
                 vertices.none { vertex -> vertex.distanceTo(midpoint) < minimumSpacing }
@@ -114,6 +117,7 @@ internal fun moveBoundaryPoint(
     vertices: List<GeoPoint>,
     target: BoundaryHit.DragTarget,
     point: GeoPoint,
+    topology: BoundaryTopology,
 ): List<GeoPoint>? {
     if (!point.isValidCoordinate()) return null
     return when (target) {
@@ -126,8 +130,10 @@ internal fun moveBoundaryPoint(
 
         is BoundaryHit.Midpoint -> {
             vertices
-                .takeIf { it.size in MIN_VERTICES until FieldBoundary.MAX_VERTICES && target.edge in it.indices }
-                ?.toMutableList()
+                .takeIf {
+                    it.size < FieldBoundary.MAX_VERTICES &&
+                        topology.isValidSegment(target.edge, it.size)
+                }?.toMutableList()
                 ?.apply { add(target.edge + 1, point) }
         }
     }
@@ -177,5 +183,4 @@ private class NearestBoundaryHit(
 private const val POINT_RADIUS_DP = 24f
 private const val EDGE_RADIUS_DP = 16f
 private const val AMBIGUITY_DP = 5f
-private const val MIN_VERTICES = 3
 private const val MIDPOINT_FRACTION = 0.5f

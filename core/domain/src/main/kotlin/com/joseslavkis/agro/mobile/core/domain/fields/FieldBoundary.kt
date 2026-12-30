@@ -22,6 +22,7 @@ class FieldBoundary private constructor(
 
     override fun hashCode(): Int = vertices.hashCode()
 
+    @Suppress("TooManyFunctions") // Cohesive WGS84 ring, path and intersection helpers.
     companion object {
         const val MAX_VERTICES = 2048
         private const val MIN_VERTICES = 3
@@ -32,11 +33,26 @@ class FieldBoundary private constructor(
         fun create(points: List<GeoPoint>): FieldBoundary? {
             val ring =
                 normalizedRing(points)
-                    ?.takeUnless { it.toSet().size != it.size || hasIntersectingEdges(it) } ?: return null
+                    ?.takeUnless {
+                        it.toSet().size != it.size || hasIntersectingEdges(it, closed = true)
+                    } ?: return null
             val result = measure(ring)
             return area(result.area)
                 ?.takeIf { result.perimeter.isFinite() && result.perimeter > 0 }
                 ?.let { FieldBoundary(Collections.unmodifiableList(ring), it, result.perimeter) }
+        }
+
+        /** Validity of the segments actually drawn for an open polyline; future closure is not evaluated. */
+        fun isValidOpenPath(points: List<GeoPoint>): Boolean {
+            val normalized =
+                points
+                    .takeIf { it.size <= MAX_VERTICES }
+                    ?.map(::normalizedPoint)
+                    ?.takeIf { candidates -> candidates.none { it == null } }
+                    ?.filterNotNull()
+            return normalized != null &&
+                normalized.toSet().size == normalized.size &&
+                (normalized.size < 2 || !hasIntersectingEdges(normalized, closed = false))
         }
 
         /** Geodesic feedback for editing only. A non-null result does not establish a simple polygon. */
@@ -52,34 +68,65 @@ class FieldBoundary private constructor(
             signedMeters.takeIf(Double::isFinite)?.let { Hectares.fromSquareMeters(abs(it).roundToLong()) }
 
         private fun normalizedRing(points: List<GeoPoint>): List<GeoPoint>? {
-            val validCoordinates =
-                points.size in MIN_VERTICES..MAX_VERTICES + 1 &&
-                    points.all { abs(it.latitude) < MAX_LATITUDE && abs(it.longitude) <= MAX_LONGITUDE }
-            if (!validCoordinates) return null
             val normalized =
-                points.map { point ->
-                    val longitude = if (point.longitude == MAX_LONGITUDE) -MAX_LONGITUDE else point.longitude + 0.0
-                    GeoPoint(point.latitude + 0.0, longitude)
+                points
+                    .takeIf { it.size in MIN_VERTICES..MAX_VERTICES + 1 }
+                    ?.map(::normalizedPoint)
+            if (normalized == null || normalized.any { it == null }) return null
+            val pointsNormalized = normalized.filterNotNull()
+            val ring =
+                if (pointsNormalized.first() == pointsNormalized.last()) {
+                    pointsNormalized.dropLast(1)
+                } else {
+                    pointsNormalized
                 }
-            val ring = if (normalized.first() == normalized.last()) normalized.dropLast(1) else normalized
             return ring.takeIf {
                 it.size in MIN_VERTICES..MAX_VERTICES &&
                     it.maxOf(GeoPoint::longitude) - it.minOf(GeoPoint::longitude) < MAX_LONGITUDE
             }
         }
 
-        private fun hasIntersectingEdges(ring: List<GeoPoint>): Boolean =
-            // Intersections use the straight coordinate-space edges of the exterior ring, not a planar area formula.
-            ring.indices.any { i ->
-                val a = ring[i]
-                val b = ring[(i + 1) % ring.size]
-                val c = ring[(i + 2) % ring.size]
-                val backtracks = orientation(a, b, c) == 0 && !inBounds(a, c, b)
-                backtracks ||
-                    (i + 2 until ring.size).any { j ->
-                        !(i == 0 && j == ring.lastIndex) && intersects(a, b, ring[j], ring[(j + 1) % ring.size])
-                    }
+        private fun normalizedPoint(point: GeoPoint): GeoPoint? {
+            val valid =
+                point.latitude.isFinite() &&
+                    point.longitude.isFinite() &&
+                    abs(point.latitude) < MAX_LATITUDE &&
+                    abs(point.longitude) <= MAX_LONGITUDE
+            return if (valid) {
+                val longitude = if (point.longitude == MAX_LONGITUDE) -MAX_LONGITUDE else point.longitude + 0.0
+                GeoPoint(point.latitude + 0.0, longitude)
+            } else {
+                null
             }
+        }
+
+        private fun hasIntersectingEdges(
+            points: List<GeoPoint>,
+            closed: Boolean,
+        ): Boolean {
+            // Intersections use the straight coordinate-space edges of the drawn path, not a planar area formula.
+            val n = points.size
+            val segmentCount = if (closed) n else n - 1
+            if (segmentCount < 2) return false
+            val tripleCount = if (closed) n else n - 2
+            val backtracks =
+                (0 until tripleCount).any { i ->
+                    val a = points[i]
+                    val b = points[(i + 1) % n]
+                    val c = points[(i + 2) % n]
+                    orientation(a, b, c) == 0 && !inBounds(a, c, b)
+                }
+            val crosses =
+                (0 until segmentCount).any { i ->
+                    val a = points[i]
+                    val b = points[(i + 1) % n]
+                    (i + 2 until segmentCount).any { j ->
+                        !(closed && i == 0 && j == segmentCount - 1) &&
+                            intersects(a, b, points[j], points[(j + 1) % n])
+                    }
+                }
+            return backtracks || crosses
+        }
 
         private fun intersects(
             a: GeoPoint,
