@@ -20,6 +20,11 @@
   validar se omite la fuente raster de la capa activa, se muestra un aviso sin conexión y el borrador sigue disponible;
   un fallo del proveedor solo se indica cuando MapLibre informa un error de carga de teselas o del mapa. GeoARBA,
   Sentinel-2 e IGN permanecen como evidencia de investigación hasta que se apruebe su integración operativa y legal.
+  La edición admite perímetros abiertos sin cerrar previamente: la topología explícita distingue polilínea de anillo y
+  centraliza los segmentos válidos para hit testing, inserción, selección y dibujo. Las fuentes GeoJSON separan relleno
+  (`Polygon`), contorno (`LineString`) y vértices (`MultiPoint`) para que cada capa reciba una única geometría; la
+  validación provisional del arrastre y la estimación de cierre se calculan fuera del hilo principal con descarte por
+  versión.
 - **Motivo:** Continuidad con el prototipo técnico aprobado, licencia BSD-2 del motor, posibilidad de trabajar sin
   conexión y separación estricta entre referencia visual, edición y medición. La fuente satelital híbrida autorizada
   permite ver el terreno del campo como protagonista y OpenStreetMap conserva una alternativa cartográfica de

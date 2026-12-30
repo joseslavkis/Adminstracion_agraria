@@ -92,7 +92,6 @@ internal fun FieldBoundaryMap(
     startCamera: BoundaryEditorCamera,
     reduceMotion: Boolean,
     onMapReady: (MapLibreMap?) -> Unit,
-    onAddVertex: (GeoPoint) -> Unit,
     onSelectVertex: (Int?) -> Unit,
     onSelectEdges: (List<Int>) -> Unit,
     onClearSelection: () -> Unit,
@@ -112,7 +111,6 @@ internal fun FieldBoundaryMap(
     val currentState = rememberUpdatedState(state)
     val currentEffectiveLayer = rememberUpdatedState(effectiveLayer)
     val currentOnMapReady = rememberUpdatedState(onMapReady)
-    val currentAddVertex = rememberUpdatedState(onAddVertex)
     val currentSelectVertex = rememberUpdatedState(onSelectVertex)
     val currentSelectEdges = rememberUpdatedState(onSelectEdges)
     val currentClearSelection = rememberUpdatedState(onClearSelection)
@@ -213,7 +211,6 @@ internal fun FieldBoundaryMap(
         mapView.getMapAsync { active ->
             map = active
             currentOnMapReady.value(active)
-            active.uiSettings.isDoubleTapGesturesEnabled = !currentState.value.drawing
             active.addOnCameraIdleListener {
                 cameraRevision++
                 val position = active.cameraPosition
@@ -233,7 +230,6 @@ internal fun FieldBoundaryMap(
                     location = location,
                     density = density,
                     state = currentState.value,
-                    addVertex = { point -> currentAddVertex.value(point) },
                     selectVertex = { index -> currentSelectVertex.value(index) },
                     selectEdges = { edges -> currentSelectEdges.value(edges) },
                     clearSelection = { currentClearSelection.value() },
@@ -289,18 +285,18 @@ internal fun FieldBoundaryMap(
     }
 
     // Camera changes only move projection-dependent handles; geometry and vertices keep their coordinates.
-    val handlesVisible = state.drag == null && !state.drawing
-    LaunchedEffect(style, map, handlesVisible, state.vertices, state.selectedEdges, cameraRevision) {
+    val handlesVisible = state.drag == null
+    LaunchedEffect(style, map, handlesVisible, state.vertices, state.selectedEdges, state.topology, cameraRevision) {
         val activeStyle = style ?: return@LaunchedEffect
         val activeMap = map ?: return@LaunchedEffect
         renderHandles(activeStyle, activeMap, density, currentState.value)
     }
 
-    LaunchedEffect(style, state.displayVertices, state.drawing, state.invalidShape) {
+    LaunchedEffect(style, state.displayVertices, state.topology, state.invalidShape) {
         renderDraftGeometry(style ?: return@LaunchedEffect, currentState.value)
     }
 
-    LaunchedEffect(style, state.displayVertices, state.drawing, state.selectedEdges) {
+    LaunchedEffect(style, state.displayVertices, state.topology, state.selectedEdges) {
         renderSelectedEdges(style ?: return@LaunchedEffect, currentState.value)
     }
 
@@ -315,10 +311,6 @@ internal fun FieldBoundaryMap(
             fitBoundaryCamera(activeMap, state.vertices, reduceMotion)
             lastFitRevision = state.fitRevision
         }
-    }
-
-    LaunchedEffect(state.drawing, map) {
-        map?.uiSettings?.isDoubleTapGesturesEnabled = !state.drawing
     }
 
     AndroidView(
@@ -476,7 +468,7 @@ private fun renderDraftGeometry(
     val geometry =
         boundaryRenderGeometry(
             vertices = state.displayVertices,
-            drawing = state.drawing,
+            topology = state.topology,
             invalid = state.invalidShape,
             selectedEdges = state.selectedEdges,
         )
@@ -511,7 +503,7 @@ private fun renderSelectedEdges(
     val geometry =
         boundaryRenderGeometry(
             vertices = state.displayVertices,
-            drawing = state.drawing,
+            topology = state.topology,
             invalid = state.invalidShape,
             selectedEdges = state.selectedEdges,
         )
@@ -535,8 +527,8 @@ private fun renderHandles(
     state: BoundaryEditorUiState,
 ) {
     val handles =
-        if (state.drag == null && !state.drawing) {
-            projectedBoundaryHandles(map, density, state.vertices, state.selectedEdges)
+        if (state.drag == null) {
+            projectedBoundaryHandles(map, density, state.vertices, state.selectedEdges, state.topology)
         } else {
             emptyList()
         }
@@ -594,21 +586,14 @@ private fun handleMapClick(
     location: LatLng,
     density: Float,
     state: BoundaryEditorUiState,
-    addVertex: (GeoPoint) -> Unit,
     selectVertex: (Int) -> Unit,
     selectEdges: (List<Int>) -> Unit,
     clearSelection: () -> Unit,
     reportNotice: (BoundaryNotice) -> Unit,
 ): Boolean {
     if (state.loadStatus != BoundaryEditorLoadStatus.READY || state.saving) return false
-    when {
-        state.drawing -> {
-            if (state.canAddVertex) addVertex(GeoPoint(location.latitude, location.longitude))
-        }
-
-        state.drag == null -> {
-            resolveMapTap(map, location, density, state, selectVertex, selectEdges, clearSelection, reportNotice)
-        }
+    if (state.drag == null) {
+        resolveMapTap(map, location, density, state, selectVertex, selectEdges, clearSelection, reportNotice)
     }
     return true
 }
@@ -627,9 +612,9 @@ private fun resolveMapTap(
     val touch = map.boundaryScreenPoint(GeoPoint(location.latitude, location.longitude))
     val screen = state.vertices.map { map.boundaryScreenPoint(it) }
     val handles =
-        projectedBoundaryHandles(map, density, state.vertices, state.selectedEdges)
+        projectedBoundaryHandles(map, density, state.vertices, state.selectedEdges, state.topology)
             .map { BoundaryHandle(it.edge, it.position) }
-    when (val hit = resolveBoundaryHit(screen, handles, touch, density)) {
+    when (val hit = resolveBoundaryHit(screen, handles, touch, density, state.topology)) {
         is BoundaryHit.Vertex -> {
             selectVertex(hit.index)
         }
@@ -658,18 +643,17 @@ private fun captureDragTarget(
     state: BoundaryEditorUiState,
     touch: BoundaryScreenPoint,
 ): Pair<BoundaryHit.DragTarget, BoundaryScreenPoint>? {
-    val editable =
-        state.loadStatus == BoundaryEditorLoadStatus.READY && !state.saving && !state.drawing &&
-            state.vertices.size >= MIN_RING_VERTICES
+    val editable = state.loadStatus == BoundaryEditorLoadStatus.READY && !state.saving && state.drag == null
     if (!editable) return null
     val screen = state.vertices.map { map.boundaryScreenPoint(it) }
-    val handles = projectedBoundaryHandles(map, density, state.vertices, state.selectedEdges)
+    val handles = projectedBoundaryHandles(map, density, state.vertices, state.selectedEdges, state.topology)
     val hit =
         resolveBoundaryHit(
             screen,
             handles.map { BoundaryHandle(it.edge, it.position) },
             touch,
             density,
+            state.topology,
         )
     return when (hit) {
         is BoundaryHit.Vertex -> {
@@ -691,10 +675,11 @@ internal fun projectedBoundaryHandles(
     density: Float,
     vertices: List<GeoPoint>,
     edges: List<Int>,
+    topology: BoundaryTopology,
 ): List<ProjectedBoundaryHandle> {
     if (edges.isEmpty() || vertices.isEmpty()) return emptyList()
     val screen = vertices.map { map.boundaryScreenPoint(it) }
-    return boundaryMidpoints(screen, edges, HANDLE_MIN_SPACING_DP * density).mapNotNull { handle ->
+    return boundaryMidpoints(screen, edges, HANDLE_MIN_SPACING_DP * density, topology).mapNotNull { handle ->
         val latLng = map.projection.fromScreenLocation(PointF(handle.position.x, handle.position.y))
         ProjectedBoundaryHandle(
             edge = handle.edge,
@@ -758,7 +743,6 @@ private const val VERTEX_FILL_COLOR = "#FBF9F3"
 private const val ERROR_COLOR = "#FF7A6B"
 private const val AMBER_COLOR = "#FFC363"
 private const val HANDLE_MIN_SPACING_DP = 48f
-private const val MIN_RING_VERTICES = 3
 private const val MIN_LINE_VERTICES = 2
 private const val SINGLE_POINT_ZOOM = 15.0
 private const val CAMERA_ANIMATION_MS = 300

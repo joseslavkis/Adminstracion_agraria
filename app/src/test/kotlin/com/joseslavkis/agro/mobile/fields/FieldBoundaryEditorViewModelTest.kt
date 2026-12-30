@@ -227,7 +227,8 @@ class FieldBoundaryEditorViewModelTest {
             val initial = boundary(squarePoints)
             val viewModel = editor(initialBoundary = initial)
             val movedPoint = GeoPoint(-37.82, -58.265)
-            val expectedPreview = moveBoundaryPoint(squarePoints, BoundaryHit.Vertex(1), movedPoint)
+            val expectedPreview =
+                moveBoundaryPoint(squarePoints, BoundaryHit.Vertex(1), movedPoint, BoundaryTopology.CLOSED)
             assertNotNull(expectedPreview)
 
             viewModel.startDrag(BoundaryHit.Vertex(1))
@@ -348,17 +349,23 @@ class FieldBoundaryEditorViewModelTest {
             runCurrent()
             val drag = viewModel.uiState.value.drag
             assertNotNull(drag)
-            assertEquals(moveBoundaryPoint(squarePoints, BoundaryHit.Vertex(1), second), drag.vertices)
+            assertEquals(
+                moveBoundaryPoint(squarePoints, BoundaryHit.Vertex(1), second, BoundaryTopology.CLOSED),
+                drag.vertices,
+            )
             assertEquals(FieldBoundary.estimateArea(drag.vertices), drag.area)
         }
 
     @Test
-    fun clearingDraftIsUndoableAndSelectionOnlyAppliesToClosedShapes() =
+    fun clearingDraftIsUndoableAndOpenEdgesAreSelectable() =
         runTest(dispatcher) {
             val viewModel = editor()
             squarePoints.forEach(viewModel::addVertex)
             runCurrent()
             viewModel.selectEdges(listOf(0, 1))
+            assertEquals(listOf(0, 1), viewModel.uiState.value.selectedEdges)
+            viewModel.selectEdges(listOf(0, 2, 3))
+            assertEquals(listOf(0, 2), viewModel.uiState.value.selectedEdges)
             viewModel.selectVertex(2)
             assertTrue(
                 viewModel.uiState.value.selectedEdges
@@ -366,8 +373,8 @@ class FieldBoundaryEditorViewModelTest {
             )
             assertEquals(2, viewModel.uiState.value.selectedVertex)
             viewModel.closeShape()
-            viewModel.selectEdges(listOf(0, 2))
-            assertEquals(listOf(0, 2), viewModel.uiState.value.selectedEdges)
+            viewModel.selectEdges(listOf(0, 2, 3))
+            assertEquals(listOf(0, 2, 3), viewModel.uiState.value.selectedEdges)
             assertNull(viewModel.uiState.value.selectedVertex)
             viewModel.clearVertices()
             assertTrue(

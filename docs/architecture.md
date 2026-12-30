@@ -128,14 +128,21 @@ local, sin bloquear la tarea ni prometer cobertura. El `ACCESS_NETWORK_STATE` qu
 estado de conectividad, mientras que los permisos de ubicación y Wi-Fi del AAR se retiran del manifiesto porque la app
 no los usa.
 
-El estado del editor se separa en capas cohesivas: lógica proyectada de selección y edición (`BoundaryHitTest`), máquina
-de gestos con captura de puntero (`BoundaryDragGesture`), ViewModel del borrador, mapa/renderizado MapLibre y
-presentación Compose. Los manejadores intermedios son derivados de la geometría y de la proyección de pantalla, nunca
-se persisten ni cuentan como vértices. El ViewModel guarda los vértices, la selección, la cámara, el estado de dibujo,
-la herramienta de mira y el historial acotado en `SavedStateHandle`; los vértices en edición provisional viven sólo en
-memoria durante el arrastre. La validación topológica con `FieldBoundary.create` y la estimación geodésica con
-`FieldBoundary.estimateArea` corren fuera del hilo principal y los resultados obsoletos se descartan por revisión, de
-modo que sólo se confirma una geometría validada. `Ir a coordenadas` y la edición de vértices usan latitud/longitud
+El estado del editor se separa en capas cohesivas: topología explícita abierta/cerrada y enumeración de segmentos
+(`BoundaryTopology`), lógica proyectada de selección y edición (`BoundaryHitTest`), máquina de gestos con captura de
+puntero (`BoundaryDragGesture`), modelo puro de geometrías de render (`BoundaryRenderGeometry`), ViewModel del borrador,
+mapa/renderizado MapLibre y presentación Compose. Una polilínea abierta de N vértices expone N-1 segmentos y nunca
+dibuja, selecciona ni ofrece manejador de cierre; al cerrar se añaden el segmento de cierre y el relleno. El estilo
+separa fuentes exclusivas para relleno `Polygon`, contorno `LineString` y vértices `MultiPoint`, y cada capa consume
+solo la geometría que le corresponde. Los manejadores intermedios son derivados de la geometría y de la proyección de
+pantalla, nunca se persisten ni cuentan como vértices. El ViewModel guarda los vértices, la selección, la cámara, el
+estado de dibujo, la herramienta de mira y el historial acotado en `SavedStateHandle`; los vértices en edición
+provisional viven sólo en memoria durante el arrastre. La validación topológica con `FieldBoundary.create`, la validez
+de segmentos abiertos con `FieldBoundary.isValidOpenPath` y la estimación geodésica con `FieldBoundary.estimateArea`
+corren fuera del hilo principal y los resultados obsoletos se descartan por revisión o versión, de modo que sólo se
+confirma una geometría validada y el contorno provisional refleja validez o invalidez durante el arrastre. La
+cámara solo recalcula los manejadores dependientes de proyección; el resto de las capas se actualiza por geometría,
+selección o arrastre. `Ir a coordenadas` y la edición de vértices usan latitud/longitud
 WGS84 validadas; no hay geocoder ni permisos de ubicación. La lista de vértices ofrece una vía accesible para
 seleccionar, mover a la mira, editar coordenadas o eliminar sin depender de arrastre. La importación KML/GeoJSON usa
 `OpenDocument` (SAF), lee como máximo 1 MiB, valida UTF-8, CRS WGS84, un único polígono exterior cerrado sin huecos,

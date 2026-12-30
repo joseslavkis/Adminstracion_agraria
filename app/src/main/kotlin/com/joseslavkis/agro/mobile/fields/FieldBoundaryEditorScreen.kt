@@ -233,7 +233,6 @@ private fun BoundaryEditorContent(
                 startCamera = startCamera,
                 reduceMotion = reduceMotion,
                 onMapReady = { map = it },
-                onAddVertex = viewModel::addVertex,
                 onSelectVertex = viewModel::selectVertex,
                 onSelectEdges = viewModel::selectEdges,
                 onClearSelection = viewModel::clearSelection,

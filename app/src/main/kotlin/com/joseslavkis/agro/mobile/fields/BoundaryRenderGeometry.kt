@@ -12,11 +12,11 @@ internal data class BoundaryRenderGeometry(
 
 internal fun boundaryRenderGeometry(
     vertices: List<GeoPoint>,
-    drawing: Boolean,
+    topology: BoundaryTopology,
     invalid: Boolean,
     selectedEdges: List<Int>,
 ): BoundaryRenderGeometry {
-    val closedRing = !drawing && vertices.size >= MIN_RING_VERTICES
+    val closedRing = topology == BoundaryTopology.CLOSED && vertices.size >= MIN_RING_VERTICES
     val ring = if (closedRing) vertices + vertices.first() else null
     val outline =
         when {
@@ -25,12 +25,8 @@ internal fun boundaryRenderGeometry(
             else -> vertices
         }
     val edges =
-        if (closedRing) {
-            selectedEdges.distinct().filter { it in vertices.indices }.map { edge ->
-                vertices[edge] to vertices[(edge + 1) % vertices.size]
-            }
-        } else {
-            emptyList()
+        selectedEdges.distinct().mapNotNull { edge ->
+            topology.segmentEndpoints(vertices, edge)
         }
     return BoundaryRenderGeometry(
         fillRing = ring?.takeUnless { invalid },
