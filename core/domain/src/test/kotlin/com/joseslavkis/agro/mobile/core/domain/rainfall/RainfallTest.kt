@@ -4,6 +4,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import java.math.BigInteger
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -88,6 +89,24 @@ class RainfallTest {
             listOf(LocalDate.of(2024, 1, 1) to 50.toBigInteger()),
             groups(RainfallGranularity.YEAR).map { it.start to it.tenths },
         )
+    }
+
+    @Test
+    fun `checks cancellation during daily grouping and while producing buckets`() {
+        val days = List(20) { day.plusDays(it.toLong()) }
+        val readings = days.map { reading(a, it, "1") }
+        val range = RainfallRange(days.first(), days.last())
+        val cancellationPoints = listOf(3, readings.size + 3, readings.size + days.size + 3)
+
+        cancellationPoints.forEach { cancelAt ->
+            var checks = 0
+            assertFailsWith<CancellationException> {
+                summarizeRainfall(listOf(a), range, readings, RainfallGranularity.DAY) {
+                    if (++checks == cancelAt) throw CancellationException("Scale changed")
+                }
+            }
+            assertEquals(cancelAt, checks)
+        }
     }
 
     @Test

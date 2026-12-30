@@ -28,40 +28,59 @@ def reading_anchor(nodes, at_bottom):
     return tap_point(nodes[label])[1]
 
 
-def verify(run_adb, taps, mode, at_bottom, tolerance):
+def verify(run_adb, taps, mode, at_bottom, tolerance, batch_size):
     def snapshot():
         run_adb("shell", "uiautomator", "dump", REMOTE_XML)
         xml = ET.fromstring(run_adb("exec-out", "cat", REMOTE_XML))
-        return {
-            node.attrib["text"]: node.attrib["bounds"]
+        parents = {child: node for node in xml.iter() for child in node}
+        labels = {
+            node.attrib["text"]: node
             for node in xml.iter("node")
             if node.get("text") and node.get("displayed", "true") == "true"
         }
+        active_scales = []
+        for label in SCALES:
+            node = labels.get(label)
+            while node is not None and node.get("checkable") != "true" and node.get("selected") != "true":
+                node = parents.get(node)
+            if node is not None and (node.get("checked") == "true" or node.get("selected") == "true"):
+                active_scales.append(label)
+        bounds = {label: node.attrib["bounds"] for label, node in labels.items()}
+        active = active_scales[0] if len(active_scales) == 1 else None
+        return bounds, active
 
-    original = snapshot()
+    original, active = snapshot()
     baseline = reading_anchor(original, at_bottom)
     title = MODE_TITLES[mode]
     print(f"Start: anchor y={baseline}, controls y={tap_point(original[ANCHOR])[1]}, {title}", flush=True)
     try:
-        for start in range(0, taps, len(SCALES)):
-            nodes = snapshot() if start else original
-            if not all(scale in nodes for scale in SCALES) or title not in nodes:
-                raise AssertionError("All scales and the requested chart mode must be visible")
+        nodes = original
+        for start in range(0, taps, batch_size):
+            if not all(scale in nodes for scale in SCALES) or title not in nodes or active is None:
+                raise AssertionError("All scales, one selected scale, and the requested chart mode must be visible")
+            count = min(batch_size, taps - start)
+            # The first and final scale in every batch differ from the current scale.
+            offset = 2 if count == len(SCALES) else 1
+            index = (SCALES.index(active) + offset) % len(SCALES)
+            requested = [SCALES[(index + step) % len(SCALES)] for step in range(count)]
             commands = []
-            for scale in SCALES[: min(len(SCALES), taps - start)]:
+            for scale in requested:
                 x, y = tap_point(nodes[scale])
                 commands.append(f"input tap {x} {y}")
             run_adb("shell", "; ".join(commands))
-            updated = snapshot()
+            nodes, active = snapshot()
             completed = start + len(commands)
             print(
-                f"{completed} taps: anchor={updated.get(FOOTER if at_bottom else ANCHOR)}, "
-                f"controls={updated.get(ANCHOR)}, mode visible={title in updated}",
+                f"{completed} taps: requested={requested[-1]}, selected={active}, "
+                f"anchor={nodes.get(FOOTER if at_bottom else ANCHOR)}, controls={nodes.get(ANCHOR)}, "
+                f"mode visible={title in nodes}",
                 flush=True,
             )
-            if title not in updated:
+            if active != requested[-1]:
+                raise AssertionError(f"Expected scale {requested[-1]} after {completed} taps, found {active}")
+            if title not in nodes:
                 raise AssertionError(f"Chart mode no longer visible after {completed} taps")
-            movement = reading_anchor(updated, at_bottom) - baseline
+            movement = reading_anchor(nodes, at_bottom) - baseline
             if abs(movement) > tolerance:
                 raise AssertionError(f"Reading anchor moved {movement}px after {completed} taps")
     finally:
@@ -75,6 +94,7 @@ def main():
     parser.add_argument("--mode", choices=MODE_TITLES, required=True)
     parser.add_argument("--position", choices=("middle", "bottom"), required=True)
     parser.add_argument("--tolerance", type=int, default=20, help="Acceptable reading-anchor movement in screen pixels")
+    parser.add_argument("--pace", choices=("rapid", "individual"), default="rapid", help="Sample after four taps or after each tap")
     parser.epilog = "Use synthetic data. Open rainfall summary, pick a period and scroll until the scale controls and chart title are visible."
     args = parser.parse_args()
     adb = Path(os.environ["ANDROID_HOME"]) / "platform-tools" / "adb" if "ANDROID_HOME" in os.environ else "adb"
@@ -82,7 +102,8 @@ def main():
     def run_adb(*command):
         return subprocess.check_output([adb, "-s", args.serial, *command], timeout=15)
 
-    verify(run_adb, args.taps, args.mode, args.position == "bottom", args.tolerance)
+    batch_size = len(SCALES) if args.pace == "rapid" else 1
+    verify(run_adb, args.taps, args.mode, args.position == "bottom", args.tolerance, batch_size)
 
 
 if __name__ == "__main__":

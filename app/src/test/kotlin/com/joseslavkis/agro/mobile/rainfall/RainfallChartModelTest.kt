@@ -5,6 +5,7 @@ import com.joseslavkis.agro.mobile.core.domain.rainfall.FieldRainfallSummary
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallBucket
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallGranularity
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRange
+import java.math.BigInteger
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,6 +16,32 @@ class RainfallChartModelTest {
     private val first = LocalDate.of(2024, 2, 27)
     private val a = requireNotNull(FieldId.parse("a"))
     private val b = requireNotNull(FieldId.parse("b"))
+
+    @Test
+    fun scaleMarksUseReadableStepsWithoutChangingTheExactRange() {
+        assertEquals(listOf(0, 100, 200, 300).map(Int::toBigInteger), rainfallAxisTicks(300.toBigInteger()))
+        assertEquals(listOf(0, 200, 400).map(Int::toBigInteger), rainfallAxisTicks(439.toBigInteger()))
+        assertEquals(listOf(BigInteger.ZERO, BigInteger.ONE), rainfallAxisTicks(BigInteger.ONE))
+        assertEquals(listOf(BigInteger.ZERO), rainfallAxisTicks(BigInteger.ZERO))
+        val extreme = BigInteger.TEN.pow(30)
+        assertEquals(listOf(BigInteger.ZERO, extreme / BigInteger.TWO, extreme), rainfallAxisTicks(extreme))
+    }
+
+    @Test
+    fun calendarSelectionMapsTheSameDateAcrossPartialMonthsAndIsoWeeks() {
+        val range = RainfallRange(LocalDate.of(2025, 12, 31), LocalDate.of(2026, 3, 3))
+        val week = prepareRainfallChart(range, RainfallGranularity.WEEK, emptyList(), accumulated = false)
+        val month = prepareRainfallChart(range, RainfallGranularity.MONTH, emptyList(), accumulated = true)
+        val sunday = LocalDate.of(2026, 3, 1)
+        val monday = sunday.plusDays(1)
+        assertEquals(0L, week.periodOf(range.start))
+        assertEquals(range.start.minusDays(2), week.startOfPeriod(0))
+        assertEquals(sunday.minusDays(6), week.startOfPeriod(week.periodOf(sunday)))
+        assertEquals(monday, week.startOfPeriod(week.periodOf(monday)))
+        assertEquals(3L, month.periodOf(sunday))
+        assertEquals(month.periodOf(sunday), month.periodOf(monday))
+        assertEquals(sunday, month.startOfPeriod(month.periodOf(monday)))
+    }
 
     @Test
     fun keepsCalendarSlotsForUnmeasuredDaysAndASeparateExplicitZero() {
