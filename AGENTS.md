@@ -87,8 +87,11 @@ excepciones estáticas justificadas y localizadas.
 ## Coordinación y releases
 
 - Al iniciar: actualizar refs remotas y revisar PRs abiertos, worktrees, sesiones activas de OpenCode, desarrollos
-  paralelos, archivos compartidos y conflictos; no tocar ramas/archivos ajenos sin coordinar; CodeGraph, Engram, `odd/`
-  y compartidos en la raíz canónica, sin copias por worktree.
+  paralelos, archivos compartidos y conflictos; no tocar ramas/archivos ajenos sin coordinar.
+- Raíz canónica de coordinación: `/Users/joseslavkis/Documents/Administracion_agraria/agro-mobile`.
+  Toda lectura, escritura, actualización e indexación de CodeGraph, Engram, `odd/` y mecanismos equivalentes
+  de memoria, contexto o coordinación compartida debe realizarse sobre esta raíz, independientemente del worktree activo. Prohibido crear, inicializar o mantener copias independientes por worktree.
+  Los cambios de código productivo permanecen en sus respectivos worktrees.
 - Mecanismos nativos de sesiones de OpenCode (versión instalada): listado y API local con cola/bandeja, verificando
   nombres y capacidades; fallback `odd/` o Engram; sin suponer APIs, instalar plugins ni crear infraestructura si
   alcanza lo existente.
