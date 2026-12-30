@@ -138,12 +138,9 @@ internal fun FieldBoundaryMap(
             BoundaryDragGesture(
                 touchSlop = ViewConfiguration.get(context).scaledTouchSlop.toFloat(),
                 capture = { touch ->
-                    val active = map
-                    val captured =
-                        active?.let { captureDragTarget(it, density, currentState.value, touch) }
-                    if (captured != null) currentStartDrag.value(captured.first)
-                    captured
+                    map?.let { active -> captureDragTarget(active, density, currentState.value, touch) }
                 },
+                onStart = { target -> currentStartDrag.value(target) },
                 onTap = { target ->
                     when (target) {
                         is BoundaryHit.Vertex -> currentSelectVertex.value(target.index)
