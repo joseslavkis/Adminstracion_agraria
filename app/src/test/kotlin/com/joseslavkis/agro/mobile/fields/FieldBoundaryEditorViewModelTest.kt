@@ -91,6 +91,25 @@ class FieldBoundaryEditorViewModelTest {
         }
 
     @Test
+    fun cameraChangeKeepsGeometrySelectionHistoryAndAreaIntact() =
+        runTest(dispatcher) {
+            val initial = boundary(squarePoints)
+            val viewModel = editor(initialBoundary = initial)
+            viewModel.selectEdges(listOf(1))
+            val camera = BoundaryEditorCamera(-35.5, -61.25, 12.5)
+            viewModel.onCameraIdle(camera)
+            runCurrent()
+            val state = viewModel.uiState.value
+            assertEquals(camera, state.camera)
+            assertEquals(squarePoints, state.vertices)
+            assertEquals(initial, state.boundary)
+            assertEquals(listOf(1), state.selectedEdges)
+            assertFalse(state.isDirty)
+            assertFalse(state.canUndo)
+            assertTrue(state.canConfirm)
+        }
+
+    @Test
     fun invalidPolygonDisablesConfirmAndReportsInvalidShape() =
         runTest(dispatcher) {
             val bowtie =
