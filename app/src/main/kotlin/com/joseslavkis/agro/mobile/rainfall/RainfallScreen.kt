@@ -79,7 +79,7 @@ internal fun RainfallScreen(
     viewModel: RainfallViewModel,
     onBack: (() -> Unit)?,
     onAddField: () -> Unit,
-    onAddReading: (FieldId?) -> Unit,
+    onAddReading: (RainfallFieldFilter) -> Unit,
     onEdit: (RainfallId) -> Unit,
     onDelete: suspend (RainfallId) -> Boolean,
     savedNotice: Boolean,
@@ -110,7 +110,6 @@ internal fun RainfallScreen(
             onSavedNoticeShown()
         }
     }
-    val selection = (state.fieldFilter as? RainfallFieldFilter.SelectedFields)?.fieldIds
     Scaffold(
         snackbarHost = { AgroSnackbarHost(snackbar) },
         containerColor = MaterialTheme.colorScheme.background,
@@ -135,7 +134,7 @@ internal fun RainfallScreen(
                 item("register") {
                     AgroPrimaryButton(
                         stringResource(R.string.rain_action_entry),
-                        { onAddReading(selection?.singleOrNull() ?: choices.singleOrNull()?.id) },
+                        { onAddReading(state.fieldFilter) },
                         icon = AgroIcons.Add,
                     )
                 }

@@ -38,7 +38,6 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroPrimaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreenHeader
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTextButton
-import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallAmount
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallId
 import com.joseslavkis.agro.mobile.core.domain.rainfall.parseRainfallDay
@@ -50,26 +49,17 @@ import java.time.LocalDate
 internal fun RainfallFormScreen(
     viewModel: RainfallFormViewModel,
     fields: List<RainfallFieldOption>,
-    initialFieldId: FieldId?,
     onBack: () -> Unit,
     onSaved: () -> Boolean,
     onCorrect: (RainfallId) -> Unit,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var initialSelectionApplied by rememberSaveable { mutableStateOf(false) }
     var dirty by rememberSaveable { mutableStateOf(false) }
     var askDiscard by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(fields) {
         // The field Flow starts without a synchronous value on recreation; do not clear a restored selection.
         if (fields.isEmpty()) return@LaunchedEffect
-        val ids = fields.map { it.id }
-        viewModel.updateAvailableFields(ids)
-        if (!initialSelectionApplied && state.editId == null) {
-            if (state.selectedFieldIds.isEmpty()) {
-                viewModel.setSelectedFields(initialRainfallSelection(ids, initialFieldId))
-            }
-            initialSelectionApplied = true
-        }
+        viewModel.updateAvailableFields(fields.map { it.id })
     }
     LaunchedEffect(state.saveOutcome) {
         if (state.saveOutcome != null && onSaved()) viewModel.consumeSaveOutcome()

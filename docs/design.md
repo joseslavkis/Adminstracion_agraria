@@ -132,6 +132,8 @@ Los filtros permanecen visibles en ambas pestañas y comparten estado guardado; 
 campos es una hoja inferior con checkboxes de 48 dp y acción fija `Aplicar`, con atajo para seleccionar o deseleccionar
 todos. Muestra de forma compacta `Todos los campos`, un nombre o `N establecimientos`.
 
+`Registrar lluvia` traslada la selección vigente al formulario: todos, un establecimiento, un subconjunto o ninguno.
+Si un campo deja de estar disponible, no se reemplaza por otro. Un borrador restaurado mantiene su selección guardada.
 En el formulario, `Llovió lo mismo en todos los campos` completa o vacía la selección; el resumen previo
 `Registrar 24,5 mm del 29/12/2026 en 3 establecimientos.` deja explícita la operación antes de guardar. El selector
 de fecha usa Material 3 en español, presente o en modo de entrada al 200 % de texto, bloquea días futuros y la fecha

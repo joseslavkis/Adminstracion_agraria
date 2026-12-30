@@ -19,6 +19,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallId
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRepository
+import com.joseslavkis.agro.mobile.rainfall.RainfallFieldFilter
 import com.joseslavkis.agro.mobile.rainfall.RainfallFieldOption
 import com.joseslavkis.agro.mobile.rainfall.RainfallFormScreen
 import com.joseslavkis.agro.mobile.rainfall.RainfallFormViewModel
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.map
 
 internal const val RAINFALL_SAVED_KEY = "rainfallSaved"
 
+@Suppress("LongMethod") // Destination registration stays together with its route arguments and guards.
 internal fun NavGraphBuilder.rainfallDestinations(
     fields: FieldRepository,
     rainfall: RainfallRepository,
@@ -58,7 +60,27 @@ internal fun NavGraphBuilder.rainfallDestinations(
                 },
             ),
     ) { entry ->
-        RainfallEntryDestination(fields, rainfall, navigator, entry.fieldId(), editId = null)
+        RainfallEntryDestination(
+            fields,
+            rainfall,
+            navigator,
+            AgroDestination.RainfallForm,
+            parseRainfallSelection(entry.arguments?.getString(FIELD_ID_ARG)),
+            editId = null,
+        )
+    }
+    composable(
+        AgroDestination.RainfallFormScope.route,
+        arguments = listOf(navArgument(SELECTION_ARG) { type = NavType.StringType }),
+    ) { entry ->
+        RainfallEntryDestination(
+            fields,
+            rainfall,
+            navigator,
+            AgroDestination.RainfallFormScope,
+            parseRainfallScope(entry.arguments?.getString(SELECTION_ARG)),
+            editId = null,
+        )
     }
     composable(
         AgroDestination.RainfallEdit.route,
@@ -68,7 +90,14 @@ internal fun NavGraphBuilder.rainfallDestinations(
         if (id == null) {
             LaunchedEffect(Unit) { navigator.back(AgroDestination.RainfallEdit) }
         } else {
-            RainfallEntryDestination(fields, rainfall, navigator, initialField = null, editId = id)
+            RainfallEntryDestination(
+                fields,
+                rainfall,
+                navigator,
+                AgroDestination.RainfallEdit,
+                RainfallFieldFilter.AllFields,
+                editId = id,
+            )
         }
     }
 }
@@ -101,12 +130,14 @@ private fun RainfallQueryDestination(
     )
 }
 
+@Suppress("LongParameterList") // Explicit destination, initial selection and edit target for one form entry.
 @Composable
 private fun RainfallEntryDestination(
     fields: FieldRepository,
     rainfall: RainfallRepository,
     navigator: AgroNavigator,
-    initialField: FieldId?,
+    destination: AgroDestination,
+    initialSelection: RainfallFieldFilter,
     editId: RainfallId?,
 ) {
     val fieldOptions =
@@ -117,12 +148,18 @@ private fun RainfallEntryDestination(
                 .catch { emit(emptyList()) }
         }
     val options by fieldOptions.collectAsStateWithLifecycle(initialValue = emptyList())
-    val model = viewModel { RainfallFormViewModel(rainfall, createSavedStateHandle(), editId) }
-    val destination = if (editId == null) AgroDestination.RainfallForm else AgroDestination.RainfallEdit
+    val model =
+        viewModel {
+            RainfallFormViewModel(
+                rainfall,
+                createSavedStateHandle(),
+                editId,
+                initialSelection = initialSelection,
+            )
+        }
     RainfallFormScreen(
         model,
         options,
-        initialField,
         onBack = { navigator.back(destination) },
         onSaved = { navigator.backWithRainfallSaved(destination) },
         onCorrect = {
@@ -144,9 +181,61 @@ internal fun openFieldRainfall(
 
 private fun NavBackStackEntry.fieldId(): FieldId? = arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
 
+// `fieldId` keeps its legacy literal meaning on the original form route.
+internal fun parseRainfallSelection(fieldId: String?): RainfallFieldFilter =
+    fieldId?.let(FieldId::parse)?.let { RainfallFieldFilter.SelectedFields(setOf(it)) }
+        ?: RainfallFieldFilter.AllFields
+
+// Scope ids are URI-encoded inside a comma-separated path segment encoded again for the route.
+internal fun parseRainfallScope(payload: String?): RainfallFieldFilter.SelectedFields {
+    if (payload.isNullOrEmpty() || payload == EMPTY_SELECTION) {
+        return RainfallFieldFilter.SelectedFields(emptySet())
+    }
+    val tokens = payload.split(',')
+    val decoded =
+        tokens.map { token ->
+            try {
+                val value = Uri.decode(token)
+                if (Uri.encode(value) == token) FieldId.parse(value) else null
+            } catch (_: IllegalArgumentException) {
+                null
+            }
+        }
+    val ids = if (decoded.any { it == null }) emptySet() else decoded.filterNotNull().toCollection(LinkedHashSet())
+    val canonical = ids.size >= 2 && ids.size == tokens.size
+    return RainfallFieldFilter.SelectedFields(if (canonical) ids else emptySet())
+}
+
+internal fun newRainfallRoute(selection: RainfallFieldFilter): String =
+    when (selection) {
+        RainfallFieldFilter.AllFields -> {
+            AgroDestination.RainfallForm.route.substringBefore('?')
+        }
+
+        is RainfallFieldFilter.SelectedFields -> {
+            if (selection.fieldIds.size == 1) {
+                AgroDestination.RainfallForm.withFieldId(selection.fieldIds.single())
+            } else {
+                val payload =
+                    if (selection.fieldIds.isEmpty()) {
+                        EMPTY_SELECTION
+                    } else {
+                        selection.fieldIds
+                            .map { it.value }
+                            .sorted()
+                            .joinToString(",") { Uri.encode(it) }
+                    }
+                AgroDestination.RainfallFormScope.route.replace("{$SELECTION_ARG}", Uri.encode(payload))
+            }
+        }
+    }
+
 internal fun newRainfallRoute(fieldId: FieldId?): String =
     fieldId?.let { AgroDestination.RainfallForm.withFieldId(it) }
         ?: AgroDestination.RainfallForm.route.substringBefore('?')
 
 internal fun editRainfallRoute(id: RainfallId): String =
     AgroDestination.RainfallEdit.route.replace("{$RAINFALL_ID_ARG}", Uri.encode(id.value))
+
+// Not a canonical encoded id token; it marks an explicitly empty selection argument.
+private const val EMPTY_SELECTION = "%"

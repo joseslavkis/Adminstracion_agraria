@@ -83,8 +83,11 @@ calcula resúmenes y los modelos de gráfico en el dominio fuera del hilo princi
 cambios de granularidad que reutilizan las lecturas ya cargadas. Publica juntos la escala, las estadísticas y el
 gráfico resultantes, conserva la vista anterior solo mientras ese cálculo acotado se prepara y preserva filtros,
 pestaña y granularidad en `SavedStateHandle`. La lista de resumen usa estado explícito y elementos con claves
-estables para mantener la lectura durante los recálculos. `RainfallFormViewModel` conserva borrador, selección y operación de alta en estado guardado; la
-confirmación de otra medición en la misma fecha ocurre antes de crear el lote. `RainfallScreen`,
+estables para mantener la lectura durante los recálculos. `RainfallFormViewModel` conserva borrador, selección y
+operación de alta en estado guardado; la confirmación de otra medición en la misma fecha ocurre antes de crear el
+lote. `Registrar lluvia` transfiere el alcance elegido (todos, un campo, un subconjunto o ninguno) sin ampliarlo si
+cambia el catálogo de campos. El destino histórico `lluvias/nuevo?fieldId={fieldId}` conserva su identidad y restaura
+borradores guardados; los conjuntos explícitos usan un destino de selección con validación estricta. `RainfallScreen`,
 `RainfallFormScreen` y los controles nativos consumen el contrato de dominio, sin consultar DAOs ni Room. Los
 gráficos y la comparación usan Canvas nativo sobre modelos ya agrupados (`RainfallChartModel`), con hasta cuatro
 series temporales, leyenda textual y resumen de acumulados por campo; no se suman campos distintos. Se evaluaron

@@ -78,6 +78,7 @@ import kotlinx.coroutines.flow.StateFlow
 
 internal const val FIELD_ID_ARG = "fieldId"
 internal const val RAINFALL_ID_ARG = "rainfallId"
+internal const val SELECTION_ARG = "selection"
 private const val SAVED_FIELD_KEY = "savedFieldName"
 private const val BOUNDARY_RESULT_KEY = "boundaryResult"
 private val emptyNotice: StateFlow<UpdateNotice?> = MutableStateFlow(null)
@@ -99,6 +100,7 @@ enum class AgroDestination(
     RainfallEdit("lluvias/editar/{$RAINFALL_ID_ARG}"),
     Settings("configuracion"),
     Updates("actualizaciones"),
+    RainfallFormScope("lluvias/nuevo/seleccion/{$SELECTION_ARG}"),
     ;
 
     fun withFieldId(id: FieldId): String = route.replace("{$FIELD_ID_ARG}", Uri.encode(id.value))
