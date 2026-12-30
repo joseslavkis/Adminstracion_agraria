@@ -54,13 +54,306 @@ class RainfallFormViewModelTest {
     }
 
     @Test
-    fun initialSelectionUsesAllFieldsUnlessAContextualFieldExists() {
+    fun initialSelectionPreservesAllEmptyAndSubsetWhileDroppingMissingFields() {
         val ids = listOf(fieldA, fieldB, fieldC)
-        assertEquals(ids.toSet(), initialRainfallSelection(ids, null))
-        assertEquals(setOf(fieldB), initialRainfallSelection(ids, fieldB))
-        assertEquals(ids.toSet(), initialRainfallSelection(ids, FieldId.generate()))
-        assertEquals(emptySet(), initialRainfallSelection(emptyList(), fieldA))
+        val stale = FieldId.generate()
+        assertEquals(ids.toSet(), initialRainfallSelection(ids, RainfallFieldFilter.AllFields))
+        assertEquals(emptySet(), initialRainfallSelection(ids, RainfallFieldFilter.SelectedFields(emptySet())))
+        assertEquals(setOf(fieldB), initialRainfallSelection(ids, RainfallFieldFilter.SelectedFields(setOf(fieldB))))
+        assertEquals(
+            setOf(fieldA, fieldC),
+            initialRainfallSelection(ids, RainfallFieldFilter.SelectedFields(setOf(fieldC, fieldA))),
+        )
+        assertEquals(
+            setOf(fieldA),
+            initialRainfallSelection(ids, RainfallFieldFilter.SelectedFields(setOf(fieldA, stale))),
+        )
+        assertEquals(emptySet(), initialRainfallSelection(ids, RainfallFieldFilter.SelectedFields(setOf(stale))))
+        assertEquals(emptySet(), initialRainfallSelection(emptyList(), RainfallFieldFilter.AllFields))
+        assertEquals(
+            emptySet(),
+            initialRainfallSelection(emptyList(), RainfallFieldFilter.SelectedFields(setOf(fieldA))),
+        )
     }
+
+    @Test
+    fun allFieldsInitialSelectionTracksLoadedFields() =
+        runTest(dispatcher) {
+            val model =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    initialSelection = RainfallFieldFilter.AllFields,
+                    today = { today },
+                )
+            model.updateAvailableFields(listOf(fieldA, fieldB))
+            assertEquals(setOf(fieldA, fieldB), model.uiState.value.selectedFieldIds)
+            assertTrue(model.uiState.value.allFieldsSelected)
+            model.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+            val state = model.uiState.value
+            assertEquals(setOf(fieldA, fieldB, fieldC), state.selectedFieldIds)
+            assertTrue(state.allFieldsSelected)
+        }
+
+    @Test
+    fun singletonInitialSelectionStaysOnThatFieldWhenOtherFieldsExist() =
+        runTest(dispatcher) {
+            val model =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    initialSelection = RainfallFieldFilter.SelectedFields(setOf(fieldB)),
+                    today = { today },
+                )
+            model.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+            val state = model.uiState.value
+            assertEquals(setOf(fieldB), state.selectedFieldIds)
+            assertFalse(state.allFieldsSelected)
+        }
+
+    @Test
+    fun subsetInitialSelectionDropsMissingFieldsAndSavesOnlyChosenFields() =
+        runTest(dispatcher) {
+            val repository = FakeRainfallRepository()
+            val stale = FieldId.generate()
+            val model =
+                RainfallFormViewModel(
+                    repository,
+                    initialSelection = RainfallFieldFilter.SelectedFields(setOf(fieldB, fieldC, stale)),
+                    today = { today },
+                )
+            model.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+            var state = model.uiState.value
+            assertEquals(setOf(fieldB, fieldC), state.selectedFieldIds)
+            assertFalse(state.allFieldsSelected)
+            model.onAmountChange("4,5")
+            model.save()
+            advanceUntilIdle()
+            state = model.uiState.value
+            assertEquals(RainfallSaveStatus.SAVED, state.saveStatus)
+            val query = repository.readingsQueries.single()
+            assertEquals(setOf(fieldB, fieldC), query.fieldIds)
+            val batch = repository.recordCalls.single()
+            assertEquals(setOf(fieldB, fieldC), batch.fieldIds)
+            assertEquals(2, repository.stored.value.size)
+            assertEquals(
+                setOf(fieldB, fieldC),
+                repository.stored.value
+                    .map { it.fieldId }
+                    .toSet(),
+            )
+        }
+
+    @Test
+    fun emptyOrStaleInitialSelectionsDoNotWidenAndNeverPersist() =
+        runTest(dispatcher) {
+            val selections =
+                listOf(
+                    RainfallFieldFilter.SelectedFields(emptySet()),
+                    RainfallFieldFilter.SelectedFields(setOf(FieldId.generate())),
+                )
+            selections.forEach { selection ->
+                val repository = FakeRainfallRepository()
+                val model =
+                    RainfallFormViewModel(
+                        repository,
+                        initialSelection = selection,
+                        today = { today },
+                    )
+                model.updateAvailableFields(listOf(fieldA, fieldB))
+                var state = model.uiState.value
+                assertTrue(state.selectedFieldIds.isEmpty(), "selection $selection")
+                assertFalse(state.allFieldsSelected, "selection $selection")
+                model.onAmountChange("5")
+                model.save()
+                advanceUntilIdle()
+                state = model.uiState.value
+                assertTrue(state.selectionError, "selection $selection")
+                assertEquals(RainfallSaveStatus.IDLE, state.saveStatus, "selection $selection")
+                assertTrue(repository.readingsQueries.isEmpty(), "selection $selection")
+                assertTrue(repository.recordCalls.isEmpty(), "selection $selection")
+                assertTrue(repository.stored.value.isEmpty(), "selection $selection")
+            }
+        }
+
+    @Test
+    fun restoredDraftSelectionIsPreservedOverInitialSelectionSeed() =
+        runTest(dispatcher) {
+            val saved = SavedStateHandle()
+            val first = RainfallFormViewModel(FakeRainfallRepository(), saved, today = { today })
+            first.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+            first.setSelectedFields(setOf(fieldC))
+            first.onAmountChange("9")
+            val restored =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    saved.restoredCopy(),
+                    initialSelection = RainfallFieldFilter.AllFields,
+                    today = { today },
+                )
+            restored.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+            var state = restored.uiState.value
+            assertEquals(setOf(fieldC), state.selectedFieldIds)
+            assertEquals("9", state.amount)
+
+            val emptySaved = SavedStateHandle()
+            val emptyFirst = RainfallFormViewModel(FakeRainfallRepository(), emptySaved, today = { today })
+            emptyFirst.updateAvailableFields(listOf(fieldA, fieldB))
+            emptyFirst.selectAllFields()
+            emptyFirst.selectAllFields(false)
+            val restoredEmpty =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    emptySaved.restoredCopy(),
+                    initialSelection = RainfallFieldFilter.AllFields,
+                    today = { today },
+                )
+            restoredEmpty.updateAvailableFields(listOf(fieldA, fieldB))
+            state = restoredEmpty.uiState.value
+            assertTrue(state.selectedFieldIds.isEmpty())
+            assertFalse(state.allFieldsSelected)
+        }
+
+    @Test
+    fun explicitSubsetEqualToAvailableDoesNotGrowWhenFieldsExpand() =
+        runTest(dispatcher) {
+            val model =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    initialSelection = RainfallFieldFilter.SelectedFields(setOf(fieldA, fieldB)),
+                    today = { today },
+                )
+            model.updateAvailableFields(listOf(fieldA, fieldB))
+            assertEquals(setOf(fieldA, fieldB), model.uiState.value.selectedFieldIds)
+            model.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+            assertEquals(setOf(fieldA, fieldB), model.uiState.value.selectedFieldIds)
+            assertFalse(model.uiState.value.allFieldsSelected)
+        }
+
+    @Test
+    fun explicitSetEqualToAvailableDoesNotGrowWhenFieldsExpand() =
+        runTest(dispatcher) {
+            val model = RainfallFormViewModel(FakeRainfallRepository(), today = { today })
+            model.updateAvailableFields(listOf(fieldA, fieldB))
+            model.setSelectedFields(setOf(fieldA, fieldB))
+            model.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+            assertEquals(setOf(fieldA, fieldB), model.uiState.value.selectedFieldIds)
+        }
+
+    @Test
+    fun explicitSubsetBecomingEqualToAvailableAfterMissingIdIsIntersectedDoesNotGrow() =
+        runTest(dispatcher) {
+            val stale = FieldId.generate()
+            val model =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    initialSelection = RainfallFieldFilter.SelectedFields(setOf(fieldA, fieldB, stale)),
+                    today = { today },
+                )
+            model.updateAvailableFields(listOf(fieldA, fieldB))
+            assertEquals(setOf(fieldA, fieldB), model.uiState.value.selectedFieldIds)
+            model.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+            assertEquals(setOf(fieldA, fieldB), model.uiState.value.selectedFieldIds)
+        }
+
+    @Test
+    fun recreatedExplicitSubsetEqualToAvailableDoesNotGrow() =
+        runTest(dispatcher) {
+            val saved = SavedStateHandle()
+            val first =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    saved,
+                    initialSelection = RainfallFieldFilter.SelectedFields(setOf(fieldA, fieldB)),
+                    today = { today },
+                )
+            first.updateAvailableFields(listOf(fieldA, fieldB))
+            val restored =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    saved.restoredCopy(),
+                    initialSelection = RainfallFieldFilter.AllFields,
+                    today = { today },
+                )
+            restored.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+            assertEquals(setOf(fieldA, fieldB), restored.uiState.value.selectedFieldIds)
+        }
+
+    @Test
+    fun draftTypedBeforeFieldCatalogKeepsRouteSeedAfterRecreation() =
+        runTest(dispatcher) {
+            val cases =
+                listOf(
+                    RainfallFieldFilter.AllFields to setOf(fieldA, fieldB, fieldC),
+                    RainfallFieldFilter.SelectedFields(setOf(fieldB)) to setOf(fieldB),
+                )
+            cases.forEach { (seed, expected) ->
+                val saved = SavedStateHandle()
+                val first =
+                    RainfallFormViewModel(
+                        FakeRainfallRepository(),
+                        saved,
+                        initialSelection = seed,
+                        today = { today },
+                    )
+                first.onDateChange("2026-12-20")
+                first.onAmountChange("5")
+                first.onNotesChange("  nota ")
+                val restored =
+                    RainfallFormViewModel(
+                        FakeRainfallRepository(),
+                        saved.restoredCopy(),
+                        initialSelection = seed,
+                        today = { today },
+                    )
+                restored.updateAvailableFields(emptyList())
+                restored.updateAvailableFields(listOf(fieldA, fieldB, fieldC))
+                val state = restored.uiState.value
+                assertEquals(expected, state.selectedFieldIds, "seed $seed")
+                assertEquals("2026-12-20", state.date, "seed $seed")
+                assertEquals("5", state.amount, "seed $seed")
+                assertEquals("  nota ", state.notes, "seed $seed")
+            }
+        }
+
+    @Test
+    fun pendingSeedSurvivesTransientEmptyCatalog() =
+        runTest(dispatcher) {
+            val model =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    initialSelection = RainfallFieldFilter.AllFields,
+                    today = { today },
+                )
+            model.onAmountChange("7")
+            model.updateAvailableFields(emptyList())
+            model.updateAvailableFields(listOf(fieldA, fieldB))
+            val state = model.uiState.value
+            assertEquals(setOf(fieldA, fieldB), state.selectedFieldIds)
+            assertEquals("7", state.amount)
+        }
+
+    @Test
+    fun explicitEmptySelectionBeforeCatalogSurvivesRestoration() =
+        runTest(dispatcher) {
+            val saved = SavedStateHandle()
+            val first =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    saved,
+                    initialSelection = RainfallFieldFilter.AllFields,
+                    today = { today },
+                )
+            first.setSelectedFields(emptySet())
+            val restored =
+                RainfallFormViewModel(
+                    FakeRainfallRepository(),
+                    saved.restoredCopy(),
+                    initialSelection = RainfallFieldFilter.AllFields,
+                    today = { today },
+                )
+            restored.updateAvailableFields(listOf(fieldA, fieldB))
+            val state = restored.uiState.value
+            assertTrue(state.selectedFieldIds.isEmpty())
+        }
 
     @Test
     fun newFormStartsOnInjectedDayAndRejectsInvalidInputsWithoutPersisting() =

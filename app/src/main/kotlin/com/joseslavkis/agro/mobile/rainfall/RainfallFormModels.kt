@@ -7,8 +7,17 @@ import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallValues
 
 internal fun initialRainfallSelection(
     fieldIds: List<FieldId>,
-    initialFieldId: FieldId?,
-): Set<FieldId> = fieldIds.firstOrNull { it == initialFieldId }?.let(::setOf) ?: fieldIds.toSet()
+    selection: RainfallFieldFilter,
+): Set<FieldId> =
+    when (selection) {
+        RainfallFieldFilter.AllFields -> {
+            fieldIds.toSet()
+        }
+
+        is RainfallFieldFilter.SelectedFields -> {
+            fieldIds.filterTo(LinkedHashSet()) { it in selection.fieldIds }
+        }
+    }
 
 enum class RainfallSaveStatus { IDLE, AWAITING_CONFIRMATION, SAVING, SAVED, FAILED }
 

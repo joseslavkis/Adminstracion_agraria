@@ -30,6 +30,7 @@ class RainfallFormViewModel(
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val editId: RainfallId? = null,
     private val today: () -> LocalDate = LocalDate::now,
+    initialSelection: RainfallFieldFilter = RainfallFieldFilter.SelectedFields(emptySet()),
 ) : ViewModel() {
     private val _uiState: MutableStateFlow<RainfallFormUiState>
     val uiState: StateFlow<RainfallFormUiState>
@@ -38,12 +39,33 @@ class RainfallFormViewModel(
     private var confirmationSubmission: Submission? = null
     private var loadToken = 0L
     private var saveAttempt = 0L
+    private var pendingInitialSelection: RainfallFieldFilter? = null
+    private var selectionInitialized = false
+    private var selectionTracksAll = false
 
     init {
         validationAttempted = savedStateHandle[KEY_VALIDATION_ATTEMPTED] ?: false
         pendingBatch = if (editId == null) restorePendingBatch() else null
         val available = restoreFieldIds(KEY_AVAILABLE).orEmpty()
         val selected = restoreFieldIds(KEY_SELECTED).orEmpty().toCollection(LinkedHashSet())
+        val availableSet = available.toSet()
+        val savedInitialized = savedStateHandle.get<Boolean>(KEY_SELECTION_INITIALIZED)
+        val restoredDraft = savedStateHandle.contains(KEY_SELECTED) || savedStateHandle.contains(KEY_AVAILABLE)
+        selectionInitialized =
+            if (editId != null) {
+                true
+            } else {
+                savedInitialized ?: restoredDraft
+            }
+        val restoredTracksAll = savedStateHandle.get<Boolean>(KEY_SELECTION_TRACKS_ALL)
+        val inferredTracksAll = selectionInitialized && availableSet.isNotEmpty() && selected == availableSet
+        selectionTracksAll = editId == null && (restoredTracksAll ?: inferredTracksAll)
+        pendingInitialSelection =
+            if (editId == null && !selectionInitialized) {
+                initialSelection
+            } else {
+                null
+            }
         val savedDate = savedText(KEY_DATE)
         val initial =
             if (editId != null) {
@@ -57,7 +79,6 @@ class RainfallFormViewModel(
                     editId = editId,
                 )
             } else {
-                val availableSet = available.toSet()
                 RainfallFormUiState(
                     date = savedDate ?: today().toString(),
                     amount = savedText(KEY_AMOUNT) ?: "",
@@ -95,27 +116,65 @@ class RainfallFormViewModel(
             if (current.availableFieldIds != unique) _uiState.value = current.copy(availableFieldIds = unique)
             return
         }
-        val previous = current.availableFieldIds.toSet()
-        val selectedAll = previous.isNotEmpty() && current.selectedFieldIds == previous
-        val reconciled = if (selectedAll) unique.toSet() else current.selectedFieldIds.intersect(unique.toSet())
-        val ordered = orderedSelection(reconciled, unique)
-        if (current.availableFieldIds == unique && current.selectedFieldIds == ordered) return
-        applyEdit(current.copy(availableFieldIds = unique, selectedFieldIds = ordered))
+        // A transient empty catalog must not clear a pending seed or an initialized selection.
+        if (unique.isNotEmpty()) {
+            val (selected, nextTracksAll) = reconciledSelection(current.selectedFieldIds, unique)
+            val modeChanged =
+                !selectionInitialized ||
+                    selectionTracksAll != nextTracksAll ||
+                    pendingInitialSelection != null
+            if (current.availableFieldIds != unique || current.selectedFieldIds != selected || modeChanged) {
+                selectionInitialized = true
+                selectionTracksAll = nextTracksAll
+                pendingInitialSelection = null
+                applyEdit(current.copy(availableFieldIds = unique, selectedFieldIds = selected))
+            }
+        }
+    }
+
+    private fun reconciledSelection(
+        currentSelected: Set<FieldId>,
+        available: List<FieldId>,
+    ): Pair<Set<FieldId>, Boolean> {
+        val nextTracksAll =
+            if (selectionInitialized) {
+                selectionTracksAll
+            } else {
+                pendingInitialSelection == RainfallFieldFilter.AllFields
+            }
+        val selected =
+            when {
+                !selectionInitialized -> {
+                    val seed = pendingInitialSelection ?: RainfallFieldFilter.SelectedFields(emptySet())
+                    initialRainfallSelection(available, seed)
+                }
+
+                nextTracksAll -> {
+                    available.toCollection(LinkedHashSet())
+                }
+
+                else -> {
+                    orderedSelection(currentSelected.intersect(available.toSet()), available)
+                }
+            }
+        return selected to nextTracksAll
     }
 
     fun selectAllFields(enabled: Boolean = true) =
-        updateSelection {
+        updateSelection(tracksAll = enabled) {
             val selected = if (enabled) it.availableFieldIds.toCollection(LinkedHashSet()) else emptySet()
             it.copy(selectedFieldIds = selected)
         }
 
     fun setSelectedFields(fieldIds: Set<FieldId>) =
-        updateSelection { it.copy(selectedFieldIds = selectionFor(fieldIds, it.availableFieldIds)) }
+        updateSelection(tracksAll = false) {
+            it.copy(selectedFieldIds = selectionFor(fieldIds, it.availableFieldIds))
+        }
 
     fun setFieldSelected(
         fieldId: FieldId,
         selected: Boolean,
-    ) = updateSelection { state ->
+    ) = updateSelection(tracksAll = false) { state ->
         if (fieldId !in state.availableFieldIds) {
             state
         } else {
@@ -191,8 +250,22 @@ class RainfallFormViewModel(
         if (transformed != current) applyEdit(transformed)
     }
 
-    private fun updateSelection(transform: (RainfallFormUiState) -> RainfallFormUiState) {
-        if (editId == null) applyChange(transform)
+    private fun updateSelection(
+        tracksAll: Boolean,
+        transform: (RainfallFormUiState) -> RainfallFormUiState,
+    ) {
+        val current = _uiState.value
+        if (editId == null && current.canEdit) {
+            val transformed = transform(current)
+            val modeChanged =
+                !selectionInitialized || selectionTracksAll != tracksAll || pendingInitialSelection != null
+            if (transformed != current || modeChanged) {
+                selectionInitialized = true
+                selectionTracksAll = tracksAll
+                pendingInitialSelection = null
+                applyEdit(transformed)
+            }
+        }
     }
 
     private fun applyEdit(transformed: RainfallFormUiState) {
@@ -329,6 +402,8 @@ class RainfallFormViewModel(
         savedStateHandle[KEY_NOTES] = state.notes
         savedStateHandle[KEY_SELECTED] = ArrayList(state.selectedFieldIds.map { it.value })
         savedStateHandle[KEY_AVAILABLE] = ArrayList(state.availableFieldIds.map { it.value })
+        savedStateHandle[KEY_SELECTION_INITIALIZED] = selectionInitialized
+        savedStateHandle[KEY_SELECTION_TRACKS_ALL] = selectionTracksAll
         state.editFieldId?.let { savedStateHandle[KEY_EDIT_FIELD_ID] = it.value }
     }
 
@@ -449,6 +524,8 @@ private const val KEY_AMOUNT = "rainfallForm.amount"
 private const val KEY_NOTES = "rainfallForm.notes"
 private const val KEY_SELECTED = "rainfallForm.selectedFields"
 private const val KEY_AVAILABLE = "rainfallForm.availableFields"
+private const val KEY_SELECTION_INITIALIZED = "rainfallForm.selectionInitialized"
+private const val KEY_SELECTION_TRACKS_ALL = "rainfallForm.selectionTracksAll"
 private const val KEY_EDIT_FIELD_ID = "rainfallForm.editFieldId"
 private const val KEY_OPERATION_ID = "rainfallForm.operation.id"
 private const val KEY_OPERATION_FIELDS = "rainfallForm.operation.fields"
