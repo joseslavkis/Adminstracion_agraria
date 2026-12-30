@@ -5,9 +5,13 @@ package com.joseslavkis.agro.mobile
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -30,18 +34,26 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -51,10 +63,12 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroWordmark
 import com.joseslavkis.agro.mobile.core.designsystem.rememberAgroReduceMotion
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
-import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 
-private const val ICON_HORIZONTAL_INSET = 0.14f
-private const val ICON_VERTICAL_INSET = 0.23f
+private const val ICON_HALF_LENGTH = 0.5f - 0.14f
+private const val ICON_HALF_HEIGHT = 0.5f - 0.23f
+private const val ICON_MAX_ROTATION_RADIANS = 0.7853982f
 
 internal val primaryDestinations =
     listOf(
@@ -75,60 +89,130 @@ internal fun AgroDrawer(
     val scope = rememberCoroutineScope()
     val reduceMotion = rememberAgroReduceMotion()
     var sheetWidth by remember { mutableIntStateOf(0) }
+    val open = drawer.targetValue == DrawerValue.Open
 
     fun close() {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { moveDrawer(drawer, DrawerValue.Closed, reduceMotion) }
     }
 
-    LaunchedEffect(primary) {
-        if (primary == null && drawer.targetValue == DrawerValue.Open) drawer.snapTo(DrawerValue.Closed)
-    }
-    BackHandler(enabled = drawer.targetValue == DrawerValue.Open && !drawer.isOpen) { close() }
-    ModalNavigationDrawer(
-        drawerState = drawer,
-        gesturesEnabled = primary != null,
-        drawerContent = {
-            ModalDrawerSheet(
-                drawerState = drawer,
-                modifier = Modifier.widthIn(max = 304.dp).onSizeChanged { sheetWidth = it.width },
-                drawerContainerColor = MaterialTheme.colorScheme.background,
-            ) {
-                Column(
-                    Modifier.verticalScroll(rememberScrollState()).padding(AgroSpacing.md),
-                    verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        MenuControl(drawer, sheetWidth, ::close, closing = true)
-                        AgroWordmark(stringResource(R.string.app_name))
-                    }
-                    primaryDestinations.forEach { item ->
-                        NavigationDrawerItem(
-                            label = { Text(stringResource(item.label)) },
-                            selected = item == primary,
-                            onClick = {
-                                onSelect(item.destination)
-                                close()
-                            },
-                            icon = { Icon(painterResource(item.icon), contentDescription = null) },
-                            modifier = Modifier.heightIn(min = AgroSpacing.minTouchTarget),
-                        )
-                    }
-                }
-            }
-        },
-    ) {
-        Column(Modifier.fillMaxSize()) {
-            if (primary != null) {
-                PrimaryHeader(primary, drawer, sheetWidth) {
-                    scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                        val opening = drawer.targetValue == DrawerValue.Closed
-                        val target = if (opening) DrawerValue.Open else DrawerValue.Closed
-                        moveDrawer(drawer, target, reduceMotion)
-                    }
-                }
-            }
-            content()
+    fun toggle() {
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val target = if (drawer.targetValue == DrawerValue.Closed) DrawerValue.Open else DrawerValue.Closed
+            moveDrawer(drawer, target, reduceMotion)
         }
+    }
+
+    LaunchedEffect(primary) {
+        if (primary == null && open) drawer.snapTo(DrawerValue.Closed)
+    }
+    BackHandler(enabled = open && !drawer.isOpen) { close() }
+    Box(Modifier.fillMaxSize()) {
+        ModalNavigationDrawer(
+            drawerState = drawer,
+            gesturesEnabled = primary != null,
+            drawerContent = {
+                DrawerSheet(drawer, primary, { sheetWidth = it }, onSelect, ::close)
+            },
+        ) {
+            DrawerContent(primary, open || drawer.isOpen, content)
+        }
+        if (primary != null) {
+            FixedMenuControl(drawer, sheetWidth, reduceMotion, open, ::toggle)
+        }
+    }
+}
+
+@Composable
+private fun DrawerSheet(
+    drawer: DrawerState,
+    primary: PrimaryDestination?,
+    onWidthChange: (Int) -> Unit,
+    onSelect: (AgroDestination) -> Unit,
+    onClose: () -> Unit,
+) {
+    ModalDrawerSheet(
+        drawerState = drawer,
+        modifier = Modifier.widthIn(max = 304.dp).onSizeChanged { onWidthChange(it.width) },
+        drawerContainerColor = MaterialTheme.colorScheme.background,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+    ) {
+        Column(
+            Modifier
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = AgroSpacing.md,
+                    top = AgroSpacing.xs,
+                    end = AgroSpacing.md,
+                    bottom = AgroSpacing.md,
+                ),
+            verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.size(AgroSpacing.minTouchTarget))
+                AgroWordmark(stringResource(R.string.app_name))
+            }
+            primaryDestinations.forEach { item ->
+                NavigationDrawerItem(
+                    label = { Text(stringResource(item.label)) },
+                    selected = item == primary,
+                    onClick = {
+                        onSelect(item.destination)
+                        onClose()
+                    },
+                    icon = { Icon(painterResource(item.icon), contentDescription = null) },
+                    modifier = Modifier.heightIn(min = AgroSpacing.minTouchTarget),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DrawerContent(
+    primary: PrimaryDestination?,
+    modal: Boolean,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val focusManager = LocalFocusManager.current
+    var contentFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(modal, contentFocused) {
+        if (modal && contentFocused) focusManager.clearFocus(force = true)
+    }
+    val interactionModifier =
+        Modifier
+            .fillMaxSize()
+            .onFocusChanged { contentFocused = it.hasFocus }
+            .onPreviewKeyEvent { event ->
+                modal && event.key != Key.Back && event.key != Key.Tab
+            }
+    val modifier =
+        if (modal) {
+            interactionModifier.clearAndSetSemantics { hideFromAccessibility() }
+        } else {
+            interactionModifier
+        }
+    Column(modifier) {
+        if (primary != null) {
+            PrimaryHeader(primary)
+        }
+        content()
+    }
+}
+
+@Composable
+private fun BoxScope.FixedMenuControl(
+    drawer: DrawerState,
+    sheetWidth: Int,
+    reduceMotion: Boolean,
+    open: Boolean,
+    onToggle: () -> Unit,
+) {
+    Box(
+        Modifier
+            .align(Alignment.TopStart)
+            .padding(start = AgroSpacing.sm, top = AgroSpacing.xs),
+    ) {
+        MenuControl(drawer, sheetWidth, reduceMotion, open, onToggle)
     }
 }
 
@@ -145,17 +229,12 @@ private suspend fun moveDrawer(
 }
 
 @Composable
-private fun PrimaryHeader(
-    primary: PrimaryDestination,
-    drawer: DrawerState,
-    sheetWidth: Int,
-    onToggle: () -> Unit,
-) {
+private fun PrimaryHeader(primary: PrimaryDestination) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = AgroSpacing.sm, vertical = AgroSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MenuControl(drawer, sheetWidth, onToggle, closing = false)
+        Spacer(Modifier.size(AgroSpacing.minTouchTarget))
         Text(
             stringResource(primary.label),
             Modifier.weight(1f).semantics { heading() },
@@ -171,44 +250,78 @@ internal fun inlineDrawerMenuProgress(
     reduceMotion: Boolean,
 ): Float {
     if (reduceMotion || sheetWidth <= 0 || !offset.isFinite()) return if (targetOpen) 1f else 0f
-    return (1f - abs(offset) / sheetWidth).coerceIn(0f, 1f)
+    return (1f + offset / sheetWidth).coerceIn(0f, 1f)
+}
+
+internal data class DrawerMenuLine(
+    val start: Offset,
+    val end: Offset,
+    val alpha: Float = 1f,
+)
+
+internal fun drawerMenuLines(
+    progress: Float,
+    width: Float,
+    height: Float,
+): List<DrawerMenuLine> {
+    val fraction = progress.coerceIn(0f, 1f)
+    val centerX = width / 2f
+    val centerY = height / 2f
+    val halfLength = width * ICON_HALF_LENGTH
+    val halfHeight = height * ICON_HALF_HEIGHT
+    val angle = fraction * ICON_MAX_ROTATION_RADIANS
+    val dx = halfLength * cos(angle)
+    val dy = halfLength * sin(angle)
+    val topMidY = lerp(centerY - halfHeight, centerY, fraction)
+    val bottomMidY = lerp(centerY + halfHeight, centerY, fraction)
+    val lines =
+        mutableListOf(
+            DrawerMenuLine(
+                start = Offset(centerX - dx, topMidY - dy),
+                end = Offset(centerX + dx, topMidY + dy),
+            ),
+            DrawerMenuLine(
+                start = Offset(centerX - dx, bottomMidY + dy),
+                end = Offset(centerX + dx, bottomMidY - dy),
+            ),
+        )
+    if (fraction < 1f) {
+        val middleHalf = halfLength * (1f - fraction)
+        lines +=
+            DrawerMenuLine(
+                start = Offset(centerX - middleHalf, centerY),
+                end = Offset(centerX + middleHalf, centerY),
+                alpha = 1f - fraction,
+            )
+    }
+    return lines
 }
 
 @Composable
 private fun MenuControl(
     drawer: DrawerState,
     sheetWidth: Int,
+    reduceMotion: Boolean,
+    open: Boolean,
     onClick: () -> Unit,
-    closing: Boolean,
 ) {
-    val label = stringResource(if (closing) R.string.drawer_close else R.string.drawer_open)
+    val label = stringResource(if (open) R.string.drawer_close else R.string.drawer_open)
     val color = MaterialTheme.colorScheme.onSurface
-    val reduceMotion = rememberAgroReduceMotion()
-    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = label }) {
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier.size(AgroSpacing.minTouchTarget).semantics { contentDescription = label },
+    ) {
         Canvas(Modifier.size(24.dp)) {
-            val fraction =
+            val progress =
                 inlineDrawerMenuProgress(
                     offset = drawer.currentOffset,
                     sheetWidth = sheetWidth,
-                    targetOpen = drawer.targetValue == DrawerValue.Open,
+                    targetOpen = open,
                     reduceMotion = reduceMotion,
                 )
-            val startX = size.width * ICON_HORIZONTAL_INSET
-            val endX = size.width - startX
-            val top = size.height * ICON_VERTICAL_INSET
-            val bottom = size.height - top
-            val middle = center.y
             val stroke = 2.dp.toPx()
-            drawLine(color, Offset(startX, top), Offset(endX, lerp(top, bottom, fraction)), stroke, StrokeCap.Round)
-            drawLine(color, Offset(startX, bottom), Offset(endX, lerp(bottom, top, fraction)), stroke, StrokeCap.Round)
-            if (fraction < 1f) {
-                drawLine(
-                    color.copy(alpha = 1f - fraction),
-                    Offset(lerp(startX, center.x, fraction), middle),
-                    Offset(lerp(endX, center.x, fraction), middle),
-                    stroke,
-                    StrokeCap.Round,
-                )
+            drawerMenuLines(progress, size.width, size.height).forEach { line ->
+                drawLine(color, line.start, line.end, stroke, StrokeCap.Round, alpha = line.alpha)
             }
         }
     }
