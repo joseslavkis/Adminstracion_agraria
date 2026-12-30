@@ -689,7 +689,7 @@ class RainfallViewModelTest {
         return SavedStateHandle(entries)
     }
 
-    private companion object {
+    internal companion object {
         val TODAY: LocalDate = LocalDate.of(2026, 12, 29)
         val DAY_ONE: LocalDate = LocalDate.of(2026, 12, 20)
         val DAY_TWO: LocalDate = LocalDate.of(2026, 12, 21)
@@ -731,6 +731,77 @@ class RainfallViewModelTest {
                 modifiedAt = createdAt,
             )
     }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RainfallViewModelOrderingTest {
+    private val testDispatcher = StandardTestDispatcher()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun pendingFieldDoesNotInheritPreviousReadErrorDuringAba() =
+        runTest(testDispatcher) {
+            val compute = PausingDispatcher(testDispatcher)
+            val fieldA = setOf(RainfallViewModelTest.ID_A)
+            val fieldB = setOf(RainfallViewModelTest.ID_B)
+            val repository =
+                FakeRainfallQueryRepository(RainfallViewModelTest.mainReadings()).apply {
+                    readingsFailure = IOException("old field failed")
+                }
+            val viewModel =
+                RainfallViewModel(
+                    FakeFieldRepository(RainfallViewModelTest.FIELDS),
+                    repository,
+                    initialFieldId = fieldA.single(),
+                    today = { RainfallViewModelTest.TODAY },
+                    computeDispatcher = compute,
+                )
+            backgroundScope.launch { viewModel.uiState.collect() }
+            runCurrent()
+            assertEquals(RainfallQueryState.Error, viewModel.uiState.value.query)
+
+            val gateA = CompletableDeferred<Unit>()
+            val gateB = CompletableDeferred<Unit>()
+            repository.readingsFailure = null
+            repository.beforeEmit = { request ->
+                when (request.fieldIds) {
+                    fieldA -> gateA.await()
+                    fieldB -> gateB.await()
+                }
+            }
+            compute.paused = true
+            viewModel.selectFields(fieldB)
+            runCurrent()
+            val pendingB = viewModel.uiState.value
+            compute.resume()
+            runCurrent()
+            assertEquals(listOf(fieldA, fieldB), repository.requests.map { it.fieldIds })
+
+            viewModel.selectFields(fieldA)
+            runCurrent()
+            gateB.complete(Unit)
+            runCurrent()
+            val pendingA = viewModel.uiState.value
+            gateA.complete(Unit)
+            runCurrent()
+
+            assertEquals(RainfallFieldFilter.SelectedFields(fieldB), pendingB.fieldFilter)
+            assertEquals(RainfallQueryState.Loading, pendingB.query)
+            assertEquals(RainfallFieldFilter.SelectedFields(fieldA), pendingA.fieldFilter)
+            assertEquals(RainfallQueryState.Loading, pendingA.query)
+            assertEquals(listOf(fieldA, fieldB, fieldA), repository.requests.map { it.fieldIds })
+            val readings = viewModel.uiState.value.readings
+            assertEquals(listOf("a-3", "a-2", "a-1"), readings.map { it.id.value })
+        }
 }
 
 private class PausingDispatcher(
