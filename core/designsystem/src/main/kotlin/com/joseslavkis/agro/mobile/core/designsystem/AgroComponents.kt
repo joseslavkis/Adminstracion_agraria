@@ -601,9 +601,19 @@ fun AgroInlineLoading(
 
 @Composable
 fun AgroLinearProgress(
-    progress: Float,
+    progress: Float?,
     modifier: Modifier = Modifier,
 ) {
+    val barModifier = modifier.fillMaxWidth().height(progressHeight).clip(RoundedCornerShape(progressCorner))
+    if (progress == null) {
+        LinearProgressIndicator(
+            modifier = barModifier,
+            color = MaterialTheme.colorScheme.primary,
+            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            gapSize = 0.dp,
+        )
+        return
+    }
     val animated by animateFloatAsState(
         targetValue = progress.coerceIn(0f, 1f),
         animationSpec =
@@ -616,7 +626,7 @@ fun AgroLinearProgress(
     )
     LinearProgressIndicator(
         progress = { animated },
-        modifier = modifier.fillMaxWidth().height(progressHeight).clip(RoundedCornerShape(progressCorner)),
+        modifier = barModifier,
         color = MaterialTheme.colorScheme.primary,
         trackColor = MaterialTheme.colorScheme.surfaceVariant,
         gapSize = 0.dp,

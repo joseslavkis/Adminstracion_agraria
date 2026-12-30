@@ -3,9 +3,22 @@ package com.joseslavkis.agro.mobile.updates
 import android.content.pm.PackageInstaller
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class UpdateInstallServiceTest {
+    @Test
+    fun verificationAndPreparationAreOngoingInstallStates() {
+        assertFalse(InstallState.Idle.isOngoing())
+        assertFalse(InstallState.PermissionRequired.isOngoing())
+        assertTrue(InstallState.Verifying.isOngoing())
+        assertTrue(InstallState.Preparing.isOngoing())
+        assertTrue(InstallState.Installing.isOngoing())
+        assertFalse(InstallState.Installed.isOngoing())
+        assertFalse(InstallState.Failed(InstallFailure.UNKNOWN).isOngoing())
+    }
+
     @Test
     fun blocksInstallationWithoutPermissionOrAValidDownloadedFile() {
         assertEquals(InstallState.PermissionRequired, installGate(canRequestInstalls = false, fileValid = true))

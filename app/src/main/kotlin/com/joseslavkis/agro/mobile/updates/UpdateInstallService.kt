@@ -37,6 +37,10 @@ sealed interface InstallState {
 
     data object PermissionRequired : InstallState
 
+    data object Verifying : InstallState
+
+    data object Preparing : InstallState
+
     data object Installing : InstallState
 
     data class ConfirmationRequired(
@@ -158,12 +162,20 @@ class UpdateInstallService(
     ): Boolean {
         val file = File(update.path)
         val gate = installGate(canRequestPackageInstalls, file.isFile && file.length() > 0)
-        val rejected = verifier.verify(update.metadata, installed, update.path) is UpdateVerificationResult.Rejected
-        if (gate != null || rejected) {
-            _state.value = gate ?: InstallState.Failed(InstallFailure.INVALID_PACKAGE)
-            return false
+        return if (gate != null) {
+            _state.value = gate
+            false
+        } else {
+            _state.value = InstallState.Verifying
+            val rejected = verifier.verify(update.metadata, installed, update.path) is UpdateVerificationResult.Rejected
+            if (rejected) {
+                _state.value = InstallState.Failed(InstallFailure.INVALID_PACKAGE)
+                false
+            } else {
+                _state.value = InstallState.Preparing
+                startSession(file)
+            }
         }
-        return startSession(file)
     }
 
     private fun startSession(file: File): Boolean {
