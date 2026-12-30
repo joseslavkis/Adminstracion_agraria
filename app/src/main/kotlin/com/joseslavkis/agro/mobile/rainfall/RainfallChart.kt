@@ -16,8 +16,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +49,6 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-private const val MAX_TEMPORAL_SERIES = 4
 private const val BAR_SHARE = 0.76f
 private const val SLOT_CENTER = 0.5f
 private val rainfallLocale = Locale.forLanguageTag("es-AR")
@@ -75,30 +75,10 @@ internal fun RainfallChart(
                 .distinct()
                 .sorted()
         }
-    when {
-        observed.isEmpty() -> {
-            Text(stringResource(R.string.rain_chart_no_records))
-        }
-
-        model.series.size > MAX_TEMPORAL_SERIES -> {
-            Text(stringResource(R.string.rain_chart_limit, MAX_TEMPORAL_SERIES))
-        }
-
-        else -> {
-            RainfallChartWithData(model, names, accumulated, observed)
-        }
-    }
-}
-
-@Composable
-private fun RainfallChartWithData(
-    model: RainfallChartModel,
-    names: Map<FieldId, String>,
-    accumulated: Boolean,
-    observed: List<Long>,
-) {
-    var selected by remember(model.range, model.granularity) { mutableLongStateOf(observed.last()) }
-    val active = selected.coerceIn(0, model.periodCount - 1)
+    var selectedDay by rememberSaveable(model.range) { mutableStateOf<Long?>(null) }
+    val active =
+        selectedDay?.let(LocalDate::ofEpochDay)?.takeIf { it in model.range }?.let(model::periodOf) ?: observed.last()
+    val select: (Long) -> Unit = { selectedDay = maxOf(model.range.start, model.startOfPeriod(it)).toEpochDay() }
     val title = stringResource(if (accumulated) R.string.rain_chart_cumulative else R.string.rain_chart_period)
     val scheme = MaterialTheme.colorScheme
     val ink = AgroTheme.colors.chartSeries
@@ -110,10 +90,10 @@ private fun RainfallChartWithData(
                 .fillMaxWidth()
                 .height(180.dp)
                 .semantics { contentDescription = title }
-                .pointerInput(model.periodCount) {
+                .pointerInput(model.range, model.granularity) {
                     detectTapGestures { touch ->
                         val touchedPeriod = ((touch.x / size.width) * model.periodCount).toLong()
-                        selected = touchedPeriod.coerceIn(0, model.periodCount - 1)
+                        select(touchedPeriod.coerceIn(0, model.periodCount - 1))
                     }
                 },
         ) {
@@ -138,7 +118,7 @@ private fun RainfallChartWithData(
                 )
             }
         }
-        ChartPeriodDetails(model, names, active, observed, accumulated) { selected = it }
+        ChartPeriodDetails(model, names, active, observed, accumulated, select)
         Text(stringResource(R.string.rain_chart_source), style = MaterialTheme.typography.bodyMedium)
         if (accumulated) {
             Text(stringResource(R.string.rain_chart_accumulated_note), style = MaterialTheme.typography.bodyMedium)

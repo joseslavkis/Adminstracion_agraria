@@ -150,6 +150,10 @@ historial agrupa por fecha y establecimiento, muestra el total diario cuando hay
 uno para editar y elimina solo el registro elegido tras confirmación explícita. El pie indica que los gráficos
 provienen de registradas manualmente y que la falta de medición no significa ausencia de lluvia.
 
+Cambiar la granularidad reutiliza las mediciones del mismo filtro, conserva la posición de lectura y publica juntos
+la escala, las estadísticas y el gráfico resultantes. El modo del gráfico se conserva y, si se había elegido una
+fecha, se muestra el período que la contiene en la nueva escala.
+
 La delimitación sin perímetro continúa anunciándose como `Descubrimiento` con `Ver mis campos` y `Más tarde` en la
 misma región general de avisos, con preferencia para la actualización disponible más reciente.
 

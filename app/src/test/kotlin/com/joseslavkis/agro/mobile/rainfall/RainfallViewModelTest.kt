@@ -42,6 +42,7 @@ import java.io.IOException
 import java.math.BigInteger
 import java.time.Instant
 import java.time.LocalDate
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -65,6 +66,81 @@ class RainfallViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
     }
+
+    @Test
+    fun pendingRangeDoesNotInheritPreviousReadError() =
+        runTest(testDispatcher) {
+            val compute = PausingDispatcher(testDispatcher)
+            val repository =
+                FakeRainfallQueryRepository(mainReadings()).apply {
+                    readingsFailure = IOException("old range failed")
+                }
+            val viewModel = newViewModel(FakeFieldRepository(FIELDS), repository, computeDispatcher = compute)
+            backgroundScope.launch { viewModel.uiState.collect() }
+            runCurrent()
+            assertEquals(RainfallQueryState.Error, viewModel.uiState.value.query)
+
+            repository.readingsFailure = null
+            val range = RainfallRange(JANUARY_READING_DAY, JANUARY_READING_DAY)
+            val newRangeGate = CompletableDeferred<Unit>()
+            repository.beforeEmit = { if (it.range == range) newRangeGate.await() }
+            compute.paused = true
+            viewModel.selectCustomRange(range.start, range.endInclusive)
+            runCurrent()
+            val pending = viewModel.uiState.value
+            compute.resume()
+            newRangeGate.complete(Unit)
+            runCurrent()
+
+            val readings = viewModel.uiState.value.readings
+            assertEquals(listOf("b-jan"), readings.map { it.id.value })
+            assertEquals(range, pending.range)
+            assertEquals(RainfallQueryState.Loading, pending.query)
+        }
+
+    @Test
+    fun granularityKeepsReadyContentUntilTheLatestMatchingSummaryIsAvailable() =
+        runTest(testDispatcher) {
+            val compute = PausingDispatcher(testDispatcher)
+            val fieldRepository = FakeFieldRepository(FIELDS)
+            val rainfallRepository = FakeRainfallQueryRepository(mainReadings())
+            val viewModel = newViewModel(fieldRepository, rainfallRepository, computeDispatcher = compute)
+            val visible = mutableListOf<RainfallUiState>()
+            backgroundScope.launch { viewModel.uiState.collect { visible += it } }
+            runCurrent()
+            val original = viewModel.uiState.value
+            assertEquals(RainfallGranularity.DAY, original.granularity)
+            assertIs<RainfallQueryState.Ready>(original.query)
+            val delivered = visible.size
+
+            compute.paused = true
+            for (granularity in listOf(RainfallGranularity.WEEK, RainfallGranularity.YEAR, RainfallGranularity.MONTH)) {
+                viewModel.selectGranularity(granularity)
+                runCurrent()
+                assertIs<RainfallQueryState.Ready>(viewModel.uiState.value.query)
+                assertEquals(original.granularity, viewModel.uiState.value.granularity)
+                assertEquals(original.fieldSummaries, viewModel.uiState.value.fieldSummaries)
+            }
+            compute.resume()
+            runCurrent()
+
+            assertEquals(listOf(RainfallGranularity.MONTH), visible.drop(delivered).map { it.granularity })
+            val last = viewModel.uiState.value
+            assertEquals(original.readings, last.readings)
+            assertEquals(original.fieldFilter, last.fieldFilter)
+            assertEquals(original.periodFilter, last.periodFilter)
+            assertEquals(original.tab, last.tab)
+            assertTrue(last.granularityIsCustom)
+            val buckets = last.fieldSummaries.first().buckets
+            assertEquals(listOf(LocalDate.of(2026, 12, 1)), buckets.map { it.start })
+            visible.forEach { state ->
+                (state.query as? RainfallQueryState.Ready)?.let { ready ->
+                    assertEquals(state.granularity, assertNotNull(ready.periodChart).granularity)
+                    assertEquals(state.granularity, assertNotNull(ready.accumulatedChart).granularity)
+                }
+            }
+            assertEquals(1, rainfallRepository.requests.size)
+        }
 
     @Test
     @Suppress("LongMethod")
@@ -613,7 +689,7 @@ class RainfallViewModelTest {
         return SavedStateHandle(entries)
     }
 
-    private companion object {
+    internal companion object {
         val TODAY: LocalDate = LocalDate.of(2026, 12, 29)
         val DAY_ONE: LocalDate = LocalDate.of(2026, 12, 20)
         val DAY_TWO: LocalDate = LocalDate.of(2026, 12, 21)
@@ -654,6 +730,97 @@ class RainfallViewModelTest {
                 createdAt = createdAt,
                 modifiedAt = createdAt,
             )
+    }
+}
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class RainfallViewModelOrderingTest {
+    private val testDispatcher = StandardTestDispatcher()
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(testDispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun pendingFieldDoesNotInheritPreviousReadErrorDuringAba() =
+        runTest(testDispatcher) {
+            val compute = PausingDispatcher(testDispatcher)
+            val fieldA = setOf(RainfallViewModelTest.ID_A)
+            val fieldB = setOf(RainfallViewModelTest.ID_B)
+            val repository =
+                FakeRainfallQueryRepository(RainfallViewModelTest.mainReadings()).apply {
+                    readingsFailure = IOException("old field failed")
+                }
+            val viewModel =
+                RainfallViewModel(
+                    FakeFieldRepository(RainfallViewModelTest.FIELDS),
+                    repository,
+                    initialFieldId = fieldA.single(),
+                    today = { RainfallViewModelTest.TODAY },
+                    computeDispatcher = compute,
+                )
+            backgroundScope.launch { viewModel.uiState.collect() }
+            runCurrent()
+            assertEquals(RainfallQueryState.Error, viewModel.uiState.value.query)
+
+            val gateA = CompletableDeferred<Unit>()
+            val gateB = CompletableDeferred<Unit>()
+            repository.readingsFailure = null
+            repository.beforeEmit = { request ->
+                when (request.fieldIds) {
+                    fieldA -> gateA.await()
+                    fieldB -> gateB.await()
+                }
+            }
+            compute.paused = true
+            viewModel.selectFields(fieldB)
+            runCurrent()
+            val pendingB = viewModel.uiState.value
+            compute.resume()
+            runCurrent()
+            assertEquals(listOf(fieldA, fieldB), repository.requests.map { it.fieldIds })
+
+            viewModel.selectFields(fieldA)
+            runCurrent()
+            gateB.complete(Unit)
+            runCurrent()
+            val pendingA = viewModel.uiState.value
+            gateA.complete(Unit)
+            runCurrent()
+
+            assertEquals(RainfallFieldFilter.SelectedFields(fieldB), pendingB.fieldFilter)
+            assertEquals(RainfallQueryState.Loading, pendingB.query)
+            assertEquals(RainfallFieldFilter.SelectedFields(fieldA), pendingA.fieldFilter)
+            assertEquals(RainfallQueryState.Loading, pendingA.query)
+            assertEquals(listOf(fieldA, fieldB, fieldA), repository.requests.map { it.fieldIds })
+            val readings = viewModel.uiState.value.readings
+            assertEquals(listOf("a-3", "a-2", "a-1"), readings.map { it.id.value })
+        }
+}
+
+private class PausingDispatcher(
+    private val delegate: CoroutineDispatcher,
+) : CoroutineDispatcher() {
+    private val pending = mutableListOf<Pair<CoroutineContext, Runnable>>()
+    var paused = false
+
+    override fun dispatch(
+        context: CoroutineContext,
+        block: Runnable,
+    ) {
+        if (paused) pending += context to block else delegate.dispatch(context, block)
+    }
+
+    fun resume() {
+        paused = false
+        pending.forEach { (context, block) -> delegate.dispatch(context, block) }
+        pending.clear()
     }
 }
 

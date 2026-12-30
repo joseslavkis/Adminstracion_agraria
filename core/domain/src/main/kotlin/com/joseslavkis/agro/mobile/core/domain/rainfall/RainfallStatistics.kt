@@ -59,25 +59,32 @@ fun summarizeRainfall(
     range: RainfallRange,
     readings: Iterable<RainfallReading>,
     granularity: RainfallGranularity,
+    checkCancelled: () -> Unit = {},
 ): List<FieldRainfallSummary> {
     val byField = fieldIds.associateWith { sortedMapOf<LocalDate, BigInteger>() }
     for (reading in readings) {
+        checkCancelled()
         if (reading.on !in range) continue
         byField[reading.fieldId]?.merge(reading.on, reading.amount.tenths.toBigInteger(), BigInteger::add)
     }
-    return byField.map { (fieldId, daily) -> summarizeField(fieldId, daily, granularity) }
+    return byField.map { (fieldId, daily) -> summarizeField(fieldId, daily, granularity, checkCancelled) }
 }
 
 private fun summarizeField(
     fieldId: FieldId,
     daily: Map<LocalDate, BigInteger>,
     granularity: RainfallGranularity,
+    checkCancelled: () -> Unit,
 ): FieldRainfallSummary {
     val totals = sortedMapOf<LocalDate, BigInteger>()
-    daily.forEach { (day, amount) -> totals.merge(granularity.startOf(day), amount, BigInteger::add) }
+    daily.forEach { (day, amount) ->
+        checkCancelled()
+        totals.merge(granularity.startOf(day), amount, BigInteger::add)
+    }
     var cumulative = BigInteger.ZERO
     val buckets =
         totals.map { (start, amount) ->
+            checkCancelled()
             cumulative += amount
             RainfallBucket(start, amount, cumulative)
         }
