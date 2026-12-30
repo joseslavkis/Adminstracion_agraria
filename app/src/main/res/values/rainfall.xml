@@ -103,8 +103,8 @@
     <string name="rain_chart_scale">Escala: de 0 a %1$s mm</string>
     <string name="rain_chart_week">Semana desde el %1$s</string>
     <string name="rain_chart_series_value">%1$d. %2$s — %3$s</string>
-    <string name="rain_chart_previous">Registro anterior</string>
-    <string name="rain_chart_next">Registro siguiente</string>
+    <string name="rain_chart_previous">Período anterior</string>
+    <string name="rain_chart_next">Período siguiente</string>
     <string name="rain_chart_source">Los gráficos se calculan a partir de las lluvias registradas.</string>
     <string name="rain_chart_accumulated_note">La línea acumulada suma solo lo registrado. Los tramos discontinuos indican períodos sin medición.</string>
     <string name="rain_no_readings">Sin registros</string>

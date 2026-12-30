@@ -66,10 +66,12 @@ internal fun RainfallChoice(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs)) {
-            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Icon(painterResource(AgroIcons.ChevronRight), contentDescription = null)
+            }
             Text(value, style = MaterialTheme.typography.titleMedium)
         }
-        Icon(painterResource(AgroIcons.ChevronRight), contentDescription = null)
     }
 }
 

@@ -11,6 +11,9 @@ import java.time.temporal.ChronoUnit
 
 internal const val MAX_TEMPORAL_SERIES = 4
 
+@Suppress("MagicNumber") // Human-readable decimal tick steps are multiples of 1, 2, 5 or 10.
+private val tickStepMultipliers = listOf(1, 2, 5, 10)
+
 internal data class RainfallChartModel(
     val range: RainfallRange,
     val granularity: RainfallGranularity,
@@ -71,6 +74,14 @@ internal fun prepareRainfallChart(
 }
 
 private fun RainfallBucket.value(accumulated: Boolean): BigInteger = if (accumulated) cumulativeTenths else tenths
+
+internal fun rainfallAxisTicks(peak: BigInteger): List<BigInteger> {
+    if (peak.signum() <= 0) return listOf(BigInteger.ZERO)
+    val estimate = (peak + BigInteger.TWO) / 3.toBigInteger()
+    val magnitude = BigInteger.TEN.pow(estimate.toString().length - 1)
+    val step = tickStepMultipliers.map { magnitude * it.toBigInteger() }.first { it >= estimate }
+    return (0..(peak / step).toInt()).map { step * it.toBigInteger() }
+}
 
 private fun RainfallGranularity.unit(): ChronoUnit =
     when (this) {

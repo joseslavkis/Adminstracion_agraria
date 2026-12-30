@@ -79,8 +79,11 @@ una medición eliminada, y reutilizar el identificador con otros datos se rechaz
 individuales.
 
 `RainfallViewModel` combina la lista de campos y una única consulta acotada al intervalo y a los campos elegidos;
-calcula resúmenes en el dominio fuera del hilo principal y preserva filtros, pestaña y granularidad en
-`SavedStateHandle`. `RainfallFormViewModel` conserva borrador, selección y operación de alta en estado guardado; la
+calcula resúmenes y los modelos de gráfico en el dominio fuera del hilo principal, con cancelación cooperativa y
+cambios de granularidad que reutilizan las lecturas ya cargadas. Publica juntos la escala, las estadísticas y el
+gráfico resultantes, conserva la vista anterior solo mientras ese cálculo acotado se prepara y preserva filtros,
+pestaña y granularidad en `SavedStateHandle`. La lista de resumen usa estado explícito y elementos con claves
+estables para mantener la lectura durante los recálculos. `RainfallFormViewModel` conserva borrador, selección y operación de alta en estado guardado; la
 confirmación de otra medición en la misma fecha ocurre antes de crear el lote. `RainfallScreen`,
 `RainfallFormScreen` y los controles nativos consumen el contrato de dominio, sin consultar DAOs ni Room. Los
 gráficos y la comparación usan Canvas nativo sobre modelos ya agrupados (`RainfallChartModel`), con hasta cuatro

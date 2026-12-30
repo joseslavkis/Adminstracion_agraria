@@ -126,6 +126,8 @@ recreación, guardado, descarte y fallos sin perder trabajo.
 El módulo se abre desde el menú y desde una fila discreta `Registro de lluvias` en el detalle del campo, donde
 preselecciona ese establecimiento sin duplicar pantallas. La cabecera conserva el título, y debajo se ordenan
 selector de establecimientos, período, acción principal `Registrar lluvia` y las pestañas `Resumen` e `Historial`.
+La acción conserva todo el ancho disponible y el espaciado de Tinta la separa de las pestañas de contenido con
+indicador y estado de selección accesible.
 Los filtros permanecen visibles en ambas pestañas y comparten estado guardado; no se apilan tarjetas. El selector de
 campos es una hoja inferior con checkboxes de 48 dp y acción fija `Aplicar`, con atajo para seleccionar o deseleccionar
 todos. Muestra de forma compacta `Todos los campos`, un nombre o `N establecimientos`.
@@ -139,15 +141,16 @@ para la fecha y los campos elegidos se abre una confirmación con las lecturas a
 medición` o `Corregir un registro`. Si la persistencia falla, permanece el borrador; durante el guardado la acción se
 deshabilita y Atrás no descarta.
 
-La pestaña `Resumen` muestra el acumulado por establecimiento (nunca una suma espacial), los indicadores
+La pestaña `Resumen` alinea los acumulados para comparar todos los establecimientos (nunca una suma espacial), los indicadores
 `Último registro`, `N días con lluvia` y `Mayor precipitación diaria` cuando hay un solo campo, selector de
 granularidad día/semana/mes/año y un único gráfico con alternancia `Por período`/`Acumulada`. El gráfico usa barras
 desde cero o una línea escalonada no decreciente; los puntos sin medición no se completan con ceros y los segmentos
-no consecutivos son discontinuos. Cada serie usa color Tinta, marcador o trama y leyenda numerada con nombre; el
+no consecutivos son discontinuos. La escala agrega referencias en milímetros adaptadas al rango y muestra una fecha
+intermedia solo cuando hay espacio suficiente. Cada serie usa color Tinta, marcador o trama y leyenda numerada con nombre; el
 acumulado y el detalle del período se anuncian en texto, desplazable con botones de período anterior/siguiente. Con
 más de cuatro campos el gráfico pide reducir la selección mientras los acumulados siguen visibles para todos. El
-historial agrupa por fecha y establecimiento, muestra el total diario cuando hay varias lecturas, permite abrir cada
-uno para editar y elimina solo el registro elegido tras confirmación explícita. El pie indica que los gráficos
+historial agrupa por fecha y establecimiento y muestra el total diario cuando hay varias lecturas. Cada medición
+muestra cantidad, observaciones si existen y acciones explícitas; eliminar exige confirmar el registro elegido. El pie indica que los gráficos
 provienen de registradas manualmente y que la falta de medición no significa ausencia de lluvia.
 
 Cambiar la granularidad reutiliza las mediciones del mismo filtro, conserva la posición de lectura y publica juntos

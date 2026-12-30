@@ -4,19 +4,26 @@ package com.joseslavkis.agro.mobile.rainfall
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
@@ -33,9 +40,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.joseslavkis.agro.mobile.LoadState
@@ -117,14 +128,18 @@ internal fun RainfallScreen(
                     LocalGlobalNotice.current()
                 }
             }
-            item("filters") {
-                if (choices.isNotEmpty()) {
+            if (choices.isNotEmpty()) {
+                item("filters") {
                     RainfallFilters(state, choices, viewModel)
+                }
+                item("register") {
                     AgroPrimaryButton(
                         stringResource(R.string.rain_action_entry),
                         { onAddReading(selection?.singleOrNull() ?: choices.singleOrNull()?.id) },
                         icon = AgroIcons.Add,
                     )
+                }
+                item("tabs") {
                     RainfallTabs(state.tab, viewModel::selectTab)
                 }
             }
@@ -157,7 +172,7 @@ internal fun RainfallScreen(
 
                 else -> {
                     val ready = state.query as RainfallQueryState.Ready
-                    item("statistics") { RainfallStatistics(ready, names) }
+                    rainfallStatistics(ready, names)
                     item("chart-controls") {
                         RainfallChartControls(state.granularity, viewModel::selectGranularity, accumulated) {
                             accumulated = it
@@ -329,48 +344,86 @@ private fun RainfallCustomRange(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun RainfallTabs(
     tab: RainfallTab,
     onSelect: (RainfallTab) -> Unit,
 ) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
-        RainfallChip(stringResource(R.string.rain_summary), tab == RainfallTab.SUMMARY) {
-            onSelect(RainfallTab.SUMMARY)
-        }
-        RainfallChip(stringResource(R.string.rain_history), tab == RainfallTab.HISTORY) {
-            onSelect(RainfallTab.HISTORY)
-        }
-    }
-}
-
-@Composable
-private fun RainfallStatistics(
-    state: RainfallQueryState.Ready,
-    names: Map<FieldId, String>,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm)) {
-        if (state.readings.isEmpty()) Text(stringResource(R.string.rain_no_history))
-        Text(stringResource(R.string.rain_total_by_field), style = MaterialTheme.typography.titleLarge)
-        state.fieldSummaries.forEach { summary ->
-            val value =
-                summary.totalTenths?.let { stringResource(R.string.rain_mm, it.rainfallMillimeters()) }
-                    ?: stringResource(R.string.rain_no_readings)
-            Text(stringResource(R.string.rain_named_value, names[summary.fieldId].orEmpty(), value))
-        }
-        state.fieldSummaries.singleOrNull()?.let { summary ->
-            summary.lastRecordedOn?.let { Text(stringResource(R.string.rain_latest_record, it.rainfallLabel())) }
-            if (summary.totalTenths != null) {
-                Text(pluralStringResource(R.plurals.rain_wet_days, summary.rainyDays, summary.rainyDays))
-            }
-            summary.wettestDay?.let {
-                val amount = stringResource(R.string.rain_mm, it.tenths.rainfallMillimeters())
-                Text(stringResource(R.string.rain_wettest_day, it.start.rainfallLabel(), amount))
+    Column(Modifier.fillMaxWidth().padding(top = AgroSpacing.xs)) {
+        Row(Modifier.fillMaxWidth().selectableGroup()) {
+            RainfallTab.entries.forEach { candidate ->
+                val selected = candidate == tab
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .heightIn(min = AgroSpacing.minTouchTarget)
+                        .selectable(selected, role = Role.Tab) { onSelect(candidate) }
+                        .padding(top = AgroSpacing.xs),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom,
+                ) {
+                    val label =
+                        when (candidate) {
+                            RainfallTab.SUMMARY -> R.string.rain_summary
+                            RainfallTab.HISTORY -> R.string.rain_history
+                        }
+                    Text(
+                        stringResource(label),
+                        style = MaterialTheme.typography.titleSmall,
+                        color =
+                            if (selected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                        textAlign = TextAlign.Center,
+                    )
+                    Box(
+                        Modifier
+                            .padding(top = AgroSpacing.xs)
+                            .width(48.dp)
+                            .height(2.dp)
+                            .background(if (selected) MaterialTheme.colorScheme.primary else Color.Transparent),
+                    )
+                }
             }
         }
         AgroDivider()
     }
+}
+
+private fun LazyListScope.rainfallStatistics(
+    state: RainfallQueryState.Ready,
+    names: Map<FieldId, String>,
+) {
+    item("statistics-title") {
+        if (state.readings.isEmpty()) Text(stringResource(R.string.rain_no_history))
+        Text(stringResource(R.string.rain_total_by_field), style = MaterialTheme.typography.titleLarge)
+    }
+    items(state.fieldSummaries, key = { "total:${it.fieldId.value}" }) { summary ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(AgroSpacing.sm)) {
+            val value =
+                summary.totalTenths?.let { stringResource(R.string.rain_mm, it.rainfallMillimeters()) }
+                    ?: stringResource(R.string.rain_no_readings)
+            Text(names[summary.fieldId].orEmpty(), Modifier.weight(2f))
+            Text(value, Modifier.weight(1f), textAlign = TextAlign.End)
+        }
+    }
+    state.fieldSummaries.singleOrNull()?.let { summary ->
+        item("statistics-details") {
+            Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm)) {
+                summary.lastRecordedOn?.let { Text(stringResource(R.string.rain_latest_record, it.rainfallLabel())) }
+                if (summary.totalTenths != null) {
+                    Text(pluralStringResource(R.plurals.rain_wet_days, summary.rainyDays, summary.rainyDays))
+                }
+                summary.wettestDay?.let {
+                    val amount = stringResource(R.string.rain_mm, it.tenths.rainfallMillimeters())
+                    Text(stringResource(R.string.rain_wettest_day, it.start.rainfallLabel(), amount))
+                }
+            }
+        }
+    }
+    item("statistics-divider") { AgroDivider() }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -407,14 +460,15 @@ private fun List<RainfallReading>.historyGroups(): List<RainfallHistoryGroup> =
         RainfallHistoryGroup(key.first, key.second, readings, readings.sumOf { it.amount.tenths.toBigInteger() })
     }
 
+@OptIn(ExperimentalLayoutApi::class)
 private fun LazyListScope.rainfallHistory(
     groups: List<RainfallHistoryGroup>?,
     names: Map<FieldId, String>,
     onEdit: (RainfallId) -> Unit,
     onDelete: (RainfallId) -> Unit,
 ) {
-    if (groups == null) item { Text(stringResource(R.string.loading)) }
-    if (groups?.isEmpty() == true) item { Text(stringResource(R.string.rain_no_history)) }
+    if (groups == null) item("history-loading") { Text(stringResource(R.string.loading)) }
+    if (groups?.isEmpty() == true) item("history-empty") { Text(stringResource(R.string.rain_no_history)) }
     groups.orEmpty().forEach { group ->
         item(key = "group:${group.day}:${group.fieldId.value}") {
             val field = names[group.fieldId].orEmpty()
@@ -428,18 +482,20 @@ private fun LazyListScope.rainfallHistory(
             }
         }
         items(group.records, key = { "reading:${it.id.value}" }) { record ->
-            RainfallChoice(
-                stringResource(R.string.rain_amount),
-                stringResource(
-                    R.string.rain_mm,
+            Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs)) {
+                val total =
                     record.amount.tenths
                         .toBigInteger()
-                        .rainfallMillimeters(),
-                ),
-            ) { onEdit(record.id) }
-            record.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
-            AgroTextButton(stringResource(R.string.rain_delete), { onDelete(record.id) })
-            AgroDivider()
+                        .rainfallMillimeters()
+                val amount = stringResource(R.string.rain_mm, total)
+                Text(amount, style = MaterialTheme.typography.titleMedium)
+                record.notes?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
+                    AgroTextButton(stringResource(R.string.action_edit), { onEdit(record.id) })
+                    AgroTextButton(stringResource(R.string.rain_delete), { onDelete(record.id) })
+                }
+                AgroDivider()
+            }
         }
     }
 }

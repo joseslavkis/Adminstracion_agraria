@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
@@ -35,7 +34,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
@@ -53,7 +51,7 @@ private const val BAR_SHARE = 0.76f
 private const val SLOT_CENTER = 0.5f
 private val rainfallLocale = Locale.forLanguageTag("es-AR")
 private val rainfallDateFormat = DateTimeFormatter.ofPattern("d/M/yyyy", rainfallLocale)
-private val monthFormat = DateTimeFormatter.ofPattern("MMM yyyy", rainfallLocale)
+internal val rainfallMonthFormat: DateTimeFormatter = DateTimeFormatter.ofPattern("MMM yyyy", rainfallLocale)
 
 internal fun LocalDate.rainfallLabel(): String = format(rainfallDateFormat)
 
@@ -82,42 +80,40 @@ internal fun RainfallChart(
     val title = stringResource(if (accumulated) R.string.rain_chart_cumulative else R.string.rain_chart_period)
     val scheme = MaterialTheme.colorScheme
     val ink = AgroTheme.colors.chartSeries
+    val ticks = remember(model.maxTenths) { rainfallAxisTicks(model.maxTenths) }
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
         Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.rain_chart_scale, model.maxTenths.rainfallMillimeters()))
-        Canvas(
-            Modifier
-                .fillMaxWidth()
-                .height(180.dp)
-                .semantics { contentDescription = title }
-                .pointerInput(model.range, model.granularity) {
-                    detectTapGestures { touch ->
-                        val touchedPeriod = ((touch.x / size.width) * model.periodCount).toLong()
-                        select(touchedPeriod.coerceIn(0, model.periodCount - 1))
-                    }
-                },
-        ) {
-            val slotWidth = size.width / model.periodCount
-            val baseline = size.height - 2.dp.toPx()
-            drawLine(scheme.outline, Offset(0f, baseline), Offset(size.width, baseline), 1.dp.toPx())
-            val selectedX = slotWidth * (active + SLOT_CENTER)
-            drawLine(scheme.outlineVariant, Offset(selectedX, 0f), Offset(selectedX, baseline), 1.dp.toPx())
-            model.series.forEachIndexed { index, series ->
-                val style = PlotStyle(slotWidth, baseline, model.series.size, index, ink[index])
-                drawRainfallSeries(series, style, accumulated)
+        Row(horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
+            RainfallAxis(ticks, model.maxTenths)
+            Canvas(
+                Modifier
+                    .weight(1f)
+                    .height(rainfallPlotHeight)
+                    .semantics { contentDescription = title }
+                    .pointerInput(model.range, model.granularity) {
+                        detectTapGestures { touch ->
+                            val touchedPeriod = ((touch.x / size.width) * model.periodCount).toLong()
+                            select(touchedPeriod.coerceIn(0, model.periodCount - 1))
+                        }
+                    },
+            ) {
+                val slotWidth = size.width / model.periodCount
+                val baseline = size.height - rainfallPlotBaselineInset.toPx()
+                ticks.forEach { tick ->
+                    val y = tickY(tick, model.maxTenths, baseline)
+                    val color = if (tick == BigInteger.ZERO) scheme.outline else scheme.outlineVariant
+                    drawLine(color, Offset(0f, y), Offset(size.width, y), 1.dp.toPx())
+                }
+                val selectedX = slotWidth * (active + SLOT_CENTER)
+                drawLine(scheme.outlineVariant, Offset(selectedX, 0f), Offset(selectedX, baseline), 1.dp.toPx())
+                model.series.forEachIndexed { index, series ->
+                    val style = PlotStyle(slotWidth, baseline, model.series.size, index, ink[index])
+                    drawRainfallSeries(series, style, accumulated)
+                }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(model.range.start.rainfallLabel(), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
-            if (model.periodCount > 1) {
-                Text(
-                    model.range.endInclusive.rainfallLabel(),
-                    Modifier.weight(1f),
-                    textAlign = TextAlign.End,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-            }
-        }
+        RainfallTimeLabels(model)
         ChartPeriodDetails(model, names, active, observed, accumulated, select)
         Text(stringResource(R.string.rain_chart_source), style = MaterialTheme.typography.bodyMedium)
         if (accumulated) {
@@ -149,7 +145,7 @@ private fun ChartPeriodDetails(
             }
 
             RainfallGranularity.MONTH -> {
-                day.format(monthFormat)
+                day.format(rainfallMonthFormat)
             }
 
             RainfallGranularity.YEAR -> {
