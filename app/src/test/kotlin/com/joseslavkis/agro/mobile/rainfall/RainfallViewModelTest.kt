@@ -68,6 +68,37 @@ class RainfallViewModelTest {
     }
 
     @Test
+    fun pendingRangeDoesNotInheritPreviousReadError() =
+        runTest(testDispatcher) {
+            val compute = PausingDispatcher(testDispatcher)
+            val repository =
+                FakeRainfallQueryRepository(mainReadings()).apply {
+                    readingsFailure = IOException("old range failed")
+                }
+            val viewModel = newViewModel(FakeFieldRepository(FIELDS), repository, computeDispatcher = compute)
+            backgroundScope.launch { viewModel.uiState.collect() }
+            runCurrent()
+            assertEquals(RainfallQueryState.Error, viewModel.uiState.value.query)
+
+            repository.readingsFailure = null
+            val range = RainfallRange(JANUARY_READING_DAY, JANUARY_READING_DAY)
+            val newRangeGate = CompletableDeferred<Unit>()
+            repository.beforeEmit = { if (it.range == range) newRangeGate.await() }
+            compute.paused = true
+            viewModel.selectCustomRange(range.start, range.endInclusive)
+            runCurrent()
+            val pending = viewModel.uiState.value
+            compute.resume()
+            newRangeGate.complete(Unit)
+            runCurrent()
+
+            val readings = viewModel.uiState.value.readings
+            assertEquals(listOf("b-jan"), readings.map { it.id.value })
+            assertEquals(range, pending.range)
+            assertEquals(RainfallQueryState.Loading, pending.query)
+        }
+
+    @Test
     fun granularityKeepsReadyContentUntilTheLatestMatchingSummaryIsAvailable() =
         runTest(testDispatcher) {
             val compute = PausingDispatcher(testDispatcher)

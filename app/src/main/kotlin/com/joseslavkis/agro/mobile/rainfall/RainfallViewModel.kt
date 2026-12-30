@@ -226,11 +226,19 @@ internal class RainfallViewModel(
     ): RainfallQueryState {
         val loaded = loadedReadings(readings)
         return when {
-            fields is LoadState.Error || readings.state is LoadState.Error -> {
+            fields is LoadState.Error -> {
                 RainfallQueryState.Error
             }
 
-            fields is LoadState.Loading || loaded == null || readings.spec != spec.readingsSpec -> {
+            readings.spec != spec.readingsSpec -> {
+                RainfallQueryState.Loading
+            }
+
+            readings.state is LoadState.Error -> {
+                RainfallQueryState.Error
+            }
+
+            fields is LoadState.Loading || loaded == null -> {
                 RainfallQueryState.Loading
             }
 
