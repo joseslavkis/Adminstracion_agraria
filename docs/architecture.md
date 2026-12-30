@@ -67,6 +67,10 @@ enteros de precisión arbitraria para no desbordar aunque varias lecturas válid
 lectura individual. Los períodos sin lecturas no emiten un valor; los días lluviosos cuentan solo días con un total
 positivo.
 
+Los períodos predefinidos terminan en el día civil del dispositivo. Los últimos 12 meses incluyen el mes actual
+hasta hoy y los 11 meses calendario anteriores. La granularidad sugerida depende de la longitud del intervalo;
+cambiar entre agrupaciones no cambia qué fechas se consultan.
+
 Room guarda las mediciones individuales con clave foránea al campo, fecha como día de época e índices por fecha
 y por campo/fecha. Las consultas son reactivas y acotadas al intervalo; no se guardan agregados. Una carga común
 inserta todas sus mediciones en una sola transacción junto con su identificador de reintento y una huella de los
