@@ -78,6 +78,7 @@ data class AgroColors(
     val selectedContainer: Color,
     val onSelectedContainer: Color,
     val selectedIndicator: Color,
+    val chartSeries: List<Color>,
 )
 
 internal val AgroLightColorScheme =
@@ -139,6 +140,7 @@ internal val AgroExtendedColors =
         selectedContainer = SecondaryContainerGreen,
         onSelectedContainer = Ink,
         selectedIndicator = Ink,
+        chartSeries = listOf(Ink, SuccessGreen, WarningOchre, Color(0xFF2D5663)),
     )
 
 private fun style(
