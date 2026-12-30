@@ -9,8 +9,8 @@ sobre un mapa de referencia, o importado desde KML/GeoJSON mediante el selector 
 geodésica orientativa y sin sobrescribir la superficie declarada salvo elección explícita. `Registro de lluvias`, desde
 el menú o desde el detalle de un campo, registra una lectura o la misma lluvia en varios establecimientos en un lote
 atómico, permite corregir y eliminar lecturas individuales y ofrece resumen, historial, filtros y gráficos de
-precipitaciones por período o acumuladas con comparación entre campos. Ver [estado y alcance](AGENTS.md#estado-y-alcance)
-y la [compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
+precipitaciones por período o acumuladas con comparación entre campos. Ver [arquitectura](docs/architecture.md) y la
+[compuerta para datos reales](AGENTS.md#persistencia-y-seguridad).
 
 Desde `Configuración` → `Actualizaciones` se consulta la versión instalada y se buscan releases públicas de
 `joseslavkis/Adminstracion_agraria` sin tokens. WorkManager programa una comprobación automática persistente única cada
@@ -73,7 +73,7 @@ PR y conversaciones resueltas. El CI ejecuta `verify`, pero GitHub no lo exige p
 las releases inmutables nativas y el alcance de los secretos en GitHub, no solo en los archivos locales.
 
 Habilitar la publicación requiere que el propietario haya verificado la custodia y recuperación de la clave de firma y
-las protecciones anteriores; la [compuerta de recuperación de datos](AGENTS.md#seguridad-y-persistencia) solo limita el
+las protecciones anteriores; la [compuerta de recuperación de datos](AGENTS.md#persistencia-y-seguridad) solo limita el
 uso con datos productivos y no impide publicar releases para pruebas e instalación real. Los cambios Android de
 actualizaciones deben integrarse en `main` antes de publicar desde el pipeline.
 
