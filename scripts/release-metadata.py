@@ -36,6 +36,15 @@ NOTE_MAP = (
     (re.compile(r"(^|/)core/designsystem(/|$)"), "Interfaz Tinta y accesibilidad"),
     (re.compile(r"(^|/)(AgroApplication|MainActivity)\.kt$"), "Inicio y experiencia de uso"),
 )
+RELEASE_NOTES_BY_VERSION = {
+    "0.7.1": (
+        "Registro de lluvias más estable al cambiar la escala, sin saltos de lectura ni parpadeos",
+        "Gráficos con referencias en milímetros y acumulados alineados de todos los establecimientos",
+        "El alta de lluvias conserva los establecimientos filtrados y restaura los borradores existentes",
+        "Menú lateral con un único icono animado, sin superposición y con cierre accesible",
+        "Historial más compacto con edición y eliminación confirmada",
+    ),
+}
 INTERNAL_PATH = re.compile(
     r"^(\.github/|scripts/|docs/|gradle/|config/|gradlew|README\.md$|AGENTS\.md$|SECURITY\.md$"
     r"|build\.gradle|settings\.gradle|gradle\.properties|\.gitignore)"
@@ -103,6 +112,9 @@ def commit_categories(previous):
 def generated_notes():
     version = os.environ["VERSION_NAME"]
     core = field(r"^([0-9]+\.[0-9]+\.[0-9]+)(?:[-+]|$)", version)
+    explicit = RELEASE_NOTES_BY_VERSION.get(core)
+    if explicit:
+        return "\n".join(f"- {entry}" for entry in explicit[:8])
     target = f"v{core}"
     previous = previous_published_tag(target)
     notes = []
