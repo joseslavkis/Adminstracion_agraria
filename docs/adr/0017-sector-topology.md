@@ -19,6 +19,10 @@
 - **División:** La guía abierta debe conectar con el límite en ambos extremos. En superficies cóncavas solo la
   parte interior de la guía participa; la operación puede generar más de dos piezas. La vista previa rechaza
   conexiones ambiguas, nodos no confirmados y resultados que no reconstruyen la superficie original.
+- **Límite compartido:** Solo se previsualiza la edición coordinada de una frontera simple entre dos sectores
+  contiguos, identificada por ambos extremos exactos. El reemplazo permanece dentro de su unión sin tocar su
+  contorno exterior; las piezas se asignan por cobertura original, no por orden. Los casos no demostrables se
+  rechazan y las demás entidades no se modifican.
 - **Motivo y costo:** [JTS](https://github.com/locationtech/jts/releases/tag/1.20.0) ofrece predicados robustos,
   polígonos con huecos y multipolígonos sin dependencias de ejecución adicionales. Se prefiere a extender el algoritmo
   simple del perímetro o sumar un SDK GIS. El APK debug aumentó 1,06 MB (1,28 %) en un empaquetado limpio. Se usa la
