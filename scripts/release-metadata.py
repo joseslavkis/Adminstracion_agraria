@@ -50,6 +50,14 @@ RELEASE_NOTES_BY_VERSION = {
         "Encabezado, avisos y contenido cambian juntos al navegar y al volver con Atrás",
         "El control del menú conserva su posición y animación al cambiar de sección",
     ),
+    "0.8.0": (
+        "Edición de perímetros abiertos antes de cerrar: mira central, agregar puntos, mover vértices y estirar lados",
+        "Contorno cartográfico sin líneas blancas sueltas al hacer zoom, con relleno, borde y vértices separados",
+        "Validación visual inmediata durante el arrastre: contorno blanco si es válido y rojo si se cruza",
+        "Arrastre más estable al tocar, cancelar o hacer zoom, sin sesiones pendientes",
+        "Superficie estimada al cerrar y menos actualizaciones del mapa al desplazar la cámara",
+        "Acciones de dibujo claras y compatibles con texto ampliado al 200 %",
+    ),
 }
 INTERNAL_PATH = re.compile(
     r"^(\.github/|scripts/|docs/|gradle/|config/|gradlew|README\.md$|AGENTS\.md$|SECURITY\.md$"
