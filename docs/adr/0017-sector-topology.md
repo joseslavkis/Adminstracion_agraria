@@ -23,6 +23,9 @@
   contiguos, identificada por ambos extremos exactos. El reemplazo permanece dentro de su unión sin tocar su
   contorno exterior; las piezas se asignan por cobertura original, no por orden. Los casos no demostrables se
   rechazan y las demás entidades no se modifican.
+- **Distribución:** La región sin clasificar se calcula restando la unión de los sectores; no es un sector editable
+  ni está sujeta a su límite de vértices. Un remanente sin medición no se muestra como cero. Los porcentajes usan
+  la superficie cartográfica, no la declarada, y el redondeo solo se aplica al presentar.
 - **Motivo y costo:** [JTS](https://github.com/locationtech/jts/releases/tag/1.20.0) ofrece predicados robustos,
   polígonos con huecos y multipolígonos sin dependencias de ejecución adicionales. Se prefiere a extender el algoritmo
   simple del perímetro o sumar un SDK GIS. El APK debug aumentó 1,06 MB (1,28 %) en un empaquetado limpio. Se usa la

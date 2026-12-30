@@ -90,7 +90,7 @@ class SectorGeometry private constructor(
     }
 }
 
-private fun SectorPolygon.normalizedSnapshot(): SectorPolygon =
+internal fun SectorPolygon.normalizedSnapshot(): SectorPolygon =
     SectorPolygon(
         shell.normalizedRing(),
         holes.map { it.normalizedRing() }.immutable(),
@@ -131,7 +131,7 @@ private fun SectorPolygon.toPolygon(): Polygon =
 private fun List<GeoPoint>.toLinearRing(): LinearRing =
     factory.createLinearRing((this + first()).map { Coordinate(it.longitude, it.latitude) }.toTypedArray())
 
-private fun SectorPolygon.geodesicArea(): Double = shell.geodesicArea() - holes.sumOf { it.geodesicArea() }
+internal fun SectorPolygon.geodesicArea(): Double = shell.geodesicArea() - holes.sumOf { it.geodesicArea() }
 
 private fun List<GeoPoint>.geodesicArea(): Double =
     PolygonArea(Geodesic.WGS84, false).run {
