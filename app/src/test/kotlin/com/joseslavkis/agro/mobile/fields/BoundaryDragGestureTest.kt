@@ -7,6 +7,7 @@ import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -178,6 +179,57 @@ class BoundaryDragGestureTest {
         assertEquals(listOf(vertex), starts)
         assertEquals(listOf(vertex to BoundaryScreenPoint(36f, 20f)), commits)
         assertTrue(taps.isEmpty())
+    }
+
+    @Test
+    fun currentDragPositionIsNullUntilSlopIsExceededAndTracksTheLatestTouch() {
+        assertNull(gesture.currentDragPosition())
+        send(MotionEvent.ACTION_DOWN, 14f)
+        assertNull(gesture.currentDragPosition())
+        send(MotionEvent.ACTION_MOVE, 20f)
+        assertNull(gesture.currentDragPosition())
+        send(MotionEvent.ACTION_MOVE, 30f)
+        assertEquals(BoundaryScreenPoint(26f, 20f), gesture.currentDragPosition())
+        send(MotionEvent.ACTION_MOVE, 50f)
+        assertEquals(BoundaryScreenPoint(46f, 20f), gesture.currentDragPosition())
+        send(MotionEvent.ACTION_UP, 50f)
+        assertNull(gesture.currentDragPosition())
+    }
+
+    @Test
+    fun currentDragPositionClearsOnCancelSecondFingerAndActivePointerLoss() {
+        send(MotionEvent.ACTION_DOWN, 14f)
+        send(MotionEvent.ACTION_MOVE, 34f)
+        assertEquals(BoundaryScreenPoint(30f, 20f), gesture.currentDragPosition())
+        send(MotionEvent.ACTION_CANCEL, 34f)
+        assertNull(gesture.currentDragPosition())
+
+        send(MotionEvent.ACTION_DOWN, 14f)
+        send(MotionEvent.ACTION_MOVE, 34f)
+        assertEquals(BoundaryScreenPoint(30f, 20f), gesture.currentDragPosition())
+        val secondDown = MotionEvent.ACTION_POINTER_DOWN or (1 shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+        send(secondDown, 34f, pointers = 2)
+        assertNull(gesture.currentDragPosition())
+
+        send(MotionEvent.ACTION_DOWN, 14f)
+        send(MotionEvent.ACTION_MOVE, 34f)
+        assertEquals(BoundaryScreenPoint(30f, 20f), gesture.currentDragPosition())
+        send(MotionEvent.ACTION_MOVE, 40f, pointerIds = intArrayOf(9))
+        assertNull(gesture.currentDragPosition())
+    }
+
+    @Test
+    fun currentDragPositionAfterCancellationUsesTheNewGrabPoint() {
+        send(MotionEvent.ACTION_DOWN, 14f)
+        send(MotionEvent.ACTION_MOVE, 34f)
+        send(MotionEvent.ACTION_CANCEL, 34f)
+        target = otherVertex
+        send(MotionEvent.ACTION_DOWN, 60f)
+        assertNull(gesture.currentDragPosition())
+        send(MotionEvent.ACTION_MOVE, 70f)
+        assertEquals(BoundaryScreenPoint(20f, 20f), gesture.currentDragPosition())
+        send(MotionEvent.ACTION_UP, 70f)
+        assertNull(gesture.currentDragPosition())
     }
 
     private fun send(

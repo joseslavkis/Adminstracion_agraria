@@ -6,6 +6,7 @@ package com.joseslavkis.agro.mobile.fields
 import android.content.Context
 import android.graphics.PointF
 import android.view.MotionEvent
+import android.view.View
 import android.view.ViewConfiguration
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -59,6 +61,7 @@ import org.maplibre.geojson.LineString
 import org.maplibre.geojson.MultiPoint
 import org.maplibre.geojson.Point
 import org.maplibre.geojson.Polygon
+import kotlin.math.hypot
 
 /** MapView whose dispatch point lets an active point drag own the stream before MapLibre's gestures. */
 internal class BoundaryTouchMapView(
@@ -107,6 +110,7 @@ internal fun FieldBoundaryMap(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val density = LocalDensity.current.density
+    val edgeAutoPan = remember(density) { BoundaryEdgeAutoPan(density = density) }
     val effectiveLayer = BoundaryMapLayers.effectiveLayer(baseLayer, online)
     val currentState = rememberUpdatedState(state)
     val currentEffectiveLayer = rememberUpdatedState(effectiveLayer)
@@ -163,6 +167,25 @@ internal fun FieldBoundaryMap(
         val lifecycle = lifecycleOwner.lifecycle
         var started = false
         var resumed = false
+        var lastLayoutWidth = 0
+        var lastLayoutHeight = 0
+        val layoutListener =
+            View.OnLayoutChangeListener { _, left, top, right, bottom, _, _, _, _ ->
+                val width = right - left
+                val height = bottom - top
+                if (width != lastLayoutWidth || height != lastLayoutHeight) {
+                    lastLayoutWidth = width
+                    lastLayoutHeight = height
+                    val position = gesture.currentDragPosition()
+                    val activeMap = map
+                    if (position != null && activeMap != null) {
+                        if (width > 0 && height > 0) {
+                            val latLng = activeMap.projection.fromScreenLocation(PointF(position.x, position.y))
+                            currentUpdateDrag.value(GeoPoint(latLng.latitude, latLng.longitude))
+                        }
+                    }
+                }
+            }
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
@@ -200,6 +223,7 @@ internal fun FieldBoundaryMap(
                 }
             }
         lifecycle.addObserver(observer)
+        mapView.addOnLayoutChangeListener(layoutListener)
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
             mapView.onStart()
             started = true
@@ -248,6 +272,7 @@ internal fun FieldBoundaryMap(
             }
         }
         onDispose {
+            mapView.removeOnLayoutChangeListener(layoutListener)
             gesture.cancel()
             lifecycle.removeObserver(observer)
             currentOnMapReady.value(null)
@@ -260,6 +285,8 @@ internal fun FieldBoundaryMap(
     LaunchedEffect(map, effectiveLayer) {
         val activeMap = map ?: return@LaunchedEffect
         val requestedLayer = effectiveLayer
+        // A style reload replaces the projection; an active drag cannot continue across it. No-op without a press.
+        gesture.cancel()
         // setStyle resets the camera; keep the producer's view across the initial load and layer switches.
         val cameraBeforeStyle = activeMap.cameraPosition
         style = null
@@ -317,10 +344,77 @@ internal fun FieldBoundaryMap(
         }
     }
 
+    val dragging = state.drag != null
+    LaunchedEffect(dragging, map, style) {
+        val activeMap = map ?: return@LaunchedEffect
+        if (!dragging || style == null) return@LaunchedEffect
+        runEdgeAutoPan(
+            map = activeMap,
+            mapView = mapView,
+            gesture = gesture,
+            edgeAutoPan = edgeAutoPan,
+            onDrag = { point -> currentUpdateDrag.value(point) },
+        )
+    }
+
     AndroidView(
         factory = { mapView },
         modifier = modifier,
     )
+}
+
+private suspend fun runEdgeAutoPan(
+    map: MapLibreMap,
+    mapView: MapView,
+    gesture: BoundaryDragGesture,
+    edgeAutoPan: BoundaryEdgeAutoPan,
+    onDrag: (GeoPoint) -> Unit,
+) {
+    var previousFrameNanos = 0L
+    while (true) {
+        val frameNanos = withFrameNanos { it }
+        val previous = previousFrameNanos
+        previousFrameNanos = frameNanos
+        if (previous != 0L) {
+            val deltaSeconds = ((frameNanos - previous) / NANOS_PER_SECOND).coerceIn(0f, MAX_FRAME_DELTA_SECONDS)
+            if (deltaSeconds > 0f) {
+                applyEdgeAutoPanFrame(map, mapView, gesture, edgeAutoPan, deltaSeconds, onDrag)
+            }
+        }
+    }
+}
+
+@Suppress("LongParameterList") // Frame step mirrors the map/gesture wiring.
+private fun applyEdgeAutoPanFrame(
+    map: MapLibreMap,
+    mapView: MapView,
+    gesture: BoundaryDragGesture,
+    edgeAutoPan: BoundaryEdgeAutoPan,
+    deltaSeconds: Float,
+    onDrag: (GeoPoint) -> Unit,
+) {
+    val position = gesture.currentDragPosition()
+    val width = mapView.width.toFloat()
+    val height = mapView.height.toFloat()
+    if (position == null || width <= 0f || height <= 0f) return
+    val pan = edgeAutoPan.velocity(position, width, height)
+    val dx = pan.x * deltaSeconds
+    val dy = pan.y * deltaSeconds
+    if (!pan.isActive || hypot(dx, dy) < MIN_PAN_STEP_PX) return
+    val projection = map.projection
+    // Content moves by (+dx, +dy): the new center and dragged geo were previously at offset (-dx, -dy).
+    // The pre-move projection keeps this independent of when MapLibre refreshes its projection.
+    val center = projection.fromScreenLocation(PointF(width / 2f - dx, height / 2f - dy))
+    val dragged = projection.fromScreenLocation(PointF(position.x - dx, position.y - dy))
+    map.moveCamera(
+        CameraUpdateFactory.newCameraPosition(
+            CameraPosition
+                .Builder(map.cameraPosition)
+                .target(LatLng(center.latitude, center.longitude))
+                .build(),
+        ),
+    )
+    onDrag(GeoPoint(dragged.latitude, dragged.longitude))
 }
 
 private fun moveCameraTo(
@@ -750,6 +844,9 @@ private const val MIN_LINE_VERTICES = 2
 private const val SINGLE_POINT_ZOOM = 15.0
 private const val CAMERA_ANIMATION_MS = 300
 private const val MAP_PADDING_PX = 72
+private const val NANOS_PER_SECOND = 1_000_000_000f
+private const val MAX_FRAME_DELTA_SECONDS = 0.05f
+private const val MIN_PAN_STEP_PX = 0.05f
 private const val DRAFT_FILL_OPACITY = 0.13f
 private const val DRAFT_CASE_WIDTH = 7f
 private const val DRAFT_LINE_WIDTH = 3f

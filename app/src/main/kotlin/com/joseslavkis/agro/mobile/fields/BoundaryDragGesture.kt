@@ -21,7 +21,7 @@ internal class BoundaryDragGesture(
         cancel()
         val touch = event.position(0)
         val (target, anchor) = capture(touch) ?: return false
-        press = Press(event.getPointerId(0), touch, target, anchor)
+        press = Press(event.getPointerId(0), touch, target, anchor, touch)
         return true
     }
 
@@ -44,6 +44,7 @@ internal class BoundaryDragGesture(
         pointerIndex: Int,
     ): Boolean {
         val touch = event.position(pointerIndex)
+        current.touch = touch
         val position = current.anchor + (touch - current.touchDown)
         when (event.actionMasked) {
             MotionEvent.ACTION_POINTER_DOWN -> {
@@ -78,6 +79,11 @@ internal class BoundaryDragGesture(
             onStart(current.target)
         }
         return current.dragging
+    }
+
+    fun currentDragPosition(): BoundaryScreenPoint? {
+        val current = press?.takeIf { it.dragging } ?: return null
+        return current.anchor + (current.touch - current.touchDown)
     }
 
     fun cancel() {
@@ -121,6 +127,7 @@ internal class BoundaryDragGesture(
         val touchDown: BoundaryScreenPoint,
         val target: BoundaryHit.DragTarget,
         val anchor: BoundaryScreenPoint,
+        var touch: BoundaryScreenPoint,
         var dragging: Boolean = false,
     )
 

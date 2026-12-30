@@ -115,15 +115,20 @@ geometría provisional es válida y rojo si es inválida, descontando resultados
 conserva la identidad del punto hasta soltar o cancelar, inicia la sesión solo después de superar el umbral del sistema
 y se cancela al aparecer un segundo dedo o por el sistema. El hit testing combina distancias en pantalla a vértices,
 manejadores y lados, prioriza vértices y manejadores, suprime manejadores demasiado cercanos, informa selecciones
-ambiguas y distingue toque de arrastre por el umbral del sistema. Un arrastre completo es una sola operación de
-deshacer.
+ambiguas y distingue toque de arrastre por el umbral del sistema. Mientras se arrastra un vértice o manejador,
+acercar el punto a los bordes del mapa lo desplaza de forma continua y proporcional, con una zona de activación de
+48 dp y velocidad acotada, conservando el zoom y el punto bajo el dedo aun si el dedo queda quieto; el desplazamiento
+se detiene al soltar, cancelar o interrumpir el gesto. Un arrastre completo es una sola operación de deshacer.
 
 Los controles flotantes sobre el mapa son `Capas`, `Centrar`, `Deshacer` y `Más`. El menú `Más` reúne las herramientas
 secundarias y de accesibilidad: `Mira de precisión` (alternable solo con el perímetro cerrado), `Ir a coordenadas`, la
-lista de vértices, `Importar KML o GeoJSON`, y `Limpiar perímetro` o `Eliminar perímetro`. Con un vértice seleccionado
-aparecen `Editar coordenadas`, `Mover a la mira` cuando la mira está visible y `Eliminar vértice`, como alternativa
-accesible al arrastre. La pista contextual prioriza el arrastre, el vértice o el lado seleccionado sobre las
-instrucciones de agregar puntos. El selector `Mapa de fondo` ofrece satélite
+lista de vértices, `Importar KML o GeoJSON`, y `Limpiar perímetro` o `Eliminar perímetro`. Con un vértice seleccionado,
+el menú `Más` encabeza su contenido con `Editar coordenadas`, `Mover a la mira` cuando la mira está visible y `Eliminar
+vértice`, como alternativa accesible al arrastre. La pista contextual prioriza el arrastre, el vértice o el lado
+seleccionado sobre las instrucciones de agregar puntos. La barra inferior reserva la altura de la pista y de las
+acciones posibles para la configuración actual de pantalla, de modo que seleccionar, arrastrar o cerrar no cambie las
+dimensiones del mapa; los avisos, el error de guardado y la carga de importación se muestran sobre el mapa, junto a la
+atribución y sin alterar su tamaño. El selector `Mapa de fondo` ofrece satélite
 híbrido de Google como capa predeterminada, OpenStreetMap y sin mapa de fondo; cambiar de capa conserva cámara, zoom,
 selección, historial y borrador. La atribución `Imágenes © Google` o `Mapa © OpenStreetMap` permanece visible (la
 última enlaza a su licencia). Sin conexión se omite la capa raster, se muestra un aviso discreto que distingue la falta

@@ -58,6 +58,12 @@ RELEASE_NOTES_BY_VERSION = {
         "Superficie estimada al cerrar y menos actualizaciones del mapa al desplazar la cámara",
         "Acciones de dibujo claras y compatibles con texto ampliado al 200 %",
     ),
+    "0.8.1": (
+        "Mapa estable al seleccionar, arrastrar o soltar puntos: la barra inferior ya no cambia el área cartográfica",
+        "Desplazamiento automático del mapa al arrastrar un punto cerca de los bordes, con el vértice bajo el dedo",
+        "Las acciones del vértice seleccionado se reúnen en el menú Más y los avisos se muestran sobre el mapa",
+        "El desplazamiento automático se detiene al soltar, cancelar o interrumpir el gesto y conserva el zoom",
+    ),
 }
 INTERNAL_PATH = re.compile(
     r"^(\.github/|scripts/|docs/|gradle/|config/|gradlew|README\.md$|AGENTS\.md$|SECURITY\.md$"
