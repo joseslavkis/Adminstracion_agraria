@@ -603,4 +603,17 @@ assert "Navegación del menú lateral sin parpadeos" in notes
 assert "Configuración pinta su propio fondo" in notes
 assert "Nueva navegación" not in notes
 PY
+VERSION_NAME=0.8.0 GITHUB_EVENT_NAME=push python3 - "$root/scripts/release-metadata.py" <<'PY' >/dev/null
+import importlib.util
+import os
+import sys
+
+spec = importlib.util.spec_from_file_location("release_metadata", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+notes = module.generated_notes()
+assert "Edición de perímetros abiertos" in notes
+assert "Contorno cartográfico sin líneas blancas" in notes
+assert "Navegación del menú lateral sin parpadeos" not in notes
+PY
 echo 'Release management checks passed'
