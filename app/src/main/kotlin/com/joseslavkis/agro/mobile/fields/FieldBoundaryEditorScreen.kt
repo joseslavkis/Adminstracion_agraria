@@ -21,7 +21,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -49,6 +48,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
@@ -75,11 +75,9 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroEmptyState
 import com.joseslavkis.agro.mobile.core.designsystem.AgroErrorState
 import com.joseslavkis.agro.mobile.core.designsystem.AgroFormSkeleton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
-import com.joseslavkis.agro.mobile.core.designsystem.AgroInlineLoading
 import com.joseslavkis.agro.mobile.core.designsystem.AgroPrimaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreenHeader
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
-import com.joseslavkis.agro.mobile.core.designsystem.AgroTextButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTonalButton
 import com.joseslavkis.agro.mobile.core.designsystem.rememberAgroReduceMotion
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
@@ -291,29 +289,20 @@ private fun BoundaryEditorContent(
             if (crosshairVisible) {
                 CrosshairOverlay(Modifier.align(Alignment.Center).fillMaxSize())
             }
-            Column(
+            BoundaryMapOverlay(
+                state = state,
+                online = online,
+                imageryFailed = imageryFailed,
+                layer = selectedLayer,
+                importLoading = importController.loading,
                 modifier = Modifier.align(Alignment.BottomStart).padding(AgroSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs),
-            ) {
-                when {
-                    !online && selectedLayer.usesRaster -> {
-                        MapStatusNotice(text = stringResource(R.string.boundary_offline_notice))
-                    }
-
-                    online && imageryFailed && selectedLayer.usesRaster -> {
-                        MapStatusNotice(text = stringResource(R.string.boundary_imagery_error), error = true)
-                    }
-                }
-                MapAttribution(layer = BoundaryMapLayers.effectiveLayer(selectedLayer, online))
-            }
+            )
         }
         BoundaryBottomBar(
             state = state,
             isExisting = viewModel.isExisting,
-            importLoading = importController.loading,
             map = map,
             viewModel = viewModel,
-            onEditVertex = { dialogs.editingVertexIndex = it },
             onConfirmNew = onBoundaryConfirmed,
         )
     }
@@ -329,6 +318,7 @@ private fun BoundaryEditorContent(
             state = state,
             isExisting = viewModel.isExisting,
             importLoading = importController.loading,
+            canMoveToCrosshair = map != null,
             onToggleCrosshair = {
                 viewModel.setCrosshair(!state.crosshair)
                 showMenu = false
@@ -352,6 +342,18 @@ private fun BoundaryEditorContent(
             onDeleteExisting = {
                 showMenu = false
                 dialogs.showDelete = true
+            },
+            onEditVertex = { index ->
+                showMenu = false
+                dialogs.editingVertexIndex = index
+            },
+            onMoveToCrosshair = {
+                showMenu = false
+                map?.crosshairPoint()?.let(viewModel::moveSelectedVertex)
+            },
+            onDeleteVertex = {
+                showMenu = false
+                viewModel.deleteSelectedVertex()
             },
             onDismiss = { showMenu = false },
         )
@@ -718,15 +720,12 @@ private fun MapAttribution(
     }
 }
 
-@Suppress("LongParameterList", "LongMethod") // Bottom bar composes the contextual controls and fixed actions.
 @Composable
-private fun BoundaryBottomBar(
+internal fun BoundaryBottomBar(
     state: BoundaryEditorUiState,
     isExisting: Boolean,
-    importLoading: Boolean,
     map: MapLibreMap?,
     viewModel: FieldBoundaryEditorViewModel,
-    onEditVertex: (Int) -> Unit,
     onConfirmNew: (FieldBoundary) -> Unit,
 ) {
     Surface(color = MaterialTheme.colorScheme.background) {
@@ -738,50 +737,8 @@ private fun BoundaryBottomBar(
             verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
         ) {
             AgroDivider()
-            Text(
-                text = boundaryHint(state),
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            state.notice?.let { notice -> BoundaryNoticeText(notice) }
-            val selected = state.selectedVertex
-            if (selected != null) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
-                    AgroTextButton(
-                        text = stringResource(R.string.boundary_edit_vertex_coordinates),
-                        onClick = { onEditVertex(selected) },
-                        enabled = !state.saving && state.drag == null,
-                        icon = AgroIcons.Edit,
-                    )
-                    if (state.drawing || state.crosshair) {
-                        AgroTextButton(
-                            text = stringResource(R.string.boundary_move_to_crosshair),
-                            onClick = {
-                                map?.crosshairPoint()?.let(viewModel::moveSelectedVertex)
-                            },
-                            enabled = map != null && !state.saving && state.drag == null,
-                        )
-                    }
-                    AgroTextButton(
-                        text = stringResource(R.string.boundary_delete_vertex),
-                        onClick = viewModel::deleteSelectedVertex,
-                        enabled = !state.saving && state.drag == null,
-                        icon = AgroIcons.Trash,
-                    )
-                }
-            }
-            if (state.saveFailed) {
-                BoundaryErrorText(stringResource(R.string.boundary_save_error))
-            }
-            if (importLoading) {
-                AgroInlineLoading(stringResource(R.string.boundary_import_loading))
-            }
-            if (state.drawing) {
-                BoundaryDrawActions(state, map, viewModel)
-            } else {
-                BoundaryPrimaryAction(state, isExisting, viewModel, onConfirmNew, Modifier.fillMaxWidth())
-            }
+            BoundaryHintSlot(state)
+            BoundaryActionSlot(state, isExisting, map, viewModel, onConfirmNew)
             Text(
                 text = stringResource(R.string.boundary_disclaimer),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -792,36 +749,115 @@ private fun BoundaryBottomBar(
 }
 
 @Composable
+private fun BoundaryHintSlot(state: BoundaryEditorUiState) {
+    Box(Modifier.fillMaxWidth()) {
+        for (sample in boundaryHintSamples()) {
+            Text(
+                text = sample,
+                modifier = Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics {},
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+        }
+        Text(
+            text = boundaryHint(state),
+            modifier = Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@Composable
+private fun boundaryHintSamples(): List<String> =
+    listOf(
+        stringResource(R.string.boundary_hint_dragging),
+        stringResource(R.string.boundary_hint_vertex_selected, FieldBoundary.MAX_VERTICES),
+        stringResource(R.string.boundary_hint_edge_selected),
+        stringResource(R.string.boundary_hint_invalid),
+        stringResource(R.string.boundary_hint_first_point),
+        stringResource(R.string.boundary_hint_closure_blocked),
+        stringResource(R.string.boundary_hint_drawing),
+        stringResource(R.string.boundary_hint_closed),
+    )
+
+@Composable
+private fun BoundaryActionSlot(
+    state: BoundaryEditorUiState,
+    isExisting: Boolean,
+    map: MapLibreMap?,
+    viewModel: FieldBoundaryEditorViewModel,
+    onConfirmNew: (FieldBoundary) -> Unit,
+) {
+    Box(Modifier.fillMaxWidth()) {
+        if (state.drawing) {
+            BoundaryPrimaryAction(
+                state = state,
+                isExisting = isExisting,
+                viewModel = viewModel,
+                onConfirmNew = onConfirmNew,
+                modifier = Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics {},
+                interactive = false,
+            )
+            BoundaryDrawActions(
+                state = state,
+                map = map,
+                viewModel = viewModel,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            BoundaryDrawActions(
+                state = state,
+                map = map,
+                viewModel = viewModel,
+                modifier = Modifier.fillMaxWidth().alpha(0f).clearAndSetSemantics {},
+                interactive = false,
+            )
+            BoundaryPrimaryAction(
+                state = state,
+                isExisting = isExisting,
+                viewModel = viewModel,
+                onConfirmNew = onConfirmNew,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+@Composable
 private fun BoundaryDrawActions(
     state: BoundaryEditorUiState,
     map: MapLibreMap?,
     viewModel: FieldBoundaryEditorViewModel,
+    modifier: Modifier = Modifier,
+    interactive: Boolean = true,
 ) {
     val stacked = LocalDensity.current.fontScale >= STACKED_ACTIONS_FONT_SCALE
-    val addPoint: @Composable (Modifier) -> Unit = { modifier ->
+    val addPoint: @Composable (Modifier) -> Unit = { buttonModifier ->
         AgroTonalButton(
             text = stringResource(R.string.boundary_add_point),
-            onClick = { map?.crosshairPoint()?.let(viewModel::addVertex) },
-            modifier = modifier,
-            enabled = map != null && state.canAddVertex && !state.saving,
+            onClick = { if (interactive) map?.crosshairPoint()?.let(viewModel::addVertex) },
+            modifier = buttonModifier,
+            enabled = interactive && map != null && state.canAddVertex && !state.saving,
             icon = AgroIcons.Add,
         )
     }
-    val close: @Composable (Modifier) -> Unit = { modifier ->
+    val close: @Composable (Modifier) -> Unit = { buttonModifier ->
         AgroPrimaryButton(
             text = stringResource(R.string.boundary_primary_close),
-            onClick = viewModel::closeShape,
-            modifier = modifier,
-            enabled = state.canClose,
+            onClick = { if (interactive) viewModel.closeShape() },
+            modifier = buttonModifier,
+            enabled = interactive && state.canClose,
         )
     }
     if (stacked) {
-        Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
             addPoint(Modifier.fillMaxWidth())
             close(Modifier.fillMaxWidth())
         }
     } else {
         Row(
+            modifier = modifier,
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
         ) {
@@ -831,6 +867,7 @@ private fun BoundaryDrawActions(
     }
 }
 
+@Suppress("LongParameterList") // Mirrors the primary action variants with an optional interactive flag.
 @Composable
 private fun BoundaryPrimaryAction(
     state: BoundaryEditorUiState,
@@ -838,24 +875,66 @@ private fun BoundaryPrimaryAction(
     viewModel: FieldBoundaryEditorViewModel,
     onConfirmNew: (FieldBoundary) -> Unit,
     modifier: Modifier = Modifier,
+    interactive: Boolean = true,
 ) {
     if (isExisting) {
         AgroPrimaryButton(
             text = stringResource(R.string.boundary_confirm_existing),
-            onClick = viewModel::saveExisting,
+            onClick = { if (interactive) viewModel.saveExisting() },
             modifier = modifier,
-            enabled = state.canConfirm,
+            enabled = interactive && state.canConfirm,
             loading = state.saving,
         )
     } else {
         AgroPrimaryButton(
             text = stringResource(R.string.boundary_confirm_new),
-            onClick = { state.boundary?.let(onConfirmNew) },
+            onClick = { if (interactive) state.boundary?.let(onConfirmNew) },
             modifier = modifier,
-            enabled = state.canConfirm,
+            enabled = interactive && state.canConfirm,
         )
     }
 }
+
+@Suppress("LongParameterList") // Overlay stacks contextual notices, map status and attribution.
+@Composable
+internal fun BoundaryMapOverlay(
+    state: BoundaryEditorUiState,
+    online: Boolean,
+    imageryFailed: Boolean,
+    layer: BoundaryBaseLayer,
+    importLoading: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs),
+    ) {
+        state.notice?.let { notice -> MapStatusNotice(text = boundaryNoticeText(notice)) }
+        if (state.saveFailed) {
+            MapStatusNotice(text = stringResource(R.string.boundary_save_error), error = true)
+        }
+        if (importLoading) {
+            MapStatusNotice(text = stringResource(R.string.boundary_import_loading))
+        }
+        when {
+            !online && layer.usesRaster -> {
+                MapStatusNotice(text = stringResource(R.string.boundary_offline_notice))
+            }
+
+            online && imageryFailed && layer.usesRaster -> {
+                MapStatusNotice(text = stringResource(R.string.boundary_imagery_error), error = true)
+            }
+        }
+        MapAttribution(layer = BoundaryMapLayers.effectiveLayer(layer, online))
+    }
+}
+
+@Composable
+private fun boundaryNoticeText(notice: BoundaryNotice): String =
+    when (notice) {
+        BoundaryNotice.AMBIGUOUS_TARGET -> stringResource(R.string.boundary_notice_ambiguous)
+        BoundaryNotice.MAX_VERTICES -> stringResource(R.string.boundary_points_max, FieldBoundary.MAX_VERTICES)
+    }
 
 @Composable
 private fun boundaryHint(state: BoundaryEditorUiState): String =
@@ -896,38 +975,6 @@ private fun boundaryHint(state: BoundaryEditorUiState): String =
             stringResource(R.string.boundary_hint_closed)
         }
     }
-
-@Composable
-private fun BoundaryNoticeText(notice: BoundaryNotice) {
-    val text =
-        when (notice) {
-            BoundaryNotice.AMBIGUOUS_TARGET -> stringResource(R.string.boundary_notice_ambiguous)
-            BoundaryNotice.MAX_VERTICES -> stringResource(R.string.boundary_points_max, FieldBoundary.MAX_VERTICES)
-        }
-    Text(
-        text = text,
-        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        style = MaterialTheme.typography.bodySmall,
-    )
-}
-
-@Composable
-private fun BoundaryErrorText(text: String) {
-    Row(
-        modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
-    ) {
-        Icon(
-            painter = painterResource(AgroIcons.Alert),
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.error,
-        )
-        Text(text, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
-    }
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -983,12 +1030,16 @@ private fun BoundaryMenuSheet(
     state: BoundaryEditorUiState,
     isExisting: Boolean,
     importLoading: Boolean,
+    canMoveToCrosshair: Boolean,
     onToggleCrosshair: () -> Unit,
     onGoTo: () -> Unit,
     onShowVertices: () -> Unit,
     onImport: () -> Unit,
     onClearDraft: () -> Unit,
     onDeleteExisting: () -> Unit,
+    onEditVertex: (Int) -> Unit,
+    onMoveToCrosshair: () -> Unit,
+    onDeleteVertex: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -1001,6 +1052,13 @@ private fun BoundaryMenuSheet(
                 modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding).semantics { heading() },
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleLarge,
+            )
+            BoundaryVertexActions(
+                state = state,
+                canMoveToCrosshair = canMoveToCrosshair,
+                onEditVertex = onEditVertex,
+                onMoveToCrosshair = onMoveToCrosshair,
+                onDeleteVertex = onDeleteVertex,
             )
             if (!state.drawing) {
                 BoundaryMenuToggle(
@@ -1047,6 +1105,41 @@ private fun BoundaryMenuSheet(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun BoundaryVertexActions(
+    state: BoundaryEditorUiState,
+    canMoveToCrosshair: Boolean,
+    onEditVertex: (Int) -> Unit,
+    onMoveToCrosshair: () -> Unit,
+    onDeleteVertex: () -> Unit,
+) {
+    val selected = state.selectedVertex ?: return
+    val enabled = !state.saving && state.drag == null
+    Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs)) {
+        BoundaryMenuRow(
+            icon = AgroIcons.Edit,
+            label = stringResource(R.string.boundary_edit_vertex_coordinates),
+            enabled = enabled,
+            onClick = { onEditVertex(selected) },
+        )
+        if (state.drawing || state.crosshair) {
+            BoundaryMenuRow(
+                icon = AgroIcons.Locate,
+                label = stringResource(R.string.boundary_move_to_crosshair),
+                enabled = canMoveToCrosshair && enabled,
+                onClick = onMoveToCrosshair,
+            )
+        }
+        BoundaryMenuRow(
+            icon = AgroIcons.Trash,
+            label = stringResource(R.string.boundary_delete_vertex),
+            enabled = enabled,
+            destructive = true,
+            onClick = onDeleteVertex,
+        )
     }
 }
 
