@@ -2,9 +2,11 @@ package com.joseslavkis.agro.mobile.fields
 
 import android.view.MotionEvent
 
+@Suppress("LongParameterList") // One callback per gesture transition.
 internal class BoundaryDragGesture(
     private val touchSlop: Float,
     private val capture: (BoundaryScreenPoint) -> Pair<BoundaryHit.DragTarget, BoundaryScreenPoint>?,
+    private val onStart: (BoundaryHit.DragTarget) -> Unit,
     private val onTap: (BoundaryHit.DragTarget) -> Unit,
     private val onPosition: (BoundaryHit.DragTarget, BoundaryScreenPoint, committed: Boolean) -> Unit,
     private val onCancel: () -> Unit,
@@ -52,15 +54,12 @@ internal class BoundaryDragGesture(
             }
 
             MotionEvent.ACTION_MOVE -> {
-                if (current.dragging || current.touchDown.distanceTo(touch) > touchSlop) {
-                    current.dragging = true
-                    onPosition(current.target, position, false)
-                }
+                if (beginDrag(current, touch)) onPosition(current.target, position, false)
             }
 
             MotionEvent.ACTION_UP -> {
                 press = null
-                if (current.dragging || current.touchDown.distanceTo(touch) > touchSlop) {
+                if (beginDrag(current, touch)) {
                     onPosition(current.target, position, true)
                 } else {
                     onTap(current.target)
@@ -68,6 +67,17 @@ internal class BoundaryDragGesture(
             }
         }
         return true
+    }
+
+    private fun beginDrag(
+        current: Press,
+        touch: BoundaryScreenPoint,
+    ): Boolean {
+        if (!current.dragging && current.touchDown.distanceTo(touch) > touchSlop) {
+            current.dragging = true
+            onStart(current.target)
+        }
+        return current.dragging
     }
 
     fun cancel() {
