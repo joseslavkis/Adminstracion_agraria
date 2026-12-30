@@ -119,8 +119,11 @@ private class Probe {
                     selections += it
                     route.value = it.route
                 }) {
-                    Box(Modifier.fillMaxSize().focusRequester(focus).clickable { contentClicks++ }) {
-                        Text("Contenido")
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().focusRequester(focus).clickable { contentClicks++ }) {
+                            Text("Contenido")
+                        }
+                        AgroDrawerPageMenuControl()
                     }
                 }
             }

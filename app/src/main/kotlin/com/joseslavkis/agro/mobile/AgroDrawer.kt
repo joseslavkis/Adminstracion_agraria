@@ -4,6 +4,7 @@ package com.joseslavkis.agro.mobile
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -31,13 +32,17 @@ import androidx.compose.material3.NavigationDrawerItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -78,6 +83,22 @@ internal val primaryDestinations =
         PrimaryDestination(AgroDestination.Settings, R.string.settings_title, AgroIcons.Settings),
     )
 
+private const val DRAWER_CLOSED_EPSILON = 0.5f
+
+internal class AgroDrawerControlState(
+    val drawer: DrawerState,
+    val sheetWidth: () -> Int,
+    val reduceMotion: Boolean,
+    val primary: Boolean,
+    val overlayActive: State<Boolean>,
+    val onToggle: () -> Unit,
+) {
+    val open: Boolean
+        get() = drawer.targetValue == DrawerValue.Open
+}
+
+internal val LocalAgroDrawerControl = staticCompositionLocalOf<AgroDrawerControlState?> { null }
+
 @Composable
 internal fun AgroDrawer(
     route: String?,
@@ -90,6 +111,14 @@ internal fun AgroDrawer(
     val reduceMotion = rememberAgroReduceMotion()
     var sheetWidth by remember { mutableIntStateOf(0) }
     val open = drawer.targetValue == DrawerValue.Open
+    val overlayActive =
+        remember {
+            derivedStateOf {
+                val offset = drawer.currentOffset
+                drawer.targetValue == DrawerValue.Open ||
+                    (sheetWidth > 0 && offset.isFinite() && offset > -sheetWidth + DRAWER_CLOSED_EPSILON)
+            }
+        }
 
     fun close() {
         scope.launch(start = CoroutineStart.UNDISPATCHED) { moveDrawer(drawer, DrawerValue.Closed, reduceMotion) }
@@ -106,20 +135,38 @@ internal fun AgroDrawer(
         if (primary == null && open) drawer.snapTo(DrawerValue.Closed)
     }
     BackHandler(enabled = open && !drawer.isOpen) { close() }
+    val control =
+        AgroDrawerControlState(
+            drawer = drawer,
+            sheetWidth = { sheetWidth },
+            reduceMotion = reduceMotion,
+            primary = primary != null,
+            overlayActive = overlayActive,
+            onToggle = ::toggle,
+        )
     Box(Modifier.fillMaxSize()) {
-        ModalNavigationDrawer(
-            drawerState = drawer,
-            gesturesEnabled = primary != null,
-            drawerContent = {
-                DrawerSheet(drawer, primary, { sheetWidth = it }, onSelect, ::close)
-            },
-        ) {
-            DrawerContent(primary, open || drawer.isOpen, content)
+        CompositionLocalProvider(LocalAgroDrawerControl provides control) {
+            ModalNavigationDrawer(
+                drawerState = drawer,
+                gesturesEnabled = primary != null,
+                drawerContent = {
+                    DrawerSheet(drawer, primary, { sheetWidth = it }, onSelect, ::close)
+                },
+            ) {
+                DrawerContent(open || drawer.isOpen, content)
+            }
         }
-        if (primary != null) {
+        if (primary != null && overlayActive.value) {
             FixedMenuControl(drawer, sheetWidth, reduceMotion, open, ::toggle)
         }
     }
+}
+
+@Composable
+internal fun BoxScope.AgroDrawerPageMenuControl() {
+    val control = LocalAgroDrawerControl.current ?: return
+    if (!control.primary || control.overlayActive.value) return
+    FixedMenuControl(control.drawer, control.sheetWidth(), control.reduceMotion, control.open, control.onToggle)
 }
 
 @Composable
@@ -169,7 +216,6 @@ private fun DrawerSheet(
 
 @Composable
 private fun DrawerContent(
-    primary: PrimaryDestination?,
     modal: Boolean,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -192,9 +238,6 @@ private fun DrawerContent(
             interactionModifier
         }
     Column(modifier) {
-        if (primary != null) {
-            PrimaryHeader(primary)
-        }
         content()
     }
 }
@@ -228,18 +271,44 @@ private suspend fun moveDrawer(
     }
 }
 
+/**
+ * Opaque full-size container and route-scoped notice for every destination. Primary pages also
+ * carry their header and menu control so no transition mixes chrome from different destinations.
+ */
 @Composable
-private fun PrimaryHeader(primary: PrimaryDestination) {
-    Row(
-        Modifier.fillMaxWidth().padding(horizontal = AgroSpacing.sm, vertical = AgroSpacing.xs),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Spacer(Modifier.size(AgroSpacing.minTouchTarget))
-        Text(
-            stringResource(primary.label),
-            Modifier.weight(1f).semantics { heading() },
-            style = MaterialTheme.typography.headlineSmall,
-        )
+internal fun AgroDestinationPage(
+    destination: AgroDestination,
+    content: @Composable () -> Unit,
+) {
+    val host = LocalGlobalNoticeHost.current
+    val primary = primaryDestinations.firstOrNull { it.destination == destination }
+    CompositionLocalProvider(LocalGlobalNotice provides { host?.Region(destination.route) }) {
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            if (primary == null) {
+                content()
+            } else {
+                Column(Modifier.fillMaxSize()) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = AgroSpacing.sm, vertical = AgroSpacing.xs),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Spacer(Modifier.size(AgroSpacing.minTouchTarget))
+                        Text(
+                            stringResource(primary.label),
+                            Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                    }
+                    if (host?.visibleFor(destination.route) != null) {
+                        Box(Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs)) {
+                            LocalGlobalNotice.current()
+                        }
+                    }
+                    Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                }
+                AgroDrawerPageMenuControl()
+            }
+        }
     }
 }
 

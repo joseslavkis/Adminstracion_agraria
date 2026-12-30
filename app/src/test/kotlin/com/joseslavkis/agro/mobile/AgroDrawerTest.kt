@@ -336,8 +336,11 @@ class AgroDrawerTest {
         activity.setContent {
             AgroTheme {
                 AgroDrawer(routeState?.value ?: route, onSelect) {
-                    Box(Modifier.fillMaxSize().clickable(onClick = onContentClick)) {
-                        Text("Contenido")
+                    Box(Modifier.fillMaxSize()) {
+                        Box(Modifier.fillMaxSize().clickable(onClick = onContentClick)) {
+                            Text("Contenido")
+                        }
+                        AgroDrawerPageMenuControl()
                     }
                 }
             }

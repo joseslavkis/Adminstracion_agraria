@@ -44,6 +44,12 @@ RELEASE_NOTES_BY_VERSION = {
         "Menú lateral con un único icono animado, sin superposición y con cierre accesible",
         "Historial más compacto con edición y eliminación confirmada",
     ),
+    "0.7.2": (
+        "Navegación del menú lateral sin parpadeos ni contenido de la pantalla anterior",
+        "Configuración pinta su propio fondo y nunca deja ver otra pantalla",
+        "Encabezado, avisos y contenido cambian juntos al navegar y al volver con Atrás",
+        "El control del menú conserva su posición y animación al cambiar de sección",
+    ),
 }
 INTERNAL_PATH = re.compile(
     r"^(\.github/|scripts/|docs/|gradle/|config/|gradlew|README\.md$|AGENTS\.md$|SECURITY\.md$"

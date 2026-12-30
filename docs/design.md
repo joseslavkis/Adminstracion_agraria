@@ -5,11 +5,16 @@ estado vacío o el resumen real de establecimientos y superficie, permite abrir 
 Desde la lista se accede al detalle y a la edición; el detalle muestra nombre, superficie y clasificación productiva
 con acción `Editar`, y la edición reutiliza el formulario conservando identidad y fecha de creación. Los tokens y
 componentes viven en el módulo autónomo `:core:designsystem`; la navegación usa Navigation Compose con insets seguros,
-cambios de pantalla inmediatos sin animaciones de transición y el botón Atrás del sistema. Cada destino pinta su propio
-fondo opaco con `MaterialTheme.colorScheme.background` (incluidas las pantallas basadas en `LazyColumn`), porque
-`NavHost` mantiene transitoriamente origen y destino durante el cambio y el fondo del `Scaffold` queda por debajo de
-ambos. Los callbacks de pantallas que ya no son el destino activo no modifican la pila y el destino raíz `Inicio` nunca
-se elimina.
+cambios de pantalla inmediatos sin animaciones de transición y el botón Atrás del sistema. Cada destino se compone
+dentro de un contenedor opaco de tamaño completo (`AgroDestinationPage`) con `MaterialTheme.colorScheme.background`
+(incluidas `Configuración` y las pantallas basadas en `LazyColumn`), porque `NavHost` mantiene transitoriamente origen y
+destino durante el cambio y el fondo del `Scaffold` queda por debajo de ambos. El contenedor también acota el aviso
+general a la ruta de su destino, de modo que una transición no traslada avisos ni banners entre pantallas. Los destinos
+principales incluyen en su propia composición el encabezado y el control fijo del menú, así cada frame intermedio
+muestra un único destino coherente (encabezado, aviso y contenido) mientras `NavHost` conserva la composición saliente.
+Al volver a `Inicio` desde el menú se reemplaza la entrada raíz, de modo que el destino entrante queda encima y no se
+revela contenido anterior; los callbacks de pantallas que ya no son el destino activo no modifican la pila y el destino
+raíz `Inicio` nunca se elimina.
 
 ## Identidad Tinta
 
@@ -34,7 +39,9 @@ se elimina.
 ## Navegación
 
 El menú lateral de Material 3 reúne los destinos principales. Un único botón de 48 dp conserva su posición
-mientras se transforma de hamburguesa a cruz según el desplazamiento real del menú, incluso al revertir un gesto.
+mientras se transforma de hamburguesa a cruz según el desplazamiento real del menú, incluso al revertir un gesto; forma
+parte de la página principal y, mientras el menú está abierto o animándose, una única instancia superpuesta con el
+mismo centro y tamaño se dibuja sobre la hoja y el scrim hasta que el menú vuelve a cerrarse.
 Con reducción de movimiento, el cambio es inmediato. Mientras el menú está abierto, el contenido cubierto
 queda fuera del foco de accesibilidad y no acepta acciones de accesibilidad ni teclas; el botón fijo, la hoja y el área de cierre siguen disponibles.
 Atrás cierra primero el menú. Los formularios y editores conservan su propio contexto y no abren el menú lateral. Elegir un destino no apila destinos y el historial conserva `Inicio` en la raíz.
