@@ -116,7 +116,7 @@ private fun relate(
     return RelateOp.relate(first.nodeAt(nodes).toTopology(), second.nodeAt(nodes).toTopology())
 }
 
-private fun List<SectorPolygon>.toTopology(): MultiPolygon =
+internal fun List<SectorPolygon>.toTopology(): MultiPolygon =
     factory.createMultiPolygon(
         map { it.toPolygon() }.toTypedArray(),
     )

@@ -13,6 +13,9 @@
   los huecos sin redondear cada componente. Una partición debe conservar la topología; al medir, insertar nodos en
   una arista recta del mapa puede cambiar su representación geodésica. No se modifica el perímetro persistido ni se
   corrigen hectáreas para esconder esa diferencia.
+- **Exclusión:** La vista previa geométrica aplica diferencia flotante a un recorte contenido. Verifica que el
+  remanente y el recorte no se superpongan y reconstruyan la superficie original. No inventa vértices ni admite que
+  esta operación elimine toda la geometría del sector: ese caso requiere una eliminación explícita.
 - **Motivo y costo:** [JTS](https://github.com/locationtech/jts/releases/tag/1.20.0) ofrece predicados robustos,
   polígonos con huecos y multipolígonos sin dependencias de ejecución adicionales. Se prefiere a extender el algoritmo
   simple del perímetro o sumar un SDK GIS. El APK debug aumentó 1,06 MB (1,28 %) en un empaquetado limpio. Se usa la
