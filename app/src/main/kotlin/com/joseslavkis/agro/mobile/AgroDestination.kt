@@ -51,6 +51,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRepository
 import com.joseslavkis.agro.mobile.fields.FIELD_FORM_BOUNDARY_KEY
 import com.joseslavkis.agro.mobile.fields.FieldBoundaryEditorScreen
 import com.joseslavkis.agro.mobile.fields.FieldBoundaryEditorViewModel
@@ -76,6 +77,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 internal const val FIELD_ID_ARG = "fieldId"
+internal const val RAINFALL_ID_ARG = "rainfallId"
 private const val SAVED_FIELD_KEY = "savedFieldName"
 private const val BOUNDARY_RESULT_KEY = "boundaryResult"
 private val emptyNotice: StateFlow<UpdateNotice?> = MutableStateFlow(null)
@@ -91,6 +93,10 @@ enum class AgroDestination(
     EditField("campos/{$FIELD_ID_ARG}/editar"),
     EditFieldBoundary("campos/{$FIELD_ID_ARG}/editar/perimetro"),
     FieldBoundary("campos/{$FIELD_ID_ARG}/perimetro"),
+    Rainfall("lluvias"),
+    FieldRainfall("campos/{$FIELD_ID_ARG}/lluvias"),
+    RainfallForm("lluvias/nuevo?$FIELD_ID_ARG={$FIELD_ID_ARG}"),
+    RainfallEdit("lluvias/editar/{$RAINFALL_ID_ARG}"),
     Settings("configuracion"),
     Updates("actualizaciones"),
     ;
@@ -109,6 +115,7 @@ internal data class PrimaryDestination(
 @Composable
 fun AgroApp(
     repository: FieldRepository,
+    rainfallRepository: RainfallRepository,
     createUpdates: () -> UpdatesViewModel,
     noticeUi: UpdateNoticeUi? = null,
     notificationOptIn: NotificationOptInState = NotificationOptInState(),
@@ -159,6 +166,7 @@ fun AgroApp(
                     }
                     AgroNavHost(
                         repository,
+                        rainfallRepository,
                         home,
                         createUpdates,
                         navController,
@@ -175,6 +183,7 @@ fun AgroApp(
 @Composable
 private fun ColumnScope.AgroNavHost(
     repository: FieldRepository,
+    rainfallRepository: RainfallRepository,
     home: HomeViewModel,
     createUpdates: () -> UpdatesViewModel,
     navController: NavHostController,
@@ -231,6 +240,7 @@ private fun ColumnScope.AgroNavHost(
         newFieldDestination(repository, navigator)
         formBoundaryDestination(repository, navigator, navController)
         fieldDestinations(repository, navigator)
+        rainfallDestinations(repository, rainfallRepository, navigator)
     }
 }
 
@@ -386,6 +396,18 @@ internal class AgroNavigator(
         return true
     }
 
+    fun replace(
+        from: AgroDestination,
+        toRoute: String,
+    ): Boolean {
+        if (!isActive(from)) return false
+        navController.navigate(toRoute) {
+            popUpTo(from.route) { inclusive = true }
+            launchSingleTop = true
+        }
+        return true
+    }
+
     fun openUpdates(): Boolean {
         if (navController.currentDestination?.route == AgroDestination.Updates.route) return false
         navController.navigate(AgroDestination.Updates.route) { launchSingleTop = true }
@@ -394,6 +416,13 @@ internal class AgroNavigator(
 
     fun back(from: AgroDestination): Boolean {
         if (!isActive(from) || navController.previousBackStackEntry == null) return false
+        return navController.popBackStack()
+    }
+
+    fun backWithRainfallSaved(from: AgroDestination): Boolean {
+        val previous = navController.previousBackStackEntry
+        if (!isActive(from) || previous == null) return false
+        previous.savedStateHandle[RAINFALL_SAVED_KEY] = true
         return navController.popBackStack()
     }
 
@@ -448,6 +477,7 @@ private fun NavGraphBuilder.fieldDestinations(
                         AgroDestination.FieldBoundary.withFieldId(fieldId),
                     )
                 },
+                onOpenRainfall = { openFieldRainfall(navigator, fieldId) },
             )
         }
     }

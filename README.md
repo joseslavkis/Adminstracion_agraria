@@ -2,19 +2,23 @@
 
 Aplicación Android nativa para la administración agropecuaria de uso individual. Debe funcionar sin conexión y conservar los datos del productor durante años.
 
-La aplicación abre `Inicio` sin autenticación con el tema Tinta. `Inicio` y `Mis campos` consultan los campos guardados
-localmente y permiten crear campos agrícolas, ganaderos o mixtos, ver su detalle y editarlos conservando identidad y
-fecha de creación. Cada campo admite un perímetro opcional dibujado o ajustado sobre un mapa de referencia, o
-importado desde KML/GeoJSON mediante el selector de archivos de Android, con medición geodésica orientativa y sin
-sobrescribir la superficie declarada salvo elección explícita. Ver [estado y alcance](AGENTS.md#estado-y-alcance) y la
-[compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
+La aplicación abre `Inicio` sin autenticación con el tema Tinta y un menú lateral de navegación. `Inicio` y `Mis
+campos` consultan los campos guardados localmente y permiten crear campos agrícolas, ganaderos o mixtos, ver su detalle
+y editarlos conservando identidad y fecha de creación. Cada campo admite un perímetro opcional dibujado o ajustado
+sobre un mapa de referencia, o importado desde KML/GeoJSON mediante el selector de archivos de Android, con medición
+geodésica orientativa y sin sobrescribir la superficie declarada salvo elección explícita. `Registro de lluvias`, desde
+el menú o desde el detalle de un campo, registra una lectura o la misma lluvia en varios establecimientos en un lote
+atómico, permite corregir y eliminar lecturas individuales y ofrece resumen, historial, filtros y gráficos de
+precipitaciones por período o acumuladas con comparación entre campos. Ver [estado y alcance](AGENTS.md#estado-y-alcance)
+y la [compuerta para datos reales](AGENTS.md#seguridad-y-persistencia).
 
-Desde `Inicio` → `Actualizaciones` se consulta la versión instalada y se buscan releases públicas de
+Desde `Configuración` → `Actualizaciones` se consulta la versión instalada y se buscan releases públicas de
 `joseslavkis/Adminstracion_agraria` sin tokens. WorkManager programa una comprobación automática persistente única cada
 dos horas entre comprobaciones exitosas, además de evaluar aperturas y reintentos acotados para fallos transitorios;
 solo solicita datos con Internet validado, respeta los rate limits y no bloquea el inicio ni el uso offline. La
 comprobación manual sigue disponible. Android puede diferir la ejecución y no se usan servicios permanentes, alarmas
-exactas ni polling. Si hay una actualización, un aviso no intrusivo aparece en el shell desde cualquier pantalla. Al
+exactas ni polling. Si hay una actualización, un aviso prioritario no intrusivo aparece debajo del encabezado (con
+preferencia sobre el descubrimiento de delimitación) y puede abrir `Actualizaciones` directamente. Al
 quedar en segundo plano, una oferta nueva o pendiente puede mostrarse como notificación nativa Android (canal propio,
 deduplicada por `versionCode`, permiso `POST_NOTIFICATIONS` contextual) que abre `Actualizaciones`. `Actualizaciones`
 también permite activar notificaciones voluntariamente sin esperar una oferta pendiente y abre los ajustes del sistema

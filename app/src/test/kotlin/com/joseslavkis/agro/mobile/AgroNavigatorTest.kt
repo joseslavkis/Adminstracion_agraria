@@ -44,6 +44,23 @@ class AgroNavigatorTest {
     }
 
     @Test
+    fun replacingRainfallEntryWithCorrectionDoesNotLeaveTheNewDraftBelow() {
+        val (controller, navigator) = buildNavigator()
+        assertTrue(navigator.selectPrimary(AgroDestination.Rainfall))
+        assertTrue(navigator.navigate(AgroDestination.Rainfall, newRainfallRoute(null)))
+        val editRoute =
+            editRainfallRoute(
+                com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallId
+                    .generate(),
+            )
+        assertTrue(navigator.replace(AgroDestination.RainfallForm, editRoute))
+        assertEquals(AgroDestination.RainfallEdit.route, controller.currentRoute())
+        assertTrue(navigator.back(AgroDestination.RainfallEdit))
+        assertEquals(AgroDestination.Rainfall.route, controller.currentRoute())
+        assertEquals(2, controller.stackSize())
+    }
+
+    @Test
     fun updateWinsOverDiscoveryExceptInHiddenContexts() {
         val notice = UpdateNotice("0.1.0", 2, testMetadata())
         assertEquals("field_boundary_satellite", globalNotice(null, true, AgroDestination.Inicio.route, false)?.id)
@@ -369,6 +386,10 @@ class AgroNavigatorTest {
             AgroDestination.FieldBoundary,
             AgroDestination.Updates,
             AgroDestination.Settings,
+            AgroDestination.Rainfall,
+            AgroDestination.FieldRainfall,
+            AgroDestination.RainfallForm,
+            AgroDestination.RainfallEdit,
         ).forEach { destination ->
             graph.addDestination(NavDestinationBuilder(testNavigator, destination.route).build())
         }

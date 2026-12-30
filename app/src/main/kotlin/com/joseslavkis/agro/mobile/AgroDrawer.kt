@@ -60,6 +60,7 @@ internal val primaryDestinations =
     listOf(
         PrimaryDestination(AgroDestination.Inicio, R.string.home_title, AgroIcons.Sprout),
         PrimaryDestination(AgroDestination.Fields, R.string.fields_title, AgroIcons.LandPlot),
+        PrimaryDestination(AgroDestination.Rainfall, R.string.rain_title, AgroIcons.Rain),
         PrimaryDestination(AgroDestination.Settings, R.string.settings_title, AgroIcons.Settings),
     )
 

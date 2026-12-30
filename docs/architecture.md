@@ -76,8 +76,35 @@ y por campo/fecha. Las consultas son reactivas y acotadas al intervalo; no se gu
 inserta todas sus mediciones en una sola transacción junto con su identificador de reintento y una huella de los
 datos confirmados. No se guarda una agrupación ni una copia de las lecturas: un reintento idéntico tampoco recrea
 una medición eliminada, y reutilizar el identificador con otros datos se rechaza. Las ediciones y eliminaciones son
-individuales. La carga y la
-consulta todavía no están expuestas en la aplicación.
+individuales.
+
+`RainfallViewModel` combina la lista de campos y una única consulta acotada al intervalo y a los campos elegidos;
+calcula resúmenes en el dominio fuera del hilo principal y preserva filtros, pestaña y granularidad en
+`SavedStateHandle`. `RainfallFormViewModel` conserva borrador, selección y operación de alta en estado guardado; la
+confirmación de otra medición en la misma fecha ocurre antes de crear el lote. `RainfallScreen`,
+`RainfallFormScreen` y los controles nativos consumen el contrato de dominio, sin consultar DAOs ni Room. Los
+gráficos y la comparación usan Canvas nativo sobre modelos ya agrupados (`RainfallChartModel`), con hasta cuatro
+series temporales, leyenda textual y resumen de acumulados por campo; no se suman campos distintos. Se evaluaron
+Vico y Koala Plot: usan M3/Compose pero agregan dependencias, paletas y APIs de marcadores sin resolver la
+comparación multi-serie y la accesibilidad de esta pantalla; Canvas reutiliza Tinta y no incorpora peso. Ver
+[ADR 0016](adr/0016-rainfall-local-model-and-charts.md).
+
+## Navegación y avisos generales
+
+`AgroDrawer` envuelve el grafo con `ModalNavigationDrawer` de Material 3 sin transiciones de pantalla; el botón de
+menú anima tres trazos en Canvas según el desplazamiento real (`inlineDrawerMenuProgress`), con estado reversible y
+reducción de movimiento. Los destinos principales se reemplazan sin acumularlos y conservan `Inicio` como raíz; los
+editores mantienen su propio botón Atrás y el borrador. `AgroNavigator` descarta callbacks de un destino que ya no está
+activo; las rutas de formulario, edición y detalle de lluvias reutilizan los mismos destinos y controlan el retorno.
+
+Una política de presentación (`globalNotice`) selecciona un solo aviso: la actualización válida más reciente clave
+`update:<versionCode>` prevalece sobre el descubrimiento de delimitación con identidad estable. Se oculta en
+`Actualizaciones`, con el teclado visible y en editores cartográficos inmersivos, y se renderiza debajo del
+encabezado reutilizando `UpdateNoticeBanner` y `BoundaryDiscoveryNotice`. `UpdateMonitor` vuelve a validar la oferta
+persistida antes de retenerla ante una respuesta estable inferior por `versionCode`; una respuesta inválida o
+incompatible sigue el tratamiento de seguridad existente. La pantalla de actualizaciones y el aviso consumen la misma
+oferta aplicada. `SettingsScreen` expone únicamente `Actualizaciones`; las notificaciones abren ese destino sin perder
+los borradores apilados.
 
 ## Delimitación cartográfica
 
@@ -111,7 +138,7 @@ mediante la capacidad opcional `FieldEditWithBoundary` del repositorio, sin migr
 
 ## Contrato offline-first
 
-- La base SQLite local es la fuente de verdad de Campos; el registro y la consulta de datos centrales deben funcionar sin conexión, cuenta ni servidor.
+- La base SQLite local es la fuente de verdad de Campos y Precipitaciones; el registro y la consulta de datos centrales deben funcionar sin conexión, cuenta ni servidor.
 - No inventar historial ni movimientos faltantes. Los traslados serán manuales, sin sincronización automática; ver [seguridad y persistencia](../AGENTS.md#seguridad-y-persistencia).
 - Datos remotos opcionales (clima, cotizaciones) son enriquecimiento: se cachean con timestamp UTC, fuente y versión; tienen TTL, timeout de lectura, reintentos acotados y estados explícitos `vigente`, `obsoleto` y `ausente`. Un fallo de red no bloquea tareas locales ni sobrescribe datos del usuario.
 - La interfaz futura debe mostrar la antigüedad del dato remoto y permitir reintento manual; no hacer polling ni trabajo de red en segundo plano no solicitado.
@@ -175,9 +202,10 @@ plano y el receptor de diagnóstico del AAR, conservando los permisos internos n
 `UpdateRuntime` toma el repositorio publicado de `joseslavkis/Adminstracion_agraria` desde el recurso `update_repository`;
 las compilaciones debug deshabilitan el canal oficial por ser depurables, mientras que cualquier variante release no
 depurable puede configurar un canal controlado con ese recurso sin casos especiales por `applicationId`. `UpdatesViewModel` coordina la descarga y la instalación y conserva la oferta visible aunque una
-comprobación manual falle de forma transitoria. `AgroApp` centraliza el aviso de `UpdateAlerts` en el shell, visible
-desde cualquier pantalla excepto `Actualizaciones`, sin modales ni duplicar el aviso; permite abrir `Actualizaciones` y
-posponerlo por `versionCode` sin borrar la oferta; `Actualizaciones` permite activar notificaciones de forma voluntaria
+comprobación manual falle de forma transitoria. `AgroApp` aplica la política global de avisos (`globalNotice`): la
+oferta de actualización prevalece sobre descubrimiento, se oculta en `Actualizaciones`, con teclado visible y en
+editores cartográficos inmersivos, sin modales ni duplicar el aviso; permite abrir `Actualizaciones` y posponerlo por
+`versionCode` sin borrar la oferta; `Actualizaciones` permite activar notificaciones de forma voluntaria
 aunque no haya una oferta pendiente, solicita `POST_NOTIFICATIONS` una única vez sin insistir y, si el permiso fue
 rechazado o revocado o el canal está desactivado, abre los ajustes del sistema; si no se conceden se conservan los
 avisos internos. La disponibilidad se recalcula al volver a primer plano. Nunca aparece un error permanente en el shell
@@ -194,7 +222,7 @@ Incorporar capacidades externas o reemplazables con un caso de uso real, contrat
 
 ## Rendimiento y recursos
 
-No existen mediciones todavía. Las metas iniciales son presupuestos a validar con builds release-like, datos sintéticos y Macrobenchmark en un dispositivo Android 14 modesto y un Android 17 físico; se reportan junto con método, dispositivo y fecha:
+Medición 2026-12-30 sobre 40 establecimientos / 46.898 lecturas sintéticas: en host JVM/Robolectric, consulta Room de 30 días (mediana) 3 ms, historial completo 149 ms, agregación mensual 27 ms y modelo de gráfico 2 ms; en AVD Android 37 con render por software, arranque en frío 0,79 s, PSS 89 MB en historial y 3,39 % de frames janky en dos desplazamientos (118 frames, percentil 90 17 ms). No reemplaza Macrobenchmark ni un dispositivo físico. Las metas iniciales son presupuestos a validar con builds release-like, datos sintéticos y Macrobenchmark en un dispositivo Android 14 modesto y un Android 17 físico; se reportan junto con método, dispositivo y fecha:
 
 - Arranque en frío ≤ 2,5 s en Android 14 modesto y ≤ 2,0 s en Android 17; respuesta a contenido local ≤ 300 ms.
 - Memoria estable y acotada; objetivo orientativo de RSS ≤ 150 MB en el dispositivo modesto y APK release ≤ 20 MB cuando exista producto completo. No usar listas, bitmaps o cachés ilimitadas.
