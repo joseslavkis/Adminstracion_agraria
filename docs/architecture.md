@@ -34,8 +34,9 @@ Valida la topología del anillo y mide superficie y perímetro sobre el elipsoid
 medida se redondea una sola vez a metros cuadrados enteros para respetar `Hectares`; no es una mensura catastral.
 Se admiten hasta 2.048 vértices por anillo, sin cruces del antimeridiano ni vértices en los polos.
 
-Room usa una única base SQLite (`agro.db`) y exporta el esquema v3 en `core/data/schemas`, con migraciones explícitas
-no destructivas. `1 → 2` agrega `boundaryGeoJson` nullable; `2 → 3` agrega las tablas de lluvia sin modificar Campos.
+Room usa una única base SQLite (`agro.db`) y exporta el esquema v4 en `core/data/schemas`, con migraciones explícitas
+no destructivas. `1 → 2` agrega `boundaryGeoJson` nullable; `2 → 3` agrega las tablas de lluvia sin modificar Campos;
+`3 → 4` agrega `field_sectors` sin modificar Campos ni Lluvia.
 La superficie se guarda como entero exacto de metros
 cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos. El perímetro opcional se
 persiste cohesivo con el campo como un único GeoJSON `Polygon` WGS84 en orden longitud/latitud, cerrado en el
@@ -53,6 +54,15 @@ cartográfico. El detalle abre el editor dedicado, que guarda o elimina el perí
 modificar la superficie declarada. La UI de formulario y detalle muestra
 la superficie medida y el perímetro, compara con la declarada y solo la reemplaza mediante la acción explícita
 `Usar superficie medida`. Ver [ADR 0014](adr/0014-field-boundary-editor.md).
+
+## Sectores
+
+`field_sectors` guarda identidad estable, campo con clave foránea `ON DELETE RESTRICT`, clasificación, nombre opcional
+y geometría WGS84 `MultiPolygon` validada al leer. `SectorRepository` valida el conjunto completo contra el campo
+dentro de una única transacción, conserva dueño, identidad y fecha de creación en reintentos y no modifica
+`modifiedAt` en operaciones sin cambios. Las ediciones del campo que invalidarían sectores guardados se rechazan con
+`INCOMPATIBLE_SECTORS`; el perímetro exterior y los datos existentes permanecen intactos. Ver
+[ADR 0017](adr/0017-sector-topology.md).
 
 ## Precipitaciones
 

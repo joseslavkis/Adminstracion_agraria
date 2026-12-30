@@ -16,6 +16,7 @@ sealed interface FieldSaveResult {
 enum class FieldSaveRejection {
     CONFLICT,
     NOT_FOUND,
+    INCOMPATIBLE_SECTORS,
 }
 
 fun createField(
@@ -108,6 +109,8 @@ private fun Field.matches(
  * - [setBoundary] and [clearBoundary] change only the optional boundary and are idempotent.
  * - [FieldEditWithBoundary] is an optional capability that atomically edits values and the
  *   optional boundary; an unknown identifier is rejected with [FieldSaveRejection.NOT_FOUND].
+ * - Changing activities or boundary in a way that invalidates stored sectors is rejected with
+ *   [FieldSaveRejection.INCOMPATIBLE_SECTORS], leaving the stored field and sectors unchanged.
  */
 interface FieldRepository {
     fun fields(): Flow<List<Field>>
