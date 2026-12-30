@@ -300,8 +300,12 @@ internal fun FieldBoundaryMap(
         renderSelectedEdges(style ?: return@LaunchedEffect, currentState.value)
     }
 
-    LaunchedEffect(style, state.displayVertices, state.selectedVertex, state.drag) {
-        renderVertexMarkers(style ?: return@LaunchedEffect, currentState.value)
+    LaunchedEffect(style, state.vertices, state.selectedVertex, state.drag == null) {
+        renderSelectedVertex(style ?: return@LaunchedEffect, currentState.value)
+    }
+
+    LaunchedEffect(style, state.displayVertices, state.drag?.target, state.drag == null) {
+        renderDragHalo(style ?: return@LaunchedEffect, currentState.value)
     }
 
     LaunchedEffect(style, map, state.fitRevision) {
@@ -458,7 +462,8 @@ private fun renderAll(
     renderDraftGeometry(style, state)
     renderSelectedEdges(style, state)
     renderHandles(style, map, density, state)
-    renderVertexMarkers(style, state)
+    renderSelectedVertex(style, state)
+    renderDragHalo(style, state)
 }
 
 private fun renderDraftGeometry(
@@ -541,40 +546,32 @@ private fun renderHandles(
         )
 }
 
-private fun renderVertexMarkers(
+private fun renderSelectedVertex(
     style: Style,
     state: BoundaryEditorUiState,
 ) {
-    val vertices = state.displayVertices
     val selected =
         if (state.drag == null) {
-            state.selectedVertex?.takeIf { it in vertices.indices }?.let { vertices[it] }
+            state.selectedVertex?.takeIf { it in state.vertices.indices }?.let { state.vertices[it] }
         } else {
             null
         }
     style
         .getSourceAs<GeoJsonSource>(SOURCE_SELECTED_VERTEX)
-        ?.setGeoJson(
-            FeatureCollection.fromFeatures(
-                listOfNotNull(
-                    selected?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) },
-                ),
-            ),
-        )
+        ?.setGeoJson(featureCollection(selected?.toMapLibrePoint()))
     style
         .getLayerAs<CircleLayer>(LAYER_SELECTED_VERTEX)
         ?.setProperties(visibility(if (selected != null) Property.VISIBLE else Property.NONE))
+}
 
-    val dragged = state.drag?.let { vertices.getOrNull(it.vertexIndex) }
+private fun renderDragHalo(
+    style: Style,
+    state: BoundaryEditorUiState,
+) {
+    val dragged = state.drag?.let { state.displayVertices.getOrNull(it.vertexIndex) }
     style
         .getSourceAs<GeoJsonSource>(SOURCE_DRAG_HALO)
-        ?.setGeoJson(
-            FeatureCollection.fromFeatures(
-                listOfNotNull(
-                    dragged?.let { Feature.fromGeometry(Point.fromLngLat(it.longitude, it.latitude)) },
-                ),
-            ),
-        )
+        ?.setGeoJson(featureCollection(dragged?.toMapLibrePoint()))
     style
         .getLayerAs<CircleLayer>(LAYER_DRAG_HALO)
         ?.setProperties(visibility(if (dragged != null) Property.VISIBLE else Property.NONE))
@@ -698,6 +695,12 @@ private fun MapLibreMap.boundaryScreenPoint(point: GeoPoint): BoundaryScreenPoin
     projection
         .toScreenLocation(LatLng(point.latitude, point.longitude))
         .let { BoundaryScreenPoint(it.x, it.y) }
+
+internal fun MapLibreMap.crosshairPoint(): GeoPoint? {
+    if (width <= 0f || height <= 0f) return null
+    val center = projection.fromScreenLocation(PointF(width / 2f, height / 2f))
+    return GeoPoint(center.latitude, center.longitude).takeIf(GeoPoint::isValidCoordinate)
+}
 
 internal fun fitBoundaryCamera(
     map: MapLibreMap,
