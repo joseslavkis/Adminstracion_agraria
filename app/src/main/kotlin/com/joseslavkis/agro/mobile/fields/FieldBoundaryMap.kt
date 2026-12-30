@@ -132,7 +132,7 @@ internal fun FieldBoundaryMap(
     var style by remember { mutableStateOf<Style?>(null) }
     var lastFitRevision by remember { mutableStateOf(0) }
     var appliedStartCamera by remember { mutableStateOf(false) }
-    var handleRevision by remember { mutableStateOf(0) }
+    var cameraRevision by remember { mutableStateOf(0) }
     val gesture =
         remember(mapView) {
             BoundaryDragGesture(
@@ -215,7 +215,7 @@ internal fun FieldBoundaryMap(
             currentOnMapReady.value(active)
             active.uiSettings.isDoubleTapGesturesEnabled = !currentState.value.drawing
             active.addOnCameraIdleListener {
-                handleRevision++
+                cameraRevision++
                 val position = active.cameraPosition
                 position.target?.let { target ->
                     currentCameraIdle.value(
@@ -283,26 +283,29 @@ internal fun FieldBoundaryMap(
                 }
                 style = loaded
                 configureDraftLayers(loaded)
-                renderDraft(loaded, activeMap, density, currentState.value)
+                renderAll(loaded, activeMap, density, currentState.value)
             }
         }
     }
 
-    LaunchedEffect(
-        style,
-        map,
-        state.vertices,
-        state.drag,
-        state.drawing,
-        state.invalidShape,
-        state.selectedVertex,
-        state.selectedEdges,
-        state.validationFailed,
-        handleRevision,
-    ) {
+    // Camera changes only move projection-dependent handles; geometry and vertices keep their coordinates.
+    val handlesVisible = state.drag == null && !state.drawing
+    LaunchedEffect(style, map, handlesVisible, state.vertices, state.selectedEdges, cameraRevision) {
         val activeStyle = style ?: return@LaunchedEffect
         val activeMap = map ?: return@LaunchedEffect
-        renderDraft(activeStyle, activeMap, density, currentState.value)
+        renderHandles(activeStyle, activeMap, density, currentState.value)
+    }
+
+    LaunchedEffect(style, state.displayVertices, state.drawing, state.invalidShape) {
+        renderDraftGeometry(style ?: return@LaunchedEffect, currentState.value)
+    }
+
+    LaunchedEffect(style, state.displayVertices, state.drawing, state.selectedEdges) {
+        renderSelectedEdges(style ?: return@LaunchedEffect, currentState.value)
+    }
+
+    LaunchedEffect(style, state.displayVertices, state.selectedVertex, state.drag) {
+        renderVertexMarkers(style ?: return@LaunchedEffect, currentState.value)
     }
 
     LaunchedEffect(style, map, state.fitRevision) {
@@ -377,15 +380,17 @@ private fun configureDraftLayers(style: Style) {
 }
 
 private fun addShapeLayers(style: Style) {
-    style.addSource(GeoJsonSource(SOURCE_DRAFT))
+    style.addSource(GeoJsonSource(SOURCE_DRAFT_FILL))
+    style.addSource(GeoJsonSource(SOURCE_DRAFT_OUTLINE))
+    style.addSource(GeoJsonSource(SOURCE_DRAFT_VERTICES))
     style.addLayer(
-        FillLayer(LAYER_DRAFT_FILL, SOURCE_DRAFT).withProperties(
+        FillLayer(LAYER_DRAFT_FILL, SOURCE_DRAFT_FILL).withProperties(
             fillColor(INK_COLOR),
             fillOpacity(DRAFT_FILL_OPACITY),
         ),
     )
     style.addLayer(
-        LineLayer(LAYER_DRAFT_CASE, SOURCE_DRAFT).withProperties(
+        LineLayer(LAYER_DRAFT_CASE, SOURCE_DRAFT_OUTLINE).withProperties(
             lineColor(INK_COLOR),
             lineWidth(DRAFT_CASE_WIDTH),
             lineJoin(Property.LINE_JOIN_ROUND),
@@ -393,7 +398,7 @@ private fun addShapeLayers(style: Style) {
         ),
     )
     style.addLayer(
-        LineLayer(LAYER_DRAFT_LINE, SOURCE_DRAFT).withProperties(
+        LineLayer(LAYER_DRAFT_LINE, SOURCE_DRAFT_OUTLINE).withProperties(
             lineColor(CORE_COLOR),
             lineWidth(DRAFT_LINE_WIDTH),
             lineJoin(Property.LINE_JOIN_ROUND),
@@ -413,7 +418,7 @@ private fun addShapeLayers(style: Style) {
 
 private fun addPointLayers(style: Style) {
     style.addLayer(
-        CircleLayer(LAYER_DRAFT_POINTS, SOURCE_DRAFT).withProperties(
+        CircleLayer(LAYER_DRAFT_POINTS, SOURCE_DRAFT_VERTICES).withProperties(
             circleRadius(VERTEX_RADIUS),
             circleColor(VERTEX_FILL_COLOR),
             circleStrokeColor(INK_COLOR),
@@ -452,50 +457,48 @@ private fun addPointLayers(style: Style) {
     )
 }
 
-private fun renderDraft(
+private fun renderAll(
     style: Style,
     map: MapLibreMap,
     density: Float,
     state: BoundaryEditorUiState,
 ) {
-    val vertices = state.displayVertices
-    val points = vertices.map { Point.fromLngLat(it.longitude, it.latitude) }
-    renderDraftShape(style, state, points)
-    renderSelectedEdges(style, state, points)
+    renderDraftGeometry(style, state)
+    renderSelectedEdges(style, state)
     renderHandles(style, map, density, state)
-    renderVertexMarkers(style, state, vertices)
+    renderVertexMarkers(style, state)
 }
 
-private fun renderDraftShape(
+private fun renderDraftGeometry(
     style: Style,
     state: BoundaryEditorUiState,
-    points: List<Point>,
 ) {
-    val closedValid = !state.drawing && !state.invalidShape && points.size >= MIN_RING_VERTICES
-    val geometry: Geometry? =
-        when {
-            closedValid -> {
-                Polygon.fromLngLats(listOf(points + points.first()))
-            }
-
-            state.invalidShape && points.size >= MIN_RING_VERTICES -> {
-                LineString.fromLngLats(points + points.first())
-            }
-
-            points.size >= 2 -> {
-                LineString.fromLngLats(points)
-            }
-
-            else -> {
-                null
-            }
+    val geometry =
+        boundaryRenderGeometry(
+            vertices = state.displayVertices,
+            drawing = state.drawing,
+            invalid = state.invalidShape,
+            selectedEdges = state.selectedEdges,
+        )
+    val fill =
+        geometry.fillRing?.let { ring ->
+            Polygon.fromLngLats(listOf(ring.map(GeoPoint::toMapLibrePoint)))
         }
-    val features =
-        buildList {
-            if (geometry != null) add(Feature.fromGeometry(geometry))
-            if (points.isNotEmpty()) add(Feature.fromGeometry(MultiPoint.fromLngLats(points)))
-        }
-    style.getSourceAs<GeoJsonSource>(SOURCE_DRAFT)?.setGeoJson(FeatureCollection.fromFeatures(features))
+    style
+        .getSourceAs<GeoJsonSource>(SOURCE_DRAFT_FILL)
+        ?.setGeoJson(featureCollection(fill))
+    val outline =
+        geometry.outlineLine
+            .takeIf { it.size >= MIN_LINE_VERTICES }
+            ?.let { LineString.fromLngLats(it.map(GeoPoint::toMapLibrePoint)) }
+    style
+        .getSourceAs<GeoJsonSource>(SOURCE_DRAFT_OUTLINE)
+        ?.setGeoJson(featureCollection(outline))
+    val points = geometry.vertexPoints
+    val vertexGeometry = if (points.isEmpty()) null else MultiPoint.fromLngLats(points.map(GeoPoint::toMapLibrePoint))
+    style
+        .getSourceAs<GeoJsonSource>(SOURCE_DRAFT_VERTICES)
+        ?.setGeoJson(featureCollection(vertexGeometry))
     style
         .getLayerAs<LineLayer>(LAYER_DRAFT_LINE)
         ?.setProperties(lineColor(if (state.invalidShape) ERROR_COLOR else CORE_COLOR))
@@ -504,15 +507,21 @@ private fun renderDraftShape(
 private fun renderSelectedEdges(
     style: Style,
     state: BoundaryEditorUiState,
-    points: List<Point>,
 ) {
+    val geometry =
+        boundaryRenderGeometry(
+            vertices = state.displayVertices,
+            drawing = state.drawing,
+            invalid = state.invalidShape,
+            selectedEdges = state.selectedEdges,
+        )
     val features =
-        if (state.drawing || points.size < MIN_RING_VERTICES) {
-            emptyList()
-        } else {
-            state.selectedEdges.filter { it in points.indices }.map { edge ->
-                Feature.fromGeometry(LineString.fromLngLats(listOf(points[edge], points[(edge + 1) % points.size])))
-            }
+        geometry.selectedEdgeLines.map { (start, end) ->
+            Feature.fromGeometry(
+                LineString.fromLngLats(
+                    listOf(start.toMapLibrePoint(), end.toMapLibrePoint()),
+                ),
+            )
         }
     style
         .getSourceAs<GeoJsonSource>(SOURCE_SELECTED_EDGES)
@@ -535,7 +544,7 @@ private fun renderHandles(
         .getSourceAs<GeoJsonSource>(SOURCE_HANDLES)
         ?.setGeoJson(
             FeatureCollection.fromFeatures(
-                handles.map { Feature.fromGeometry(Point.fromLngLat(it.point.longitude, it.point.latitude)) },
+                handles.map { Feature.fromGeometry(it.point.toMapLibrePoint()) },
             ),
         )
 }
@@ -543,8 +552,8 @@ private fun renderHandles(
 private fun renderVertexMarkers(
     style: Style,
     state: BoundaryEditorUiState,
-    vertices: List<GeoPoint>,
 ) {
+    val vertices = state.displayVertices
     val selected =
         if (state.drag == null) {
             state.selectedVertex?.takeIf { it in vertices.indices }?.let { vertices[it] }
@@ -695,6 +704,11 @@ internal fun projectedBoundaryHandles(
     }
 }
 
+private fun GeoPoint.toMapLibrePoint(): Point = Point.fromLngLat(longitude, latitude)
+
+private fun featureCollection(geometry: Geometry?): FeatureCollection =
+    FeatureCollection.fromFeatures(listOfNotNull(geometry?.let(Feature::fromGeometry)))
+
 private fun MapLibreMap.boundaryScreenPoint(point: GeoPoint): BoundaryScreenPoint =
     projection
         .toScreenLocation(LatLng(point.latitude, point.longitude))
@@ -723,7 +737,9 @@ internal fun fitBoundaryCamera(
     if (reduceMotion) map.moveCamera(update) else map.animateCamera(update, CAMERA_ANIMATION_MS)
 }
 
-private const val SOURCE_DRAFT = "boundary-draft"
+private const val SOURCE_DRAFT_FILL = "boundary-draft-fill-source"
+private const val SOURCE_DRAFT_OUTLINE = "boundary-draft-outline-source"
+private const val SOURCE_DRAFT_VERTICES = "boundary-draft-vertices-source"
 private const val SOURCE_SELECTED_EDGES = "boundary-selected-edges"
 private const val SOURCE_HANDLES = "boundary-handles"
 private const val SOURCE_SELECTED_VERTEX = "boundary-selected-vertex"
@@ -743,6 +759,7 @@ private const val ERROR_COLOR = "#FF7A6B"
 private const val AMBER_COLOR = "#FFC363"
 private const val HANDLE_MIN_SPACING_DP = 48f
 private const val MIN_RING_VERTICES = 3
+private const val MIN_LINE_VERTICES = 2
 private const val SINGLE_POINT_ZOOM = 15.0
 private const val CAMERA_ANIMATION_MS = 300
 private const val MAP_PADDING_PX = 72
