@@ -16,6 +16,9 @@
 - **Exclusión:** La vista previa geométrica aplica diferencia flotante a un recorte contenido. Verifica que el
   remanente y el recorte no se superpongan y reconstruyan la superficie original. No inventa vértices ni admite que
   esta operación elimine toda la geometría del sector: ese caso requiere una eliminación explícita.
+- **División:** La guía abierta debe conectar con el límite en ambos extremos. En superficies cóncavas solo la
+  parte interior de la guía participa; la operación puede generar más de dos piezas. La vista previa rechaza
+  conexiones ambiguas, nodos no confirmados y resultados que no reconstruyen la superficie original.
 - **Motivo y costo:** [JTS](https://github.com/locationtech/jts/releases/tag/1.20.0) ofrece predicados robustos,
   polígonos con huecos y multipolígonos sin dependencias de ejecución adicionales. Se prefiere a extender el algoritmo
   simple del perímetro o sumar un SDK GIS. El APK debug aumentó 1,06 MB (1,28 %) en un empaquetado limpio. Se usa la

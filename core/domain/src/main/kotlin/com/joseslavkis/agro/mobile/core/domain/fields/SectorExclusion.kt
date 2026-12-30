@@ -42,7 +42,7 @@ private fun restoresSource(
     return RelateOp.relate(source, restored).isEquals(source.dimension, restored.dimension)
 }
 
-private fun Geometry.toSectorGeometry(nodes: List<GeoPoint>): SectorGeometry? {
+internal fun Geometry.toSectorGeometry(nodes: List<GeoPoint>): SectorGeometry? {
     val known = nodes.toHashSet()
     val parts =
         (0 until numGeometries).mapNotNull { index ->
