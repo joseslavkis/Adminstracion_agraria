@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.joseslavkis.agro.mobile.LoadState
+import com.joseslavkis.agro.mobile.LocalGlobalNotice
 import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.designsystem.AgroCard
 import com.joseslavkis.agro.mobile.core.designsystem.AgroDelayedLoading
@@ -62,6 +63,7 @@ fun FieldDetailScreen(
             onBack = onBack,
             backLabel = stringResource(R.string.action_back),
         )
+        LocalGlobalNotice.current()
         FieldDetailContent(state, onBack, onEdit, onEditBoundary)
     }
 }

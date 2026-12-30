@@ -1,6 +1,10 @@
 <resources>
     <string name="app_name">Agro</string>
     <string name="home_title">Inicio</string>
+    <string name="settings_title">Configuración</string>
+    <string name="settings_updates_summary">Versión instalada, descargas y notificaciones</string>
+    <string name="drawer_open">Abrir menú</string>
+    <string name="drawer_close">Cerrar menú</string>
     <string name="home_empty_title">Todavía no hay campos registrados</string>
     <string name="home_empty_body">Cuando agregues tu primer campo, vas a ver aquí su superficie y su actividad.</string>
     <string name="loading">Cargando…</string>

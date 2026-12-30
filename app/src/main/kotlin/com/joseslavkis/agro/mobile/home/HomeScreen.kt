@@ -15,7 +15,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -80,7 +79,6 @@ fun HomeScreen(
     viewModel: HomeViewModel,
     onAddField: () -> Unit,
     onOpenFields: () -> Unit,
-    onOpenUpdates: () -> Unit,
     modifier: Modifier = Modifier,
     savedFieldName: String? = null,
     onSavedFieldShown: () -> Unit = {},
@@ -90,12 +88,6 @@ fun HomeScreen(
     SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
     AgroScreen(modifier, snackbarHostState = snackbarHost) {
         AgroWordmark(stringResource(R.string.app_name))
-        Text(
-            stringResource(R.string.home_title),
-            Modifier.semantics { heading() },
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.headlineMedium,
-        )
         AgroDivider()
         when (val current = state) {
             LoadState.Loading -> {
@@ -117,7 +109,6 @@ fun HomeScreen(
 
             is LoadState.Content -> {
                 HomeSummaryCard(current.value)
-                if (current.value.containsUndelimitedFields) BoundaryDiscoveryNotice(onOpenFields)
                 AgroPrimaryButton(
                     stringResource(R.string.action_add_field),
                     onAddField,
@@ -139,11 +130,6 @@ fun HomeScreen(
                 icon = AgroIcons.LandPlot,
             )
         }
-        AgroSecondaryButton(
-            stringResource(R.string.updates_title),
-            onOpenUpdates,
-            icon = AgroIcons.Refresh,
-        )
     }
 }
 

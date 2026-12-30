@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.joseslavkis.agro.mobile.LocalGlobalNotice
 import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.designsystem.AgroDelayedLoading
 import com.joseslavkis.agro.mobile.core.designsystem.AgroEmptyState
@@ -305,6 +306,7 @@ fun FieldFormScreen(
             backLabel = stringResource(R.string.action_back),
             backEnabled = state.canLeave,
         )
+        LocalGlobalNotice.current()
         FieldFormContent(state, viewModel, onEditBoundary)
     }
 }
