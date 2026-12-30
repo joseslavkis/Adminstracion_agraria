@@ -96,20 +96,14 @@ enum class AgroDestination(
     FieldBoundary("campos/{$FIELD_ID_ARG}/perimetro"),
     Rainfall("lluvias"),
     FieldRainfall("campos/{$FIELD_ID_ARG}/lluvias"),
-    RainfallForm("lluvias/nuevo?$FIELD_ID_ARG={$FIELD_ID_ARG}&$SELECTION_ARG={$SELECTION_ARG}"),
+    RainfallForm("lluvias/nuevo?$FIELD_ID_ARG={$FIELD_ID_ARG}"),
     RainfallEdit("lluvias/editar/{$RAINFALL_ID_ARG}"),
     Settings("configuracion"),
     Updates("actualizaciones"),
+    RainfallFormScope("lluvias/nuevo/seleccion/{$SELECTION_ARG}"),
     ;
 
-    fun withFieldId(id: FieldId): String {
-        val encoded = Uri.encode(id.value)
-        return if (this == RainfallForm) {
-            "${route.substringBefore('?')}?$FIELD_ID_ARG=$encoded"
-        } else {
-            route.replace("{$FIELD_ID_ARG}", encoded)
-        }
-    }
+    fun withFieldId(id: FieldId): String = route.replace("{$FIELD_ID_ARG}", Uri.encode(id.value))
 }
 
 internal data class PrimaryDestination(

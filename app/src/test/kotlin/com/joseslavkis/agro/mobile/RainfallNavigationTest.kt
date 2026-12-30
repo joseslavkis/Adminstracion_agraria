@@ -23,45 +23,38 @@ class RainfallNavigationTest {
 
         val allRoute = newRainfallRoute(RainfallFieldFilter.AllFields)
         assertEquals("lluvias/nuevo", allRoute)
-        val allArgs = routeArgs(allRoute)
-        assertNull(allArgs.first)
-        assertNull(allArgs.second)
-        assertEquals(RainfallFieldFilter.AllFields, parseRainfallSelection(allArgs.first, allArgs.second))
+        assertNull(routeFieldId(allRoute))
+        assertNull(scopeArg(allRoute))
 
         val emptyRoute = newRainfallRoute(RainfallFieldFilter.SelectedFields(emptySet()))
-        assertEquals("lluvias/nuevo?selection=%25", emptyRoute)
-        val emptyArgs = routeArgs(emptyRoute)
-        assertNull(emptyArgs.first)
-        assertNotNull(emptyArgs.second)
+        assertEquals("lluvias/nuevo/seleccion/%25", emptyRoute)
+        assertNull(routeFieldId(emptyRoute))
+        assertNotNull(scopeArg(emptyRoute))
         assertEquals(
             RainfallFieldFilter.SelectedFields(emptySet()),
-            parseRainfallSelection(emptyArgs.first, emptyArgs.second),
+            parseRainfallScope(scopeArg(emptyRoute)),
         )
 
         val singletonRoute = newRainfallRoute(RainfallFieldFilter.SelectedFields(setOf(fieldA)))
         assertEquals("lluvias/nuevo?fieldId=field-a", singletonRoute)
-        val singletonArgs = routeArgs(singletonRoute)
-        assertNull(singletonArgs.second)
+        assertNull(scopeArg(singletonRoute))
         assertEquals(
             RainfallFieldFilter.SelectedFields(setOf(fieldA)),
-            parseRainfallSelection(singletonArgs.first, singletonArgs.second),
+            parseRainfallSelection(routeFieldId(singletonRoute)),
         )
 
         val subsetRoute = newRainfallRoute(RainfallFieldFilter.SelectedFields(setOf(fieldB, fieldA)))
-        assertEquals("lluvias/nuevo?selection=field-a%2Cfield-b", subsetRoute)
-        val subsetArgs = routeArgs(subsetRoute)
-        assertNull(subsetArgs.first)
-        assertNotNull(subsetArgs.second)
+        assertEquals("lluvias/nuevo/seleccion/field-a%2Cfield-b", subsetRoute)
+        assertNull(routeFieldId(subsetRoute))
         assertEquals(
             RainfallFieldFilter.SelectedFields(setOf(fieldA, fieldB)),
-            parseRainfallSelection(subsetArgs.first, subsetArgs.second),
+            parseRainfallScope(scopeArg(subsetRoute)),
         )
 
         val specialRoute = newRainfallRoute(RainfallFieldFilter.SelectedFields(setOf(special, fieldA)))
-        val specialArgs = routeArgs(specialRoute)
         assertEquals(
             RainfallFieldFilter.SelectedFields(setOf(special, fieldA)),
-            parseRainfallSelection(specialArgs.first, specialArgs.second),
+            parseRainfallScope(scopeArg(specialRoute)),
         )
         assertNotEquals(emptyRoute, allRoute)
         assertNotEquals(singletonRoute, subsetRoute)
@@ -73,64 +66,63 @@ class RainfallNavigationTest {
         val prefixed = field("sel:field-a")
         val legacyRoute = AgroDestination.RainfallForm.withFieldId(fieldA)
         assertEquals("lluvias/nuevo?fieldId=field-a", legacyRoute)
-        val legacyArgs = routeArgs(legacyRoute)
-        assertNull(legacyArgs.second)
+        assertNull(scopeArg(legacyRoute))
         assertEquals(
             RainfallFieldFilter.SelectedFields(setOf(fieldA)),
-            parseRainfallSelection(legacyArgs.first, legacyArgs.second),
+            parseRainfallSelection(routeFieldId(legacyRoute)),
         )
-        assertEquals(RainfallFieldFilter.AllFields, parseRainfallSelection(null, null))
-        assertEquals(RainfallFieldFilter.AllFields, parseRainfallSelection("", null))
+        assertEquals(RainfallFieldFilter.AllFields, parseRainfallSelection(null))
+        assertEquals(RainfallFieldFilter.AllFields, parseRainfallSelection(""))
         val noFieldRoute = newRainfallRoute(null)
         assertEquals("lluvias/nuevo", noFieldRoute)
-        assertEquals(RainfallFieldFilter.AllFields, parseRainfallSelection(null, null))
         assertEquals(legacyRoute, newRainfallRoute(fieldA))
 
         val prefixedRoute = AgroDestination.RainfallForm.withFieldId(prefixed)
-        val prefixedArgs = routeArgs(prefixedRoute)
-        assertNull(prefixedArgs.second)
+        assertNull(scopeArg(prefixedRoute))
         assertEquals(
             RainfallFieldFilter.SelectedFields(setOf(prefixed)),
-            parseRainfallSelection(prefixedArgs.first, prefixedArgs.second),
+            parseRainfallSelection(routeFieldId(prefixedRoute)),
         )
     }
 
     @Test
-    fun malformedSelectionPayloadFailsClosedToEmptyInsteadOfPartialOrLegacyFallback() {
+    fun malformedScopePayloadFailsClosedToEmptyInsteadOfAllOrLegacyFallback() {
+        val invalid =
+            listOf(
+                null,
+                "",
+                "%",
+                "%ZZ",
+                " ",
+                "null",
+                "field-a",
+                "field-a,,field-b",
+                "field-a,",
+                "field-a,%",
+                "field-a,field-a",
+                "field-a,field-b,field-b",
+            )
+        invalid.forEach { payload ->
+            assertEquals(
+                RainfallFieldFilter.SelectedFields(emptySet()),
+                parseRainfallScope(payload),
+                "payload '$payload'",
+            )
+        }
         assertEquals(
-            RainfallFieldFilter.SelectedFields(emptySet()),
-            parseRainfallSelection(null, ""),
-        )
-        assertEquals(
-            RainfallFieldFilter.SelectedFields(emptySet()),
-            parseRainfallSelection(null, "field-a,,field-b"),
-        )
-        assertEquals(
-            RainfallFieldFilter.SelectedFields(emptySet()),
-            parseRainfallSelection(null, "field-a,"),
-        )
-        assertEquals(
-            RainfallFieldFilter.SelectedFields(emptySet()),
-            parseRainfallSelection("field-a", "field-b,,field-c"),
-        )
-        assertEquals(
-            RainfallFieldFilter.SelectedFields(emptySet()),
-            parseRainfallSelection("field-a", "field-b,%"),
-        )
-        assertEquals(
-            RainfallFieldFilter.SelectedFields(emptySet()),
-            parseRainfallSelection(null, "%ZZ"),
-        )
-        assertEquals(
-            RainfallFieldFilter.SelectedFields(setOf(field("field-b"))),
-            parseRainfallSelection("field-a", "field-b"),
+            RainfallFieldFilter.SelectedFields(setOf(field("field-a"), field("field-b"))),
+            parseRainfallScope("field-a,field-b"),
         )
     }
 
     private fun field(value: String): FieldId = requireNotNull(FieldId.parse(value))
 
-    private fun routeArgs(route: String): Pair<String?, String?> {
-        val uri = Uri.parse(route)
-        return uri.getQueryParameter(FIELD_ID_ARG) to uri.getQueryParameter(SELECTION_ARG)
+    private fun routeFieldId(route: String): String? = Uri.parse(route).getQueryParameter(FIELD_ID_ARG)
+
+    private fun scopeArg(route: String): String? {
+        val prefix = "lluvias/nuevo/seleccion/"
+        if (!route.startsWith(prefix)) return null
+        val encoded = route.removePrefix(prefix)
+        return if (encoded.isEmpty()) null else Uri.decode(encoded)
     }
 }
