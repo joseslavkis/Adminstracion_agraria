@@ -27,9 +27,12 @@ def asset_name():
 
 
 NOTE_MAP = (
-    (re.compile(r"(^|/)([^/]*Navigator|navigation|AgroDestination)(\.|/|$)"), "Navegación más simple y confiable"),
+    (re.compile(r"(^|/)rainfall/Rainfall(Form|Controls).*\.kt$"), "Registro de lluvias y registro simultáneo en varios establecimientos"),
+    (re.compile(r"(^|/)rainfall/Rainfall(Screen|ViewModel|Chart).*\.kt$"), "Historial y gráficos de precipitaciones"),
+    (re.compile(r"(^|/)(AgroDestination|AgroDrawer|RainfallNavigation)\.kt$"), "Nueva navegación mediante menú hamburguesa"),
+    (re.compile(r"(^|/)(updates?|Update[A-Z][^/]*)(/|\.|$)"), "Actualizaciones dentro de Configuración"),
+    (re.compile(r"(^|/)([^/]*Navigator|navigation)(\.|/|$)"), "Navegación más simple y confiable"),
     (re.compile(r"(^|/)(fields?|Field[A-Z][^/]*)(/|\.|$)"), "Gestión de campos y borradores"),
-    (re.compile(r"(^|/)(updates?|Update[A-Z][^/]*)(/|\.|$)"), "Actualizaciones desde la aplicación"),
     (re.compile(r"(^|/)core/designsystem(/|$)"), "Interfaz Tinta y accesibilidad"),
     (re.compile(r"(^|/)(AgroApplication|MainActivity)\.kt$"), "Inicio y experiencia de uso"),
 )

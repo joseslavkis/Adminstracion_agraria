@@ -31,12 +31,13 @@ se elimina.
 - Objetivos táctiles ≥48×48 dp; acciones primarias ≥56 dp de altura. Contraste WCAG AA: 4,5:1 texto normal y 3:1 texto grande/bordes.
 - Errores explicados con texto accionable, no solo color; validación anunciada; no perder trabajo sin confirmación. Atrás y subir respetan la tarea y el contexto previos.
 
-## Navegación propuesta
+## Navegación
 
-Validar con el productor antes de agregar destinos. Destinos integrados: `Inicio`, `Mis campos`, `Nuevo campo`,
-detalle, edición y `Actualizaciones`.
-El mapa futuro contempla además `Ganadería` y `Otras`; `Inicio` expone tareas frecuentes y `Otras` agrupará tareas
-menos frecuentes, con `Copias y recuperación` visible. El formulario admite coma o punto decimal, teclado numérico,
+El menú lateral de Material 3 reúne los destinos principales. El botón se transforma de hamburguesa a cruz según
+la posición del menú y evita la animación decorativa si está activada la reducción de movimiento. Atrás cierra
+primero el menú; los formularios y editores conservan su propio contexto y no abren el menú lateral. Seleccionar
+un destino principal no acumula destinos en el historial: `Inicio` permanece en la raíz.
+El formulario de campos admite coma o punto decimal, teclado numérico,
 errores junto al dato afectado, protección contra guardados duplicados y confirmación antes de descartar cambios.
 Durante el guardado, Atrás y Volver no permiten salir; si falla, el borrador vuelve a estar disponible. La edición
 reutiliza el formulario y conserva la identidad; el borrador y el identificador de la operación de alta se restauran
@@ -49,10 +50,11 @@ si la consulta supera un umbral breve de 250 ms, con etiqueta accesible `Cargand
 y contenido; la animación de brillo se desactiva con reducción de movimiento. Los estados vacío y error usan sello
 iconográfico, título, texto y acción cuando corresponde, sin depender solo del color.
 
-`Inicio` también permite abrir `Actualizaciones`. Cuando la comprobación automática o manual encuentra una versión
-disponible, el shell de `AgroApp` muestra el mismo aviso en cualquier pantalla salvo `Actualizaciones` mediante
-`AgroNoticeCard` con icono, fondo tonal discreto y tokens de Tinta, sin modales ni animaciones que interrumpan
-formularios. El aviso indica la versión disponible y la instalada, permite abrir `Actualizaciones` con
+`Actualizaciones` se abre desde `Configuración`, un aviso o una notificación. La región general se muestra después
+del encabezado y antes del contenido. Muestra un solo aviso: la oferta de actualización válida más reciente tiene
+prioridad sobre descubrimiento. No muestra avisos en `Actualizaciones`, con el teclado visible ni en editores
+cartográficos inmersivos. Usa `AgroNoticeCard` sin modales ni animaciones que interrumpan formularios.
+El aviso indica la versión disponible y la instalada, permite abrir `Actualizaciones` con
 `AgroTonalButton` y `Posponer` con `AgroTextButton`; las acciones se acomodan en `FlowRow` para conservar el contenido
 sin recortes al 200 %. `Posponer` lo oculta por `versionCode` sin eliminar la oferta. `Actualizaciones` ofrece
 `Activar notificaciones` de forma voluntaria aunque no haya una oferta pendiente; la solicitud de permiso es única y
@@ -119,9 +121,37 @@ detalle guarda o elimina el perímetro de forma independiente sin cambiar la sup
 detalle mantiene la tarjeta liviana sin SDK de mapa; las pruebas cubren edición directa, invalidación, importación,
 recreación, guardado, descarte y fallos sin perder trabajo.
 
-En Inicio, si hay al menos un campo sin perímetro, una tarjeta Tinta anuncia la delimitación. `Ver mis campos` y
-`Más tarde` reconocen el aviso por un identificador de funcionalidad estable. La tarjeta no usa el canal ni el
-estado de los avisos de actualizaciones.
+## Registro de lluvias
+
+El módulo se abre desde el menú y desde una fila discreta `Registro de lluvias` en el detalle del campo, donde
+preselecciona ese establecimiento sin duplicar pantallas. La cabecera conserva el título, y debajo se ordenan
+selector de establecimientos, período, acción principal `Registrar lluvia` y las pestañas `Resumen` e `Historial`.
+Los filtros permanecen visibles en ambas pestañas y comparten estado guardado; no se apilan tarjetas. El selector de
+campos es una hoja inferior con checkboxes de 48 dp y acción fija `Aplicar`, con atajo para seleccionar o deseleccionar
+todos. Muestra de forma compacta `Todos los campos`, un nombre o `N establecimientos`.
+
+En el formulario, `Llovió lo mismo en todos los campos` completa o vacía la selección; el resumen previo
+`Registrar 24,5 mm del 29/12/2026 en 3 establecimientos.` deja explícita la operación antes de guardar. El selector
+de fecha usa Material 3 en español, presente o en modo de entrada al 200 % de texto, bloquea días futuros y la fecha
+inicial es el día civil del dispositivo. El campo de precipitación acepta coma o punto, teclado numérico con unidad
+`mm` fija, errores junto al campo y una acción `Guardar registro` fija sobre el teclado. Ante mediciones existentes
+para la fecha y los campos elegidos se abre una confirmación con las lecturas afectadas y las salidas `Agregar otra
+medición` o `Corregir un registro`. Si la persistencia falla, permanece el borrador; durante el guardado la acción se
+deshabilita y Atrás no descarta.
+
+La pestaña `Resumen` muestra el acumulado por establecimiento (nunca una suma espacial), los indicadores
+`Último registro`, `N días con lluvia` y `Mayor precipitación diaria` cuando hay un solo campo, selector de
+granularidad día/semana/mes/año y un único gráfico con alternancia `Por período`/`Acumulada`. El gráfico usa barras
+desde cero o una línea escalonada no decreciente; los puntos sin medición no se completan con ceros y los segmentos
+no consecutivos son discontinuos. Cada serie usa color Tinta, marcador o trama y leyenda numerada con nombre; el
+acumulado y el detalle del período se anuncian en texto, desplazable con botones de período anterior/siguiente. Con
+más de cuatro campos el gráfico pide reducir la selección mientras los acumulados siguen visibles para todos. El
+historial agrupa por fecha y establecimiento, muestra el total diario cuando hay varias lecturas, permite abrir cada
+uno para editar y elimina solo el registro elegido tras confirmación explícita. El pie indica que los gráficos
+provienen de registradas manualmente y que la falta de medición no significa ausencia de lluvia.
+
+La delimitación sin perímetro continúa anunciándose como `Descubrimiento` con `Ver mis campos` y `Más tarde` en la
+misma región general de avisos, con preferencia para la actualización disponible más reciente.
 
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación

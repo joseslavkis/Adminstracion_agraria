@@ -1,6 +1,6 @@
 # ADR 0003 — SQLite/Room, migraciones inmutables y backups portables
 
-- **Estado:** Aceptado (Fase 0, 2026-12-25); Room y esquema v2 de Campos implementados con migración explícita 1 → 2; backup y restauración pendientes. Absorbe ADR 0007 y ADR 0008.
+- **Estado:** Aceptado (Fase 0, 2026-12-25); Room y esquema v3 implementados con migraciones explícitas 1 → 2 → 3 (Campos y Precipitaciones); backup y restauración pendientes. Absorbe ADR 0007 y ADR 0008.
 - **Contexto:** Los datos de campo, stock, finanzas y adjuntos deben sobrevivir años y actualizaciones de la app; no existe servidor que pueda recuperarlos. Copiar una base activa o resetearla ante un error puede destruir información irremplazable.
 - **Decisión:** Usar SQLite con Room y modelo relacional normalizado desde el primer dominio persistente. Los esquemas exportados son append-only e inmutables; las migraciones son manuales, transaccionales, probadas desde cada versión soportada y fallan de forma segura sin fallback destructivo. Los backups son archivos portables desde un snapshot consistente (WAL/Online Backup/VACUUM INTO), con adjuntos, manifiesto, SHA-256 y cifrado autenticado por frase de recuperación; restauración validada, con rollback y confirmación humana.
 - **Motivo:** Integridad referencial y transacciones para stock/finanzas; migraciones reproducibles; recuperación sin servidor y sin depender de una clave no exportable del dispositivo.

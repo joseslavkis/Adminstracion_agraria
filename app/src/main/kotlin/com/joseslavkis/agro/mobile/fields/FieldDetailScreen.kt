@@ -2,10 +2,12 @@
 
 package com.joseslavkis.agro.mobile.fields
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -19,6 +21,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -53,6 +56,7 @@ fun FieldDetailScreen(
     savedFieldName: String? = null,
     onSavedFieldShown: () -> Unit = {},
     onEditBoundary: () -> Unit = {},
+    onOpenRainfall: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
@@ -64,7 +68,7 @@ fun FieldDetailScreen(
             backLabel = stringResource(R.string.action_back),
         )
         LocalGlobalNotice.current()
-        FieldDetailContent(state, onBack, onEdit, onEditBoundary)
+        FieldDetailContent(state, onBack, onEdit, onEditBoundary, onOpenRainfall)
     }
 }
 
@@ -74,6 +78,7 @@ private fun FieldDetailContent(
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
+    onOpenRainfall: (() -> Unit)?,
 ) {
     when (val current = state) {
         LoadState.Loading -> {
@@ -122,12 +127,29 @@ private fun FieldDetailContent(
                 )
             }
             BoundaryDetailCard(item.boundary, onEditBoundary)
+            if (onOpenRainfall != null) FieldRainfallLink(onOpenRainfall)
             AgroPrimaryButton(
                 stringResource(R.string.action_edit),
                 onEdit,
                 icon = AgroIcons.Edit,
             )
         }
+    }
+}
+
+@Composable
+private fun FieldRainfallLink(onOpenRainfall: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = AgroSpacing.primaryControlHeight)
+            .clickable(role = Role.Button, onClick = onOpenRainfall),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
+    ) {
+        Icon(painterResource(AgroIcons.Rain), contentDescription = null)
+        Text(stringResource(R.string.rain_title), Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+        Icon(painterResource(AgroIcons.ChevronRight), contentDescription = null)
     }
 }
 

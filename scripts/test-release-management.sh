@@ -553,6 +553,11 @@ git add .
 git commit -qm 'chore: base inicial'
 git tag v0.0.7
 echo nav > app/src/main/kotlin/com/joseslavkis/agro/mobile/AgroNavigator.kt
+mkdir -p app/src/main/kotlin/com/joseslavkis/agro/mobile/rainfall app/src/main/kotlin/com/joseslavkis/agro/mobile/updates
+echo drawer > app/src/main/kotlin/com/joseslavkis/agro/mobile/AgroDrawer.kt
+echo rain > app/src/main/kotlin/com/joseslavkis/agro/mobile/rainfall/RainfallFormScreen.kt
+echo rain > app/src/main/kotlin/com/joseslavkis/agro/mobile/rainfall/RainfallScreen.kt
+echo updates > app/src/main/kotlin/com/joseslavkis/agro/mobile/updates/UpdateMonitor.kt
 git add .
 git commit -qm 'feat: Agregar alertas de heladas'
 git tag v0.0.8
@@ -566,5 +571,9 @@ export PUBLISHED_TAGS=$'v0.0.7'
 meta
 notes=$(jq -r .releaseNotes "$artifact_dir/update.json")
 grep -Fq -- 'Navegación más simple y confiable' <<< "$notes"
+grep -Fq -- 'Nueva navegación mediante menú hamburguesa' <<< "$notes"
+grep -Fq -- 'Registro de lluvias y registro simultáneo en varios establecimientos' <<< "$notes"
+grep -Fq -- 'Historial y gráficos de precipitaciones' <<< "$notes"
+grep -Fq -- 'Actualizaciones dentro de Configuración' <<< "$notes"
 if grep -Fq 'Repair internal' <<< "$notes" || grep -Fq 'Sin cambios visibles' <<< "$notes"; then exit 1; fi
 echo 'Release management checks passed'

@@ -6,26 +6,34 @@ modificarlo, copiar datos ni reutilizar credenciales.
 
 ## Estado y alcance
 
-- La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. `Inicio`, `Mis campos`, `Nuevo campo`,
-  detalle y edición usan la persistencia Room de Campos. El esquema v3 exportado conserva la migración no destructiva
-  `1 → 2` de Campos y agrega `2 → 3` para lluvias, todavía sin pantallas de usuario.
-  El editor cartográfico de `:app` usa MapLibre Native OpenGL con satélite híbrido de Google como capa
-  predeterminada, OpenStreetMap como alternativa y opción sin mapa de fondo, edición directa de vértices y manejadores
-  intermedios virtuales, importación KML/GeoJSON por SAF con vista previa y confirmación, y medición con GeographicLib
-  de forma orientativa; guarda un perímetro WGS84 opcional sin sobrescribir la superficie declarada salvo elección
-  explícita. `Actualizaciones` consulta la
-  versión instalada y las releases públicas de `joseslavkis/Adminstracion_agraria` sin tokens: comprobación automática
-  compartida cada dos horas entre comprobaciones exitosas, programada de forma persistente con WorkManager (`UpdateWorker`),
-  trabajo periódico único, comprobación al abrir y reintentos acotados para fallos transitorios con respeto de los rate
-  limits, solo con conectividad validada y sin bloquear el inicio ni el uso offline, más búsqueda manual. Android puede
-  diferir la ejecución; no hay servicios permanentes, alarmas exactas ni polling. Un aviso no intrusivo del shell muestra
-  la actualización disponible desde cualquier pantalla. Al pasar a segundo plano también se evalúan ofertas pendientes,
-  incluidas las restauradas; la notificación nativa se deduplica por `versionCode` en su canal propio, con permiso
-  `POST_NOTIFICATIONS` solicitado de forma contextual y sin insistir; si se rechaza se conservan los avisos internos.
-  `Actualizaciones` permite activar notificaciones voluntariamente aunque no haya una oferta pendiente y, si el permiso
-  fue rechazado o revocado o el canal está desactivado, abre los ajustes del sistema. La descarga y la solicitud de
-  instalación son manuales, requieren confirmación Android y conservan los datos locales; las compilaciones de
-  depuración no consultan el canal oficial.
+- La aplicación abre `Inicio` sin autenticación con Tinta, Compose y Material 3. El menú lateral reúne `Inicio`,
+  `Mis campos`, `Registro de lluvias` y `Configuración`; las pantallas secundarias y editores conservan botón Atrás.
+  `Inicio`, `Mis campos`, `Nuevo campo`, detalle y edición usan la persistencia Room de Campos. El esquema v3 exportado
+  conserva la migración no destructiva `1 → 2` de Campos y agrega `2 → 3` para Precipitaciones. El editor cartográfico
+  de `:app` usa MapLibre Native OpenGL con satélite híbrido de Google como capa predeterminada, OpenStreetMap como
+  alternativa y opción sin mapa de fondo, edición directa de vértices y manejadores intermedios virtuales, importación
+  KML/GeoJSON por SAF con vista previa y confirmación, y medición con GeographicLib de forma orientativa; guarda un
+  perímetro WGS84 opcional sin sobrescribir la superficie declarada salvo elección explícita.
+  `Registro de lluvias` funciona local-first desde el menú o desde el detalle de un campo: registra una o varias
+  mediciones por día, la misma lluvia en todos o en un subconjunto de establecimientos en un lote atómico e idempotente,
+  permite corregir o eliminar solo el registro elegido, y ofrece resumen, filtros, historial agrupado, gráficos nativos
+  por período o acumulados y comparación por establecimiento. Cada lectura guarda fecha civil, milímetros en décimas
+  enteras y observaciones opcionales; la ausencia de registro no equivale a cero milímetros. La pantalla de detalle de
+  campo no duplica estadísticas y enlaza al mismo módulo con el campo preseleccionado.
+  `Configuración` da acceso a `Actualizaciones`, que consulta la versión instalada y las releases públicas de
+  `joseslavkis/Adminstracion_agraria` sin tokens: comprobación automática compartida cada dos horas entre comprobaciones
+  exitosas, programada de forma persistente con WorkManager (`UpdateWorker`), trabajo periódico único, comprobación al
+  abrir y reintentos acotados para fallos transitorios con respeto de los rate limits, solo con conectividad validada y
+  sin bloquear el inicio ni el uso offline, más búsqueda manual. Android puede diferir la ejecución; no hay servicios
+  permanentes, alarmas exactas ni polling. Una región general de avisos debajo del encabezado muestra un único aviso:
+  la actualización válida más reciente (por `versionCode`) tiene prioridad sobre el descubrimiento de delimitación; se
+  oculta en `Actualizaciones`, con teclado visible y en editores cartográficos inmersivos. Al pasar a segundo plano
+  también se evalúan ofertas pendientes, incluidas las restauradas; la notificación nativa se deduplica por
+  `versionCode` en su canal propio, con permiso `POST_NOTIFICATIONS` solicitado de forma contextual y sin insistir; si
+  se rechaza se conservan los avisos internos. `Actualizaciones` permite activar notificaciones voluntariamente aunque
+  no haya una oferta pendiente y, si el permiso fue rechazado o revocado o el canal está desactivado, abre los ajustes
+  del sistema. La descarga y la solicitud de instalación son manuales, requieren confirmación Android y conservan los
+  datos locales; las compilaciones de depuración no consultan el canal oficial.
   Recuperación de datos sigue pendiente: una release oficial, incluida la primera `0.1.0` (`versionCode 1`, tag
   `v0.1.0`, con la corrección de navegación del PR #22), puede distribuirse para pruebas e instalación real sin acreditar
   esa compuerta, pero no habilitar uso con datos productivos hasta superarla.
