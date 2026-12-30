@@ -10,11 +10,15 @@ import androidx.activity.compose.setContent
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.SavedStateHandle
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
 import com.joseslavkis.agro.mobile.fields.FakeFieldRepository
 import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
+import com.joseslavkis.agro.mobile.rainfall.EmptyRainfallRepository
+import com.joseslavkis.agro.mobile.rainfall.RainfallScreen
+import com.joseslavkis.agro.mobile.rainfall.RainfallViewModel
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -64,6 +68,48 @@ class DestinationBackgroundRenderTest {
                     onAddField = {},
                     onOpenField = {},
                 )
+            }
+
+        assertBackgroundCoversViewport(bitmap)
+    }
+
+    @Test
+    fun settingsScreenDestinationHasOpaqueBackground() {
+        val bitmap =
+            render {
+                SettingsScreen {}
+            }
+
+        assertBackgroundCoversViewport(bitmap)
+    }
+
+    @Test
+    fun rainfallScreenDestinationHasOpaqueBackground() {
+        val viewModel = RainfallViewModel(FakeFieldRepository(), EmptyRainfallRepository(), SavedStateHandle())
+        val bitmap =
+            render {
+                RainfallScreen(
+                    viewModel = viewModel,
+                    onBack = null,
+                    onAddField = {},
+                    onAddReading = {},
+                    onEdit = {},
+                    onDelete = { false },
+                    savedNotice = false,
+                    onSavedNoticeShown = {},
+                )
+            }
+
+        assertBackgroundCoversViewport(bitmap)
+    }
+
+    @Test
+    fun primaryDestinationPageContainerHasOpaqueBackground() {
+        val bitmap =
+            render {
+                AgroDestinationPage(AgroDestination.Inicio) {
+                    Text("Contenido")
+                }
             }
 
         assertBackgroundCoversViewport(bitmap)

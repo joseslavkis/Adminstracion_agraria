@@ -5,6 +5,7 @@ package com.joseslavkis.agro.mobile
 import android.net.Uri
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,8 +27,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -63,13 +64,11 @@ import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
 import com.joseslavkis.agro.mobile.fields.boundaryFromEncoded
 import com.joseslavkis.agro.mobile.fields.encodedVertices
-import com.joseslavkis.agro.mobile.home.BoundaryDiscoveryNotice
 import com.joseslavkis.agro.mobile.home.HomeScreen
 import com.joseslavkis.agro.mobile.home.HomeViewModel
 import com.joseslavkis.agro.mobile.home.rememberBoundaryDiscovery
 import com.joseslavkis.agro.mobile.updates.NotificationOptInState
 import com.joseslavkis.agro.mobile.updates.UpdateNotice
-import com.joseslavkis.agro.mobile.updates.UpdateNoticeBanner
 import com.joseslavkis.agro.mobile.updates.UpdateNoticeUi
 import com.joseslavkis.agro.mobile.updates.UpdatesScreen
 import com.joseslavkis.agro.mobile.updates.UpdatesViewModel
@@ -126,46 +125,37 @@ fun AgroApp(
     val navController = rememberNavController()
     val navigator = remember(navController) { AgroNavigator(navController) }
     OpenUpdatesEffect(openUpdatesRequests, navigator)
-    val notice by (noticeUi?.notice ?: emptyNotice).collectAsStateWithLifecycle()
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val home = viewModel { HomeViewModel(repository) }
     val homeState by home.uiState.collectAsStateWithLifecycle()
     val discovery = rememberBoundaryDiscovery()
     val showDiscovery = discovery.visible && (homeState as? LoadState.Content)?.value?.containsUndelimitedFields == true
-    val visibleNotice = globalNotice(notice, showDiscovery, route, WindowInsets.isImeVisible)
-    val noticeRegion: @Composable () -> Unit = {
-        if (visibleNotice != null) {
-            key(visibleNotice.id) {
-                when (visibleNotice) {
-                    is GlobalNotice.Update -> {
-                        UpdateNoticeBanner(
-                            notice = visibleNotice.notice,
-                            onOpenUpdates = { navigator.openUpdates() },
-                            onDismiss = noticeUi?.onDismiss ?: {},
-                        )
-                    }
-
-                    GlobalNotice.Boundary -> {
-                        BoundaryDiscoveryNotice(discovery) { navigator.selectPrimary(AgroDestination.Fields) }
-                    }
-                }
-            }
+    val noticeState = (noticeUi?.notice ?: emptyNotice).collectAsStateWithLifecycle()
+    val showDiscoveryState = rememberUpdatedState(showDiscovery)
+    val imeVisibleState = rememberUpdatedState(WindowInsets.isImeVisible)
+    val discoveryState = rememberUpdatedState(discovery)
+    val dismissState = rememberUpdatedState(noticeUi?.onDismiss ?: {})
+    val noticeHost =
+        remember(navigator) {
+            GlobalNoticeHost(
+                visibleNotice = { which ->
+                    globalNotice(noticeState.value, showDiscoveryState.value, which, imeVisibleState.value)
+                },
+                discovery = discoveryState,
+                onOpenUpdates = { navigator.openUpdates() },
+                onOpenFields = { navigator.selectPrimary(AgroDestination.Fields) },
+                onDismiss = dismissState,
+            )
         }
-    }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
-            CompositionLocalProvider(LocalGlobalNotice provides noticeRegion) {
+            CompositionLocalProvider(LocalGlobalNoticeHost provides noticeHost) {
                 AgroDrawer(route, onSelect = { navigator.selectPrimary(it) }) {
-                    if (visibleNotice != null && primaryDestinations.any { it.destination.route == route }) {
-                        Box(Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs)) {
-                            noticeRegion()
-                        }
-                    }
                     AgroNavHost(
                         repository,
                         rainfallRepository,
@@ -181,7 +171,8 @@ fun AgroApp(
     }
 }
 
-@Suppress("LongParameterList") // Pass shared state and platform callbacks without adding a navigation owner.
+// Shared state and platform callbacks without a navigation owner; destination registration stays together.
+@Suppress("LongParameterList", "LongMethod")
 @Composable
 private fun ColumnScope.AgroNavHost(
     repository: FieldRepository,
@@ -204,40 +195,48 @@ private fun ColumnScope.AgroNavHost(
         predictivePopExitTransition = { ExitTransition.None },
     ) {
         composable(AgroDestination.Inicio.route) { entry ->
-            val savedFieldName by
-                entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
-            HomeScreen(
-                home,
-                onAddField = { navigator.navigate(AgroDestination.Inicio, AgroDestination.NewField) },
-                onOpenFields = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields) },
-                savedFieldName = savedFieldName,
-                onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
-            )
+            AgroDestinationPage(AgroDestination.Inicio) {
+                val savedFieldName by
+                    entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
+                HomeScreen(
+                    home,
+                    onAddField = { navigator.navigate(AgroDestination.Inicio, AgroDestination.NewField) },
+                    onOpenFields = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields) },
+                    savedFieldName = savedFieldName,
+                    onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
+                )
+            }
         }
         composable(AgroDestination.Settings.route) {
-            SettingsScreen { navigator.navigate(AgroDestination.Settings, AgroDestination.Updates) }
+            AgroDestinationPage(AgroDestination.Settings) {
+                SettingsScreen { navigator.navigate(AgroDestination.Settings, AgroDestination.Updates) }
+            }
         }
         composable(AgroDestination.Updates.route) {
-            UpdatesScreen(
-                viewModel { createUpdates() },
-                onBack = { navigator.back(AgroDestination.Updates) },
-                notificationOptIn = notificationOptIn,
-            )
+            AgroDestinationPage(AgroDestination.Updates) {
+                UpdatesScreen(
+                    viewModel { createUpdates() },
+                    onBack = { navigator.back(AgroDestination.Updates) },
+                    notificationOptIn = notificationOptIn,
+                )
+            }
         }
         composable(AgroDestination.Fields.route) { entry ->
-            val savedFieldName by
-                entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
-            FieldsScreen(
-                viewModel { FieldsViewModel(repository) },
-                onBack = { navigator.back(AgroDestination.Fields) },
-                onAddField = { navigator.navigate(AgroDestination.Fields, AgroDestination.NewField) },
-                onOpenField = { id ->
-                    navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(id))
-                },
-                savedFieldName = savedFieldName,
-                onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
-                showHeader = false,
-            )
+            AgroDestinationPage(AgroDestination.Fields) {
+                val savedFieldName by
+                    entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
+                FieldsScreen(
+                    viewModel { FieldsViewModel(repository) },
+                    onBack = { navigator.back(AgroDestination.Fields) },
+                    onAddField = { navigator.navigate(AgroDestination.Fields, AgroDestination.NewField) },
+                    onOpenField = { id ->
+                        navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(id))
+                    },
+                    savedFieldName = savedFieldName,
+                    onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
+                    showHeader = false,
+                )
+            }
         }
         newFieldDestination(repository, navigator)
         formBoundaryDestination(repository, navigator, navController)
@@ -247,8 +246,13 @@ private fun ColumnScope.AgroNavHost(
 }
 
 @Composable
-private fun SettingsScreen(onOpenUpdates: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md)) {
+internal fun SettingsScreen(onOpenUpdates: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+            .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
+    ) {
         Row(
             modifier =
                 Modifier
@@ -290,20 +294,22 @@ private fun NavGraphBuilder.newFieldDestination(
     navigator: AgroNavigator,
 ) {
     composable(AgroDestination.NewField.route) { entry ->
-        val viewModel = viewModel { FieldFormViewModel(repository, createSavedStateHandle()) }
-        ApplyBoundaryResult(entry, viewModel)
-        FieldFormScreen(
-            stringResource(R.string.new_field_title),
-            viewModel,
-            onExit = { navigator.back(AgroDestination.NewField) },
-            onSaved = { name -> navigator.backWithResult(AgroDestination.NewField, name) },
-            onEditBoundary = {
-                entry.savedStateHandle[FIELD_FORM_BOUNDARY_KEY] =
-                    viewModel.uiState.value.boundary
-                        .encodedVertices()
-                navigator.navigate(AgroDestination.NewField, AgroDestination.NewFieldBoundary)
-            },
-        )
+        AgroDestinationPage(AgroDestination.NewField) {
+            val viewModel = viewModel { FieldFormViewModel(repository, createSavedStateHandle()) }
+            ApplyBoundaryResult(entry, viewModel)
+            FieldFormScreen(
+                stringResource(R.string.new_field_title),
+                viewModel,
+                onExit = { navigator.back(AgroDestination.NewField) },
+                onSaved = { name -> navigator.backWithResult(AgroDestination.NewField, name) },
+                onEditBoundary = {
+                    entry.savedStateHandle[FIELD_FORM_BOUNDARY_KEY] =
+                        viewModel.uiState.value.boundary
+                            .encodedVertices()
+                    navigator.navigate(AgroDestination.NewField, AgroDestination.NewFieldBoundary)
+                },
+            )
+        }
     }
 }
 
@@ -313,7 +319,9 @@ private fun NavGraphBuilder.formBoundaryDestination(
     navController: NavHostController,
 ) {
     composable(AgroDestination.NewFieldBoundary.route) {
-        FormBoundaryEditor(repository, navigator, navController, AgroDestination.NewFieldBoundary)
+        AgroDestinationPage(AgroDestination.NewFieldBoundary) {
+            FormBoundaryEditor(repository, navigator, navController, AgroDestination.NewFieldBoundary)
+        }
     }
     composable(
         AgroDestination.EditFieldBoundary.route,
@@ -323,7 +331,9 @@ private fun NavGraphBuilder.formBoundaryDestination(
         if (fieldId == null) {
             LaunchedEffect(Unit) { navigator.back(AgroDestination.EditFieldBoundary) }
         } else {
-            FormBoundaryEditor(repository, navigator, navController, AgroDestination.EditFieldBoundary)
+            AgroDestinationPage(AgroDestination.EditFieldBoundary) {
+                FormBoundaryEditor(repository, navigator, navController, AgroDestination.EditFieldBoundary)
+            }
         }
     }
 }
@@ -378,7 +388,10 @@ internal class AgroNavigator(
         val routes = primaryDestinations.map { it.destination.route }
         if (activeRoute !in routes || to.route !in routes || activeRoute == to.route) return false
         navController.navigate(to.route) {
-            popUpTo(AgroDestination.Inicio.route)
+            // Returning to Inicio replaces the root entry so NavHost treats it as a forward
+            // transition: with launchSingleTop after a pop it keeps the outgoing destination above
+            // the new root for the transition frames.
+            popUpTo(AgroDestination.Inicio.route) { inclusive = to == AgroDestination.Inicio }
             launchSingleTop = true
         }
         return true
@@ -451,6 +464,7 @@ internal class AgroNavigator(
     private fun isActive(from: AgroDestination): Boolean = navController.currentDestination?.route == from.route
 }
 
+@Suppress("LongMethod") // Destination registration stays together with its route arguments and guards.
 private fun NavGraphBuilder.fieldDestinations(
     repository: FieldRepository,
     navigator: AgroNavigator,
@@ -463,24 +477,26 @@ private fun NavGraphBuilder.fieldDestinations(
         if (fieldId == null) {
             LaunchedEffect(Unit) { navigator.back(AgroDestination.FieldDetail) }
         } else {
-            val savedFieldName by
-                entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
-            FieldDetailScreen(
-                viewModel { FieldDetailViewModel(repository, fieldId) },
-                onBack = { navigator.back(AgroDestination.FieldDetail) },
-                onEdit = {
-                    navigator.navigate(AgroDestination.FieldDetail, AgroDestination.EditField.withFieldId(fieldId))
-                },
-                savedFieldName = savedFieldName,
-                onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
-                onEditBoundary = {
-                    navigator.navigate(
-                        AgroDestination.FieldDetail,
-                        AgroDestination.FieldBoundary.withFieldId(fieldId),
-                    )
-                },
-                onOpenRainfall = { openFieldRainfall(navigator, fieldId) },
-            )
+            AgroDestinationPage(AgroDestination.FieldDetail) {
+                val savedFieldName by
+                    entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
+                FieldDetailScreen(
+                    viewModel { FieldDetailViewModel(repository, fieldId) },
+                    onBack = { navigator.back(AgroDestination.FieldDetail) },
+                    onEdit = {
+                        navigator.navigate(AgroDestination.FieldDetail, AgroDestination.EditField.withFieldId(fieldId))
+                    },
+                    savedFieldName = savedFieldName,
+                    onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
+                    onEditBoundary = {
+                        navigator.navigate(
+                            AgroDestination.FieldDetail,
+                            AgroDestination.FieldBoundary.withFieldId(fieldId),
+                        )
+                    },
+                    onOpenRainfall = { openFieldRainfall(navigator, fieldId) },
+                )
+            }
         }
     }
     composable(
@@ -491,24 +507,26 @@ private fun NavGraphBuilder.fieldDestinations(
         if (fieldId == null) {
             LaunchedEffect(Unit) { navigator.back(AgroDestination.EditField) }
         } else {
-            val viewModel =
-                viewModel { FieldFormViewModel(repository, createSavedStateHandle(), fieldId) }
-            ApplyBoundaryResult(entry, viewModel)
-            FieldFormScreen(
-                stringResource(R.string.edit_field_title),
-                viewModel,
-                onExit = { navigator.back(AgroDestination.EditField) },
-                onSaved = { name -> navigator.backWithResult(AgroDestination.EditField, name) },
-                onEditBoundary = {
-                    entry.savedStateHandle[FIELD_FORM_BOUNDARY_KEY] =
-                        viewModel.uiState.value.boundary
-                            .encodedVertices()
-                    navigator.navigate(
-                        AgroDestination.EditField,
-                        AgroDestination.EditFieldBoundary.withFieldId(fieldId),
-                    )
-                },
-            )
+            AgroDestinationPage(AgroDestination.EditField) {
+                val viewModel =
+                    viewModel { FieldFormViewModel(repository, createSavedStateHandle(), fieldId) }
+                ApplyBoundaryResult(entry, viewModel)
+                FieldFormScreen(
+                    stringResource(R.string.edit_field_title),
+                    viewModel,
+                    onExit = { navigator.back(AgroDestination.EditField) },
+                    onSaved = { name -> navigator.backWithResult(AgroDestination.EditField, name) },
+                    onEditBoundary = {
+                        entry.savedStateHandle[FIELD_FORM_BOUNDARY_KEY] =
+                            viewModel.uiState.value.boundary
+                                .encodedVertices()
+                        navigator.navigate(
+                            AgroDestination.EditField,
+                            AgroDestination.EditFieldBoundary.withFieldId(fieldId),
+                        )
+                    },
+                )
+            }
         }
     }
     fieldBoundaryDestination(repository, navigator)
@@ -526,11 +544,13 @@ private fun NavGraphBuilder.fieldBoundaryDestination(
         if (fieldId == null) {
             LaunchedEffect(Unit) { navigator.back(AgroDestination.FieldBoundary) }
         } else {
-            FieldBoundaryEditorScreen(
-                viewModel { FieldBoundaryEditorViewModel(repository, createSavedStateHandle(), fieldId) },
-                onExit = { navigator.back(AgroDestination.FieldBoundary) },
-                onSaved = { navigator.back(AgroDestination.FieldBoundary) },
-            )
+            AgroDestinationPage(AgroDestination.FieldBoundary) {
+                FieldBoundaryEditorScreen(
+                    viewModel { FieldBoundaryEditorViewModel(repository, createSavedStateHandle(), fieldId) },
+                    onExit = { navigator.back(AgroDestination.FieldBoundary) },
+                    onSaved = { navigator.back(AgroDestination.FieldBoundary) },
+                )
+            }
         }
     }
 }

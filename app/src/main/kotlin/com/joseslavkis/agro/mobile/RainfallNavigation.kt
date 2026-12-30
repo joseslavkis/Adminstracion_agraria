@@ -37,7 +37,9 @@ internal fun NavGraphBuilder.rainfallDestinations(
     navigator: AgroNavigator,
 ) {
     composable(AgroDestination.Rainfall.route) { entry ->
-        RainfallQueryDestination(entry, AgroDestination.Rainfall, fields, rainfall, navigator)
+        AgroDestinationPage(AgroDestination.Rainfall) {
+            RainfallQueryDestination(entry, AgroDestination.Rainfall, fields, rainfall, navigator)
+        }
     }
     composable(
         AgroDestination.FieldRainfall.route,
@@ -46,7 +48,9 @@ internal fun NavGraphBuilder.rainfallDestinations(
         if (entry.fieldId() == null) {
             LaunchedEffect(Unit) { navigator.back(AgroDestination.FieldRainfall) }
         } else {
-            RainfallQueryDestination(entry, AgroDestination.FieldRainfall, fields, rainfall, navigator)
+            AgroDestinationPage(AgroDestination.FieldRainfall) {
+                RainfallQueryDestination(entry, AgroDestination.FieldRainfall, fields, rainfall, navigator)
+            }
         }
     }
     composable(
@@ -60,27 +64,31 @@ internal fun NavGraphBuilder.rainfallDestinations(
                 },
             ),
     ) { entry ->
-        RainfallEntryDestination(
-            fields,
-            rainfall,
-            navigator,
-            AgroDestination.RainfallForm,
-            parseRainfallSelection(entry.arguments?.getString(FIELD_ID_ARG)),
-            editId = null,
-        )
+        AgroDestinationPage(AgroDestination.RainfallForm) {
+            RainfallEntryDestination(
+                fields,
+                rainfall,
+                navigator,
+                AgroDestination.RainfallForm,
+                parseRainfallSelection(entry.arguments?.getString(FIELD_ID_ARG)),
+                editId = null,
+            )
+        }
     }
     composable(
         AgroDestination.RainfallFormScope.route,
         arguments = listOf(navArgument(SELECTION_ARG) { type = NavType.StringType }),
     ) { entry ->
-        RainfallEntryDestination(
-            fields,
-            rainfall,
-            navigator,
-            AgroDestination.RainfallFormScope,
-            parseRainfallScope(entry.arguments?.getString(SELECTION_ARG)),
-            editId = null,
-        )
+        AgroDestinationPage(AgroDestination.RainfallFormScope) {
+            RainfallEntryDestination(
+                fields,
+                rainfall,
+                navigator,
+                AgroDestination.RainfallFormScope,
+                parseRainfallScope(entry.arguments?.getString(SELECTION_ARG)),
+                editId = null,
+            )
+        }
     }
     composable(
         AgroDestination.RainfallEdit.route,
@@ -90,14 +98,16 @@ internal fun NavGraphBuilder.rainfallDestinations(
         if (id == null) {
             LaunchedEffect(Unit) { navigator.back(AgroDestination.RainfallEdit) }
         } else {
-            RainfallEntryDestination(
-                fields,
-                rainfall,
-                navigator,
-                AgroDestination.RainfallEdit,
-                RainfallFieldFilter.AllFields,
-                editId = id,
-            )
+            AgroDestinationPage(AgroDestination.RainfallEdit) {
+                RainfallEntryDestination(
+                    fields,
+                    rainfall,
+                    navigator,
+                    AgroDestination.RainfallEdit,
+                    RainfallFieldFilter.AllFields,
+                    editId = id,
+                )
+            }
         }
     }
 }
