@@ -699,6 +699,12 @@ private fun MapLibreMap.boundaryScreenPoint(point: GeoPoint): BoundaryScreenPoin
         .toScreenLocation(LatLng(point.latitude, point.longitude))
         .let { BoundaryScreenPoint(it.x, it.y) }
 
+internal fun MapLibreMap.crosshairPoint(): GeoPoint? {
+    if (width <= 0f || height <= 0f) return null
+    val center = projection.fromScreenLocation(PointF(width / 2f, height / 2f))
+    return GeoPoint(center.latitude, center.longitude).takeIf(GeoPoint::isValidCoordinate)
+}
+
 internal fun fitBoundaryCamera(
     map: MapLibreMap,
     vertices: List<GeoPoint>,

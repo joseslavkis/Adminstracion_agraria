@@ -94,24 +94,36 @@ placeholder diferido de 250 ms y los estados de campo inexistente o error usan s
 
 La delimitación se abre desde `Perímetro` en `Nuevo campo`/`Editar campo` y desde el detalle, como destino dedicado
 `Delimitar campo`/`Editar perímetro`. El mapa ocupa la mayor parte de la pantalla; el encabezado es compacto, la
-medición permanece visible sobre el mapa y la acción principal queda fija al pie (`Cerrar perímetro`, `Usar este
-perímetro` en un alta o `Guardar perímetro` en un campo existente). La superficie geodésica, el perímetro y los puntos
-se actualizan durante el gesto como medición provisional; una geometría pendiente o inválida no se puede confirmar. El
-aviso de medición orientativa permanece visible.
+medición permanece visible sobre el mapa y la acción principal queda fija al pie. Mientras el perímetro está abierto se
+muestran `Agregar punto` (tonal, con icono de suma) y `Cerrar perímetro` (primario) en una fila, o apilados si el
+tamaño de texto accesible no permite una fila legible; al cerrar se reemplazan por `Usar este perímetro` en un alta o
+`Guardar perímetro` en un campo existente. La superficie geodésica, el perímetro y los puntos se actualizan durante el
+gesto como medición provisional; mientras está abierto se comunica `Superficie estimada al cerrar` y no se representa
+como perímetro definitivo. Una geometría pendiente o inválida no se puede cerrar ni confirmar. El aviso de medición
+orientativa permanece visible.
 
-La interacción directa reemplaza los cuatro modos: tocar un vértice lo selecciona, arrastrarlo lo mueve y tocar un
-lado lo selecciona mostrando su punto medio virtual. Arrastrar ese manejador lo promueve a un vértice real y muestra
-los manejadores de los segmentos resultantes, sin agregar puntos al solo tocar un lado; el segmento de cierre
-participa igual. Los vértices y manejadores se dibujan con contorno oscuro y núcleo claro para contrastar sobre
-imágenes oscuras y terrenos claros. El arrastre conserva la identidad del punto hasta soltar o cancelar, y se cancela
-al aparecer un segundo dedo o por el sistema. El hit testing combina distancias en pantalla a vértices, manejadores y
-lados, prioriza vértices y manejadores, suprime manejadores demasiado cercanos, informa selecciones ambiguas y
-distingue toque de arrastre por el umbral del sistema. Un arrastre completo es una sola operación de deshacer.
+La interacción directa reemplaza los cuatro modos y es equivalente antes y después del cierre. Durante el dibujo, la
+mira central permanece visible sin capturar gestos y `Agregar punto` añade un vértice al final de la polilínea en la
+coordenada proyectada del centro real del mapa, conservando la cámara. Un toque sobre el terreno vacío solo limpia la
+selección; no agrega vértices. Tocar un vértice lo selecciona, arrastrarlo lo mueve conservando el desplazamiento del
+dedo y tocar un lado lo selecciona mostrando su punto medio virtual. Arrastrar ese manejador lo promueve a un vértice
+real y muestra los manejadores de los segmentos resultantes, sin agregar puntos al solo tocar un lado. La topología
+abierta expone N-1 segmentos: el segmento de cierre no se dibuja, selecciona ni recibe manejador hasta cerrar; al
+cerrar se incorporan el relleno y el cierre. Los vértices y manejadores se dibujan con contorno oscuro y núcleo claro
+para contrastar sobre imágenes oscuras y terrenos claros; durante el arrastre el contorno se muestra blanco si la
+geometría provisional es válida y rojo si es inválida, descontando resultados obsoletos por versión. El arrastre
+conserva la identidad del punto hasta soltar o cancelar, inicia la sesión solo después de superar el umbral del sistema
+y se cancela al aparecer un segundo dedo o por el sistema. El hit testing combina distancias en pantalla a vértices,
+manejadores y lados, prioriza vértices y manejadores, suprime manejadores demasiado cercanos, informa selecciones
+ambiguas y distingue toque de arrastre por el umbral del sistema. Un arrastre completo es una sola operación de
+deshacer.
 
-Los controles flotantes sobre el mapa son `Capas`, `Centrar` y `Deshacer`. El menú `Más` reúne las herramientas
-secundarias y de accesibilidad: `Mira de precisión` con `Agregar punto en la mira` y `Mover a la mira`, `Ir a
-coordenadas`, la lista de vértices, `Importar KML o GeoJSON`, y `Limpiar perímetro` o `Eliminar perímetro`; con un
-vértice seleccionado aparecen `Editar coordenadas` y `Eliminar vértice`. El selector `Mapa de fondo` ofrece satélite
+Los controles flotantes sobre el mapa son `Capas`, `Centrar`, `Deshacer` y `Más`. El menú `Más` reúne las herramientas
+secundarias y de accesibilidad: `Mira de precisión` (alternable solo con el perímetro cerrado), `Ir a coordenadas`, la
+lista de vértices, `Importar KML o GeoJSON`, y `Limpiar perímetro` o `Eliminar perímetro`. Con un vértice seleccionado
+aparecen `Editar coordenadas`, `Mover a la mira` cuando la mira está visible y `Eliminar vértice`, como alternativa
+accesible al arrastre. La pista contextual prioriza el arrastre, el vértice o el lado seleccionado sobre las
+instrucciones de agregar puntos. El selector `Mapa de fondo` ofrece satélite
 híbrido de Google como capa predeterminada, OpenStreetMap y sin mapa de fondo; cambiar de capa conserva cámara, zoom,
 selección, historial y borrador. La atribución `Imágenes © Google` o `Mapa © OpenStreetMap` permanece visible (la
 última enlaza a su licencia). Sin conexión se omite la capa raster, se muestra un aviso discreto que distingue la falta
