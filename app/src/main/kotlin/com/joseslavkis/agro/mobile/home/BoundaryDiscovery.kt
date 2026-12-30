@@ -28,7 +28,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val DISCOVERY_PREFERENCES = "feature_discovery"
-private const val BOUNDARY_FEATURE_ID = "field_boundary_satellite"
+internal const val BOUNDARY_FEATURE_ID = "field_boundary_satellite"
 
 internal class BoundaryDiscovery(
     context: Context,
@@ -51,8 +51,15 @@ internal class BoundaryDiscovery(
         }
 }
 
+internal class BoundaryDiscoveryState(
+    val visible: Boolean,
+    val saving: Boolean,
+    val failed: Boolean,
+    val acknowledge: (() -> Unit) -> Unit,
+)
+
 @Composable
-internal fun BoundaryDiscoveryNotice(onOpenFields: () -> Unit) {
+internal fun rememberBoundaryDiscovery(): BoundaryDiscoveryState {
     val context = LocalContext.current
     val discovery = remember(context) { BoundaryDiscovery(context) }
     val scope = rememberCoroutineScope()
@@ -60,9 +67,8 @@ internal fun BoundaryDiscoveryNotice(onOpenFields: () -> Unit) {
     var saving by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(discovery) { visible = !discovery.isAcknowledged() }
-    if (!visible) return
 
-    fun acknowledge(openFields: Boolean) {
+    fun acknowledge(onSaved: () -> Unit) {
         if (saving) return
         saving = true
         failed = false
@@ -72,17 +78,24 @@ internal fun BoundaryDiscoveryNotice(onOpenFields: () -> Unit) {
             failed = !stored
             if (stored) {
                 visible = false
-                if (openFields) onOpenFields()
+                onSaved()
             }
         }
     }
+    return BoundaryDiscoveryState(visible, saving, failed, ::acknowledge)
+}
 
+@Composable
+internal fun BoundaryDiscoveryNotice(
+    discovery: BoundaryDiscoveryState,
+    onOpenFields: () -> Unit,
+) {
     AgroNoticeCard(
         title = stringResource(R.string.boundary_discovery_title),
         body = stringResource(R.string.boundary_discovery_description),
         icon = AgroIcons.Map,
     ) {
-        if (failed) {
+        if (discovery.failed) {
             Text(
                 stringResource(R.string.boundary_discovery_acknowledgment_error),
                 color = MaterialTheme.colorScheme.error,
@@ -92,13 +105,13 @@ internal fun BoundaryDiscoveryNotice(onOpenFields: () -> Unit) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(AgroSpacing.sm)) {
             AgroTonalButton(
                 stringResource(R.string.boundary_discovery_open_fields),
-                { acknowledge(true) },
-                enabled = !saving,
+                { discovery.acknowledge(onOpenFields) },
+                enabled = !discovery.saving,
             )
             AgroTextButton(
                 stringResource(R.string.boundary_discovery_dismiss),
-                { acknowledge(false) },
-                enabled = !saving,
+                { discovery.acknowledge {} },
+                enabled = !discovery.saving,
             )
         }
     }

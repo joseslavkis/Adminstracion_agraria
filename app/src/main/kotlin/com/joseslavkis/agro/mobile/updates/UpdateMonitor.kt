@@ -1,5 +1,6 @@
 package com.joseslavkis.agro.mobile.updates
 
+import com.joseslavkis.agro.mobile.core.domain.updates.InstalledApp
 import com.joseslavkis.agro.mobile.core.domain.updates.ReleaseFailure
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateChannel
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateCheck
@@ -168,7 +169,7 @@ class UpdateMonitor internal constructor(
     ): UpdateCheckAttempt.Completed {
         val previous = _status.value
         _status.value = UpdateStatus.Checking
-        val result =
+        val response =
             try {
                 service.check(installed.app, UpdateChannel.STABLE)
             } catch (cancelled: CancellationException) {
@@ -178,6 +179,7 @@ class UpdateMonitor internal constructor(
             } catch (_: Exception) {
                 UpdateCheck.Unavailable(ReleaseFailure.UNAVAILABLE)
             }
+        val result = retainNewerOffer(response, plan.record.availableUpdate, installed.app)
         return try {
             val record = UpdateCheckPolicy.recordResult(plan.record, result, clock.instant(), plan.automatic)
             if (!persist(record)) {
@@ -215,6 +217,16 @@ class UpdateMonitor internal constructor(
         _notice.value = offer
         onOfferChanged(offer)
     }
+}
+
+private fun retainNewerOffer(
+    response: UpdateCheck,
+    previousOffer: UpdateMetadata?,
+    installed: InstalledApp,
+): UpdateCheck {
+    if (response !is UpdateCheck.Available) return response
+    val newer = previousOffer?.validFor(installed)?.takeIf { it.versionCode > response.metadata.versionCode }
+    return newer?.let { UpdateCheck.Available(it) } ?: response
 }
 
 private fun updateNotice(

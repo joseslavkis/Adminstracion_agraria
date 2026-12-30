@@ -106,6 +106,7 @@ fun FieldsScreen(
     modifier: Modifier = Modifier,
     savedFieldName: String? = null,
     onSavedFieldShown: () -> Unit = {},
+    showHeader: Boolean = true,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val scheme = MaterialTheme.colorScheme
@@ -124,7 +125,7 @@ fun FieldsScreen(
             contentPadding = PaddingValues(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
             verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
         ) {
-            fieldsContent(state, onBack, onOpenField)
+            fieldsContent(state, onBack, onOpenField, showHeader)
         }
     }
 }
@@ -147,13 +148,16 @@ private fun LazyListScope.fieldsContent(
     state: LoadState<List<FieldListItem>>,
     onBack: () -> Unit,
     onOpenField: (FieldId) -> Unit,
+    showHeader: Boolean,
 ) {
-    item {
-        AgroScreenHeader(
-            title = stringResource(R.string.fields_title),
-            onBack = onBack,
-            backLabel = stringResource(R.string.action_back),
-        )
+    if (showHeader) {
+        item {
+            AgroScreenHeader(
+                title = stringResource(R.string.fields_title),
+                onBack = onBack,
+                backLabel = stringResource(R.string.action_back),
+            )
+        }
     }
     when (state) {
         LoadState.Loading -> {

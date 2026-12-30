@@ -5,23 +5,34 @@ package com.joseslavkis.agro.mobile
 import android.net.Uri
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -35,6 +46,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
@@ -50,8 +62,10 @@ import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
 import com.joseslavkis.agro.mobile.fields.boundaryFromEncoded
 import com.joseslavkis.agro.mobile.fields.encodedVertices
+import com.joseslavkis.agro.mobile.home.BoundaryDiscoveryNotice
 import com.joseslavkis.agro.mobile.home.HomeScreen
 import com.joseslavkis.agro.mobile.home.HomeViewModel
+import com.joseslavkis.agro.mobile.home.rememberBoundaryDiscovery
 import com.joseslavkis.agro.mobile.updates.NotificationOptInState
 import com.joseslavkis.agro.mobile.updates.UpdateNotice
 import com.joseslavkis.agro.mobile.updates.UpdateNoticeBanner
@@ -61,7 +75,7 @@ import com.joseslavkis.agro.mobile.updates.UpdatesViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-private const val FIELD_ID_ARG = "fieldId"
+internal const val FIELD_ID_ARG = "fieldId"
 private const val SAVED_FIELD_KEY = "savedFieldName"
 private const val BOUNDARY_RESULT_KEY = "boundaryResult"
 private val emptyNotice: StateFlow<UpdateNotice?> = MutableStateFlow(null)
@@ -77,13 +91,21 @@ enum class AgroDestination(
     EditField("campos/{$FIELD_ID_ARG}/editar"),
     EditFieldBoundary("campos/{$FIELD_ID_ARG}/editar/perimetro"),
     FieldBoundary("campos/{$FIELD_ID_ARG}/perimetro"),
+    Settings("configuracion"),
     Updates("actualizaciones"),
     ;
 
     fun withFieldId(id: FieldId): String = route.replace("{$FIELD_ID_ARG}", Uri.encode(id.value))
 }
 
+internal data class PrimaryDestination(
+    val destination: AgroDestination,
+    val label: Int,
+    val icon: Int,
+)
+
 @OptIn(ExperimentalLayoutApi::class)
+@Suppress("LongParameterList") // Explicit repositories and Android update entry points.
 @Composable
 fun AgroApp(
     repository: FieldRepository,
@@ -97,41 +119,63 @@ fun AgroApp(
     OpenUpdatesEffect(openUpdatesRequests, navigator)
     val notice by (noticeUi?.notice ?: emptyNotice).collectAsStateWithLifecycle()
     val entry by navController.currentBackStackEntryAsState()
-    val visibleNotice = visibleUpdateNotice(notice, entry?.destination?.route, WindowInsets.isImeVisible)
+    val route = entry?.destination?.route
+    val home = viewModel { HomeViewModel(repository) }
+    val homeState by home.uiState.collectAsStateWithLifecycle()
+    val discovery = rememberBoundaryDiscovery()
+    val showDiscovery = discovery.visible && (homeState as? LoadState.Content)?.value?.containsUndelimitedFields == true
+    val visibleNotice = globalNotice(notice, showDiscovery, route, WindowInsets.isImeVisible)
+    val noticeRegion: @Composable () -> Unit = {
+        if (visibleNotice != null) {
+            key(visibleNotice.id) {
+                when (visibleNotice) {
+                    is GlobalNotice.Update -> {
+                        UpdateNoticeBanner(
+                            notice = visibleNotice.notice,
+                            onOpenUpdates = { navigator.openUpdates() },
+                            onDismiss = noticeUi?.onDismiss ?: {},
+                        )
+                    }
+
+                    GlobalNotice.Boundary -> {
+                        BoundaryDiscoveryNotice(discovery) { navigator.selectPrimary(AgroDestination.Fields) }
+                    }
+                }
+            }
+        }
+    }
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
         contentWindowInsets = WindowInsets.safeDrawing,
     ) { innerPadding ->
-        Column(Modifier.fillMaxSize().padding(innerPadding)) {
-            visibleNotice?.let { current ->
-                UpdateNoticeBanner(
-                    notice = current,
-                    onOpenUpdates = { navigator.openUpdates() },
-                    onDismiss = noticeUi?.onDismiss ?: {},
-                    modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
-                )
+        Box(Modifier.fillMaxSize().padding(innerPadding)) {
+            CompositionLocalProvider(LocalGlobalNotice provides noticeRegion) {
+                AgroDrawer(route, onSelect = { navigator.selectPrimary(it) }) {
+                    if (visibleNotice != null && primaryDestinations.any { it.destination.route == route }) {
+                        Box(Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs)) {
+                            noticeRegion()
+                        }
+                    }
+                    AgroNavHost(
+                        repository,
+                        home,
+                        createUpdates,
+                        navController,
+                        navigator,
+                        notificationOptIn,
+                    )
+                }
             }
-            AgroNavHost(
-                repository = repository,
-                createUpdates = createUpdates,
-                navController = navController,
-                navigator = navigator,
-                notificationOptIn = notificationOptIn,
-            )
         }
     }
 }
 
-internal fun visibleUpdateNotice(
-    notice: UpdateNotice?,
-    route: String?,
-    imeVisible: Boolean,
-): UpdateNotice? = notice?.takeIf { route != AgroDestination.Updates.route && !imeVisible }
-
+@Suppress("LongParameterList") // Pass shared state and platform callbacks without adding a navigation owner.
 @Composable
 private fun ColumnScope.AgroNavHost(
     repository: FieldRepository,
+    home: HomeViewModel,
     createUpdates: () -> UpdatesViewModel,
     navController: NavHostController,
     navigator: AgroNavigator,
@@ -152,13 +196,15 @@ private fun ColumnScope.AgroNavHost(
             val savedFieldName by
                 entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
             HomeScreen(
-                viewModel { HomeViewModel(repository) },
+                home,
                 onAddField = { navigator.navigate(AgroDestination.Inicio, AgroDestination.NewField) },
                 onOpenFields = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields) },
-                onOpenUpdates = { navigator.navigate(AgroDestination.Inicio, AgroDestination.Updates) },
                 savedFieldName = savedFieldName,
                 onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
             )
+        }
+        composable(AgroDestination.Settings.route) {
+            SettingsScreen { navigator.navigate(AgroDestination.Settings, AgroDestination.Updates) }
         }
         composable(AgroDestination.Updates.route) {
             UpdatesScreen(
@@ -179,11 +225,34 @@ private fun ColumnScope.AgroNavHost(
                 },
                 savedFieldName = savedFieldName,
                 onSavedFieldShown = { entry.savedStateHandle[SAVED_FIELD_KEY] = null },
+                showHeader = false,
             )
         }
         newFieldDestination(repository, navigator)
         formBoundaryDestination(repository, navigator, navController)
         fieldDestinations(repository, navigator)
+    }
+}
+
+@Composable
+private fun SettingsScreen(onOpenUpdates: () -> Unit) {
+    Column(Modifier.fillMaxSize().padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md)) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = AgroSpacing.primaryControlHeight)
+                    .clickable(role = Role.Button, onClick = onOpenUpdates)
+                    .padding(vertical = AgroSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(AgroIcons.Refresh), contentDescription = null)
+            Column(Modifier.weight(1f).padding(horizontal = AgroSpacing.md)) {
+                Text(stringResource(R.string.updates_title), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.settings_updates_summary), style = MaterialTheme.typography.bodyMedium)
+            }
+            Icon(painterResource(AgroIcons.ChevronRight), contentDescription = null)
+        }
     }
 }
 
@@ -292,6 +361,17 @@ private fun OpenUpdatesEffect(
 internal class AgroNavigator(
     private val navController: NavController,
 ) {
+    fun selectPrimary(to: AgroDestination): Boolean {
+        val activeRoute = navController.currentDestination?.route
+        val routes = primaryDestinations.map { it.destination.route }
+        if (activeRoute !in routes || to.route !in routes || activeRoute == to.route) return false
+        navController.navigate(to.route) {
+            popUpTo(AgroDestination.Inicio.route)
+            launchSingleTop = true
+        }
+        return true
+    }
+
     fun navigate(
         from: AgroDestination,
         to: AgroDestination,

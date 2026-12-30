@@ -28,6 +28,36 @@ import kotlin.test.assertTrue
 @Config(sdk = [34])
 class AgroNavigatorTest {
     @Test
+    fun selectingPrimaryDestinationsKeepsHomeAsTheOnlyRootAndCannotDiscardAnEditor() {
+        val (controller, navigator) = buildNavigator()
+        assertTrue(navigator.selectPrimary(AgroDestination.Fields))
+        assertFalse(navigator.selectPrimary(AgroDestination.Fields))
+        assertTrue(navigator.selectPrimary(AgroDestination.Settings))
+        assertEquals(2, controller.stackSize())
+        assertTrue(navigator.navigate(AgroDestination.Settings, AgroDestination.Updates))
+        assertFalse(navigator.selectPrimary(AgroDestination.Inicio))
+        assertTrue(navigator.back(AgroDestination.Updates))
+        assertEquals(AgroDestination.Settings.route, controller.currentRoute())
+        assertTrue(navigator.selectPrimary(AgroDestination.Inicio))
+        assertEquals(1, controller.stackSize())
+        assertFalse(navigator.selectPrimary(AgroDestination.NewField))
+    }
+
+    @Test
+    fun updateWinsOverDiscoveryExceptInHiddenContexts() {
+        val notice = UpdateNotice("0.1.0", 2, testMetadata())
+        assertEquals("field_boundary_satellite", globalNotice(null, true, AgroDestination.Inicio.route, false)?.id)
+        assertEquals("update:3", globalNotice(notice, true, AgroDestination.Inicio.route, false)?.id)
+        assertEquals("update:3", globalNotice(notice, false, AgroDestination.Fields.route, false)?.id)
+        assertNull(globalNotice(null, true, AgroDestination.Fields.route, false))
+        assertNull(globalNotice(notice, true, AgroDestination.Updates.route, false))
+        assertNull(globalNotice(notice, true, AgroDestination.FieldBoundary.route, false))
+        assertNull(globalNotice(notice, true, AgroDestination.EditFieldBoundary.route, false))
+        assertNull(globalNotice(notice, true, AgroDestination.NewFieldBoundary.route, false))
+        assertNull(globalNotice(notice, true, AgroDestination.NewField.route, true))
+    }
+
+    @Test
     fun staleSourceCallbacksCannotNavigate() {
         val (navController, navigator) = buildNavigator()
         val fieldId = FieldId.generate()
@@ -308,10 +338,11 @@ class AgroNavigatorTest {
     fun updateNoticeIsHiddenOnUpdatesAndWhileTheKeyboardIsVisible() {
         val notice = UpdateNotice("0.1.0", 2, testMetadata())
 
-        assertEquals(notice, visibleUpdateNotice(notice, AgroDestination.Inicio.route, imeVisible = false))
-        assertNull(visibleUpdateNotice(notice, AgroDestination.Updates.route, imeVisible = false))
-        assertNull(visibleUpdateNotice(notice, AgroDestination.NewField.route, imeVisible = true))
-        assertNull(visibleUpdateNotice(null, AgroDestination.Inicio.route, imeVisible = false))
+        val fromHome = globalNotice(notice, false, AgroDestination.Inicio.route, imeVisible = false)
+        assertEquals(GlobalNotice.Update(notice), fromHome)
+        assertNull(globalNotice(notice, false, AgroDestination.Updates.route, imeVisible = false))
+        assertNull(globalNotice(notice, false, AgroDestination.NewField.route, imeVisible = true))
+        assertNull(globalNotice(null, false, AgroDestination.Inicio.route, imeVisible = false))
     }
 
     private fun buildNavigator(): Pair<NavController, AgroNavigator> {
@@ -337,6 +368,7 @@ class AgroNavigatorTest {
             AgroDestination.EditFieldBoundary,
             AgroDestination.FieldBoundary,
             AgroDestination.Updates,
+            AgroDestination.Settings,
         ).forEach { destination ->
             graph.addDestination(NavDestinationBuilder(testNavigator, destination.route).build())
         }

@@ -34,6 +34,32 @@ class UpdateMonitorTest {
     private val fixedClock = Clock.fixed(now, ZoneOffset.UTC)
 
     @Test
+    fun newerValidatedOfferSurvivesAnOlderStableResponseAndOfflineRestart() =
+        runTest {
+            val older = testMetadata(versionName = "1.9.0", versionCode = 3)
+            val newer = testMetadata(versionName = "1.10.0", versionCode = 4)
+            val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(older))))
+            val store = InMemoryUpdateCheckStore()
+            val monitor = monitorFor(source, store, fixedClock)
+
+            assertEquals(UpdateCheck.Available(older), monitor.check(automatic = false))
+            source.feed = ReleaseFeed.Published(listOf(testRelease(newer)))
+            assertEquals(UpdateCheck.Available(newer), monitor.check(automatic = false))
+            source.feed = ReleaseFeed.Published(listOf(testRelease(older)))
+            assertEquals(UpdateCheck.Available(newer), monitor.check(automatic = false))
+            assertEquals(UpdateStatus.Checked(UpdateCheck.Available(newer)), monitor.status.value)
+            assertEquals(newer, monitor.notice.value?.available)
+            assertEquals(newer, store.record.availableUpdate)
+
+            source.feed = ReleaseFeed.Failed(ReleaseFailure.OFFLINE)
+            val restarted = monitorFor(source, store, fixedClock)
+            assertTrue(restarted.restore())
+            assertEquals(UpdateCheck.Unavailable(ReleaseFailure.OFFLINE), restarted.check(automatic = false))
+            assertEquals(newer, restarted.notice.value?.available)
+            assertEquals(newer, store.record.availableUpdate)
+        }
+
+    @Test
     fun automaticCheckUsesStableChannelAndBuildsNoticeOnlyForNewerRelease() =
         runTest {
             val source = SuspendingReleaseSource(ReleaseFeed.Published(listOf(testRelease(testMetadata()))))
