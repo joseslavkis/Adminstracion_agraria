@@ -1,0 +1,69 @@
+package com.joseslavkis.agro.mobile.rainfall
+
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
+import com.joseslavkis.agro.mobile.core.domain.rainfall.FieldRainfallSummary
+import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallBucket
+import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallGranularity
+import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRange
+import java.math.BigInteger
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+
+internal data class RainfallChartModel(
+    val range: RainfallRange,
+    val granularity: RainfallGranularity,
+    val periodCount: Long,
+    val series: List<RainfallChartSeries>,
+    val maxTenths: BigInteger,
+) {
+    fun startOfPeriod(index: Long): LocalDate = granularity.unit().addTo(granularity.startOf(range.start), index)
+}
+
+internal data class RainfallChartSeries(
+    val fieldId: FieldId,
+    val entries: Map<Long, RainfallChartEntry>,
+)
+
+internal data class RainfallChartEntry(
+    val tenths: BigInteger,
+    val fraction: Float,
+)
+
+internal fun prepareRainfallChart(
+    range: RainfallRange,
+    granularity: RainfallGranularity,
+    summaries: List<FieldRainfallSummary>,
+    accumulated: Boolean,
+): RainfallChartModel {
+    val unit = granularity.unit()
+    val first = granularity.startOf(range.start)
+    val last = granularity.startOf(range.endInclusive)
+    val peak =
+        summaries
+            .asSequence()
+            .flatMap { it.buckets.asSequence() }
+            .maxOfOrNull { it.value(accumulated) }
+            ?: BigInteger.ZERO
+    val divisor = peak.toDouble().coerceAtLeast(1.0)
+    val series =
+        summaries.map { summary ->
+            val entries =
+                summary.buckets.associate { bucket ->
+                    val index = unit.between(first, bucket.start)
+                    val amount = bucket.value(accumulated)
+                    index to RainfallChartEntry(amount, (amount.toDouble() / divisor).toFloat())
+                }
+            RainfallChartSeries(summary.fieldId, entries)
+        }
+    return RainfallChartModel(range, granularity, unit.between(first, last) + 1, series, peak)
+}
+
+private fun RainfallBucket.value(accumulated: Boolean): BigInteger = if (accumulated) cumulativeTenths else tenths
+
+private fun RainfallGranularity.unit(): ChronoUnit =
+    when (this) {
+        RainfallGranularity.DAY -> ChronoUnit.DAYS
+        RainfallGranularity.WEEK -> ChronoUnit.WEEKS
+        RainfallGranularity.MONTH -> ChronoUnit.MONTHS
+        RainfallGranularity.YEAR -> ChronoUnit.YEARS
+    }

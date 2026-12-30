@@ -47,6 +47,8 @@ object AgroIcons {
 
     @DrawableRes val Map = R.drawable.tinta_ic_map
 
+    @DrawableRes val Rain = R.drawable.tinta_ic_rain
+
     @DrawableRes val Undo = R.drawable.tinta_ic_undo
 
     @DrawableRes val Upload = R.drawable.tinta_ic_upload
