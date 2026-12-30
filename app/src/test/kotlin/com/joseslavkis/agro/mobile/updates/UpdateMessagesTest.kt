@@ -39,6 +39,7 @@ class UpdateMessagesTest {
         val downloaded = DownloadedUpdate(metadata, "/cache/update.apk")
         assertEquals(metadata, UpdatePhase.Available(metadata).metadata)
         assertEquals(metadata, UpdatePhase.Downloading(metadata, 10).metadata)
+        assertEquals(metadata, UpdatePhase.Verifying(metadata).metadata)
         assertEquals(metadata, UpdatePhase.DownloadFailed(metadata, null).metadata)
         assertEquals(metadata, UpdatePhase.DownloadCancelled(metadata).metadata)
         assertEquals(metadata, UpdatePhase.Downloaded(downloaded).metadata)

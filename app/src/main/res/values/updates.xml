@@ -13,6 +13,9 @@
     <string name="updates_download">Descargar actualización</string>
     <string name="updates_downloading_label">Descargando…</string>
     <string name="updates_downloading_percent">%1$d %%</string>
+    <string name="updates_verifying_download">Verificando descarga…</string>
+    <string name="updates_verifying_install">Verificando actualización…</string>
+    <string name="updates_preparing_install">Preparando instalación…</string>
     <string name="updates_cancel_download">Cancelar descarga</string>
     <string name="updates_download_cancelled">Descarga cancelada.</string>
     <string name="updates_download_ready">Actualización descargada y lista para instalar.</string>

@@ -48,7 +48,6 @@ import com.joseslavkis.agro.mobile.core.domain.updates.ReleaseFailure
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateDownloadFailure
 import com.joseslavkis.agro.mobile.core.domain.updates.UpdateMetadata
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 @Composable
 fun UpdatesScreen(
@@ -71,6 +70,7 @@ fun UpdatesScreen(
     val canCheck =
         state.installed != null &&
             state.phase !is UpdatePhase.Downloading &&
+            state.phase !is UpdatePhase.Verifying &&
             state.phase !is UpdatePhase.Downloaded &&
             !state.install.isOngoing()
     AgroScreen(modifier) {
@@ -204,7 +204,19 @@ private fun DownloadSection(
         }
 
         is UpdatePhase.Downloading -> {
-            DownloadProgress(phase, viewModel)
+            TransferProgress(
+                label = stringResource(R.string.updates_downloading_label),
+                progress = downloadProgress(phase.downloadedBytes, phase.metadata.sizeBytes),
+                onCancel = viewModel::cancelDownload,
+            )
+        }
+
+        is UpdatePhase.Verifying -> {
+            TransferProgress(
+                label = stringResource(R.string.updates_verifying_download),
+                progress = DownloadProgress(fraction = null, percent = null),
+                onCancel = viewModel::cancelDownload,
+            )
         }
 
         is UpdatePhase.DownloadFailed -> {
@@ -267,29 +279,29 @@ private fun RetrySection(
 }
 
 @Composable
-private fun DownloadProgress(
-    phase: UpdatePhase.Downloading,
-    viewModel: UpdatesViewModel,
+private fun TransferProgress(
+    label: String,
+    progress: DownloadProgress,
+    onCancel: () -> Unit,
 ) {
-    val total = phase.metadata.sizeBytes
-    val fraction = if (total > 0) (phase.downloadedBytes.toFloat() / total).coerceIn(0f, 1f) else 0f
-    val percent = (fraction * PERCENT).roundToInt()
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = stringResource(R.string.updates_downloading_label),
+                text = label,
                 modifier = Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodyLarge,
             )
-            Text(
-                text = stringResource(R.string.updates_downloading_percent, percent),
-                color = MaterialTheme.colorScheme.onBackground,
-                style = MaterialTheme.typography.titleMedium,
-            )
+            progress.percent?.let { percent ->
+                Text(
+                    text = stringResource(R.string.updates_downloading_percent, percent),
+                    color = MaterialTheme.colorScheme.onBackground,
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
         }
-        AgroLinearProgress(progress = fraction)
-        AgroTextButton(stringResource(R.string.updates_cancel_download), viewModel::cancelDownload)
+        AgroLinearProgress(progress = progress.fraction)
+        AgroTextButton(stringResource(R.string.updates_cancel_download), onCancel)
     }
 }
 
@@ -311,6 +323,14 @@ private fun InstallSection(
                 onOpenPermissionSettings,
                 icon = AgroIcons.Settings,
             )
+        }
+
+        InstallState.Verifying -> {
+            AgroInlineLoading(stringResource(R.string.updates_verifying_install))
+        }
+
+        InstallState.Preparing -> {
+            AgroInlineLoading(stringResource(R.string.updates_preparing_install))
         }
 
         InstallState.Installing -> {
@@ -348,5 +368,3 @@ private fun downloadFailureIcon(reason: UpdateDownloadFailure?): Int =
             AgroIcons.Error
         }
     }
-
-private const val PERCENT = 100

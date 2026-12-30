@@ -79,9 +79,11 @@ según las restricciones de WorkManager; al volver a primer plano se evita una n
 una tarjeta Tinta; la búsqueda manual sigue disponible después de una comprobación automática reciente, respetando los
 límites del proveedor. Estados y feedback son textuales con icono y tono semántico: búsqueda e instalación usan un
 indicador inline contextual (sin spinner con reducción de movimiento), la descarga muestra etapa, porcentaje y barra
-determinada de 8 dp sin punto final, las fallas conservan la oferta y ofrecen reintento, los permisos se explican como
-advertencia accionable y la instalación mantiene la confirmación de Android; la acción de notificaciones reutiliza
-`AgroTextButton` dentro de la misma pantalla.
+determinada de 8 dp sin punto final, con porcentaje truncado y progreso monotónico según los bytes recibidos; al
+completar los bytes pasa a verificación y, si se desconoce el tamaño total, la barra es indeterminada. La instalación
+distingue verificación y preparación antes de la sesión de Android, las fallas conservan la oferta y ofrecen reintento,
+los permisos se explican como advertencia accionable y la instalación mantiene la confirmación de Android; la acción de
+notificaciones reutiliza `AgroTextButton` dentro de la misma pantalla.
 
 El formulario conserva su comportamiento y contrato de estado: restaura borrador y errores ante recreación, valida
 con el dominio, guarda de forma idempotente, bloquea la salida durante el guardado y pide confirmación antes de

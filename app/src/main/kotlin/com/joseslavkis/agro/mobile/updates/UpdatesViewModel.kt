@@ -67,6 +67,10 @@ sealed interface UpdatePhase {
         val downloadedBytes: Long,
     ) : UpdatePhase
 
+    data class Verifying(
+        val metadata: UpdateMetadata,
+    ) : UpdatePhase
+
     data class DownloadFailed(
         val metadata: UpdateMetadata,
         val reason: UpdateDownloadFailure?,
@@ -186,13 +190,23 @@ class UpdatesViewModel(
     }
 
     fun cancelDownload() {
-        val metadata = (_uiState.value.phase as? UpdatePhase.Downloading)?.metadata ?: return
+        val metadata =
+            when (val phase = _uiState.value.phase) {
+                is UpdatePhase.Downloading -> phase.metadata
+                is UpdatePhase.Verifying -> phase.metadata
+                else -> return
+            }
         downloadAttempt++
         job?.cancel()
         job = null
         _uiState.update { state ->
-            val phase = state.phase
-            if (phase is UpdatePhase.Downloading && phase.metadata == metadata) {
+            val sameTransfer =
+                when (val phase = state.phase) {
+                    is UpdatePhase.Downloading -> phase.metadata == metadata
+                    is UpdatePhase.Verifying -> phase.metadata == metadata
+                    else -> false
+                }
+            if (sameTransfer) {
                 state.copy(phase = UpdatePhase.DownloadCancelled(metadata))
             } else {
                 state
@@ -256,7 +270,14 @@ class UpdatesViewModel(
         _uiState.update { state ->
             val phase = state.phase
             if (attempt == downloadAttempt && phase is UpdatePhase.Downloading && phase.metadata == metadata) {
-                state.copy(phase = phase.copy(downloadedBytes = bytes.coerceAtLeast(0)))
+                val total = metadata.sizeBytes
+                val bounded = if (total > 0) bytes.coerceIn(0, total) else bytes.coerceAtLeast(0)
+                val downloaded = maxOf(phase.downloadedBytes, bounded)
+                if (total > 0 && downloaded >= total) {
+                    state.copy(phase = UpdatePhase.Verifying(metadata))
+                } else {
+                    state.copy(phase = phase.copy(downloadedBytes = downloaded))
+                }
             } else {
                 state
             }
@@ -270,7 +291,13 @@ class UpdatesViewModel(
     ) {
         if (attempt != downloadAttempt) return
         val current = _uiState.value.phase
-        if (current !is UpdatePhase.Downloading || current.metadata != metadata) return
+        val currentMetadata =
+            when (current) {
+                is UpdatePhase.Downloading -> current.metadata
+                is UpdatePhase.Verifying -> current.metadata
+                else -> null
+            }
+        if (currentMetadata != metadata) return
         when (result) {
             is UpdateDownloadResult.Downloaded -> {
                 val shared = dependencies.installer.state.value
@@ -312,11 +339,16 @@ private fun MutableStateFlow<UpdatesUiState>.applyInstallState(state: InstallSta
     }
 }
 
-internal fun InstallState.isOngoing() = this is InstallState.Installing || this is InstallState.ConfirmationRequired
+internal fun InstallState.isOngoing() =
+    this is InstallState.Verifying ||
+        this is InstallState.Preparing ||
+        this is InstallState.Installing ||
+        this is InstallState.ConfirmationRequired
 
 private fun UpdatesUiState.isBusyForCheck(): Boolean =
     phase is UpdatePhase.Checking ||
         phase is UpdatePhase.Downloading ||
+        phase is UpdatePhase.Verifying ||
         phase is UpdatePhase.Downloaded
 
 private suspend fun checkDirect(

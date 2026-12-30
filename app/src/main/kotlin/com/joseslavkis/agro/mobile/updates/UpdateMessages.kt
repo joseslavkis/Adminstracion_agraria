@@ -34,6 +34,7 @@ internal val UpdatePhase.metadata: UpdateMetadata?
         when (this) {
             is UpdatePhase.Available -> metadata
             is UpdatePhase.Downloading -> metadata
+            is UpdatePhase.Verifying -> metadata
             is UpdatePhase.DownloadFailed -> metadata
             is UpdatePhase.DownloadCancelled -> metadata
             is UpdatePhase.Downloaded -> update.metadata
