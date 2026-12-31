@@ -139,8 +139,12 @@ class RoomFieldRepository(
     }
 
     private suspend fun sectorsRemainCompatible(field: Field): Boolean {
-        val sectors = sectorDao.findForField(field.id.value).map(FieldSectorEntity::toSector)
-        return sectors.isEmpty() || validateFieldSectors(field, sectors).isEmpty()
+        val active =
+            sectorDao
+                .findForField(field.id.value)
+                .map(FieldSectorEntity::toSector)
+                .filterNot { it.archived }
+        return active.isEmpty() || validateFieldSectors(field, active).isEmpty()
     }
 
     private fun rejectedNotFound(): FieldSaveResult = FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)

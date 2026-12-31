@@ -1,5 +1,6 @@
 package com.joseslavkis.agro.mobile.core.data.fields
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Entity
 import androidx.room.ForeignKey
@@ -39,15 +40,22 @@ internal data class FieldSectorEntity(
     val createdAtNanos: Int,
     val modifiedAtSeconds: Long,
     val modifiedAtNanos: Int,
+    @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
 )
 
 @Dao
 internal interface FieldSectorDao {
     @Query(
-        "SELECT * FROM field_sectors WHERE fieldId = :fieldId " +
+        "SELECT * FROM field_sectors WHERE fieldId = :fieldId AND archived = 0 " +
             "ORDER BY createdAtSeconds ASC, createdAtNanos ASC, id ASC",
     )
     fun sectors(fieldId: String): Flow<List<FieldSectorEntity>>
+
+    @Query(
+        "SELECT * FROM field_sectors WHERE fieldId = :fieldId AND archived = 1 " +
+            "ORDER BY createdAtSeconds ASC, createdAtNanos ASC, id ASC",
+    )
+    fun archivedSectors(fieldId: String): Flow<List<FieldSectorEntity>>
 
     @Query("SELECT * FROM field_sectors WHERE id = :id")
     fun sector(id: String): Flow<FieldSectorEntity?>
@@ -84,6 +92,7 @@ internal fun FieldSectorEntity.toSector(): FieldSector =
                 ?: error("Stored sector geometry must be valid WGS84 GeoJSON"),
         createdAt = storedInstant(createdAtSeconds, createdAtNanos),
         modifiedAt = storedInstant(modifiedAtSeconds, modifiedAtNanos),
+        archived = archived,
     )
 
 internal fun FieldSector.toEntity(): FieldSectorEntity =
@@ -97,4 +106,5 @@ internal fun FieldSector.toEntity(): FieldSectorEntity =
         createdAtNanos = createdAt.nano,
         modifiedAtSeconds = modifiedAt.epochSecond,
         modifiedAtNanos = modifiedAt.nano,
+        archived = archived,
     )
