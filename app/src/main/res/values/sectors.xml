@@ -6,4 +6,20 @@
     <string name="field_sector_map_done">Listo</string>
     <string name="field_sector_map_center">Centrar el perímetro</string>
     <string name="field_sector_selection_ambiguous">Hay más de un sector en ese punto. Acercá el mapa para elegir uno.</string>
+    <string name="sector_distribution_title">Distribución de superficies</string>
+    <string name="sector_distribution_unmeasured">El campo necesita un perímetro para medir la distribución.</string>
+    <string name="sector_distribution_invalid">No se pudo calcular la distribución de superficies.</string>
+    <string name="sector_category_agricultural">Agrícola</string>
+    <string name="sector_category_livestock">Ganadero</string>
+    <string name="sector_category_non_productive">No productivo</string>
+    <string name="sector_unclassified">Sin clasificar</string>
+    <string name="sector_row_values">%1$s ha · %2$s %%</string>
+    <string name="sector_unclassified_unavailable">Sin medición</string>
+    <string name="sector_distribution_bar_description">Distribución de superficies: %1$s</string>
+    <string name="sector_list_title">Sectores</string>
+    <string name="sector_unnamed">Sector sin nombre</string>
+    <string name="sector_selected_title">Sector seleccionado</string>
+    <string name="sector_category_selected">Categoría seleccionada</string>
+    <string name="sector_selection_unclassified">Superficie sin clasificar</string>
+    <string name="sector_selection_values">%1$s · %2$s ha · %3$s %%</string>
 </resources>

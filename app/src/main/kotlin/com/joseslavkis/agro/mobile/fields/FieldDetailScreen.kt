@@ -70,7 +70,16 @@ fun FieldDetailScreen(
             backLabel = stringResource(R.string.action_back),
         )
         LocalGlobalNotice.current()
-        FieldDetailContent(state, selection, viewModel::onMapTap, onBack, onEdit, onEditBoundary, onOpenRainfall)
+        FieldDetailContent(
+            state,
+            selection,
+            viewModel::onMapTap,
+            viewModel::select,
+            onBack,
+            onEdit,
+            onEditBoundary,
+            onOpenRainfall,
+        )
     }
 }
 
@@ -80,6 +89,7 @@ private fun FieldDetailContent(
     state: LoadState<FieldListItem>,
     selection: SectorSelection,
     onMapTap: (GeoPoint) -> Unit,
+    onSelect: (SectorSelection) -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
@@ -132,6 +142,7 @@ private fun FieldDetailContent(
                 )
             }
             FieldSectorMapSection(item, selection, onMapTap)
+            if (item.boundary != null) SectorDistributionSection(item, selection, onSelect)
             BoundaryDetailCard(item.boundary, onEditBoundary)
             if (onOpenRainfall != null) FieldRainfallLink(onOpenRainfall)
             AgroPrimaryButton(
