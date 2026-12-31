@@ -405,10 +405,10 @@ class SectorEditorViewModel(
                 createdAt = now,
                 modifiedAt = now,
             )
-        val expected = existingSectors
         val replacement =
             if (draft != null) {
-                expected to expected.map { if (it.id == sector.id) sector else it }
+                val neighbors = existingSectors.filterNot { it.id == sector.id }
+                (neighbors + draft.original) to (neighbors + sector)
             } else {
                 current.exclusion?.let { exclusionReplacement(it, sector, now) }
             }
@@ -426,28 +426,29 @@ class SectorEditorViewModel(
                 } catch (_: Exception) {
                     null
                 }
-            showSaveResult(result, sector.id, editing = draft != null)
+            showSaveResult(result, sector.id, draft?.original)
         }
     }
 
     private fun showSaveResult(
         result: SectorSaveResult?,
         id: SectorId,
-        editing: Boolean,
+        original: FieldSector?,
     ) {
         val latest = _uiState.value.copy(saving = false)
+        val stale = original != null && (result == SectorSaveResult.Stale || original !in existingSectors)
         _uiState.value =
             when {
                 result is SectorSaveResult.Saved -> {
                     latest.copy(saveFailed = false, savedSectorId = id)
                 }
 
-                result is SectorSaveResult.Rejected -> {
-                    latest.copy(saveFailed = true, problem = problemFrom(result.issues))
+                stale -> {
+                    latest.copy(loadStatus = SectorEditorLoadStatus.STALE)
                 }
 
-                editing && result == SectorSaveResult.Stale -> {
-                    latest.copy(loadStatus = SectorEditorLoadStatus.STALE)
+                result is SectorSaveResult.Rejected -> {
+                    latest.copy(saveFailed = true, problem = problemFrom(result.issues))
                 }
 
                 else -> {

@@ -15,6 +15,9 @@ import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorName
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -526,6 +529,54 @@ class SectorEditorViewModelTest {
             assertEquals(SectorDraftProblem.OVERLAP, state.problem)
             assertNull(state.exclusion)
             assertFalse(state.closedValid)
+        }
+
+    @Test
+    fun failedSaveCannotRebaseDraftOntoNewerTarget() =
+        runTest(dispatcher) {
+            val original = sector("existing", requireNotNull(SectorGeometry.create(listOf(SectorPolygon(westPoints)))))
+            val newer = original.copy(name = SectorName.parse("Newer name"))
+            val stored = FakeSectorRepository(listOf(original))
+            val releaseFailure = CompletableDeferred<Unit>()
+            val repository =
+                object : SectorRepository by stored {
+                    var calls = 0
+
+                    override suspend fun replace(
+                        fieldId: FieldId,
+                        expected: List<FieldSector>,
+                        proposed: List<FieldSector>,
+                    ): SectorSaveResult {
+                        if (++calls == 1) {
+                            releaseFailure.await()
+                            throw IOException("First attempt failed")
+                        }
+                        return stored.replace(fieldId, expected, proposed)
+                    }
+                }
+            val vm =
+                SectorEditorViewModel(
+                    FakeFieldRepository(listOf(field())),
+                    repository,
+                    fieldId(),
+                    calculationDispatcher = dispatcher,
+                    sectorId = original.id,
+                )
+            runCurrent()
+            vm.updateName("Old draft")
+            vm.save()
+            runCurrent()
+            assertTrue(vm.uiState.value.saving)
+            stored.replaceStored(listOf(newer))
+            runCurrent()
+            releaseFailure.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(newer), stored.sectors(fieldId()).first())
+            vm.save()
+            runCurrent()
+            assertEquals(listOf(newer), stored.sectors(fieldId()).first())
+            assertEquals(1, repository.calls)
+            assertEquals(SectorEditorLoadStatus.STALE, vm.uiState.value.loadStatus)
         }
 
     private fun editor(
