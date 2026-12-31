@@ -289,3 +289,6 @@ Los editores de sectores reencuadran el perímetro del campo después de que el 
 evitando abrir con un zoom fijo donde el perímetro quede fuera de pantalla. En la edición de frontera compartida,
 con un segmento seleccionado se ofrece `Agregar vértice` para insertar un punto medio incluso cuando el segmento es
 corto y el manejador por espaciado no aparece; el vértice insertado se puede arrastrar para mover la frontera.
+
+La release `0.9.0` (`versionCode 14`) fija `SECTOR_FEATURE_RELEASE_VERSION_CODE = 14` para habilitar el aviso global de
+descubrimiento en esa release instalada; una release estable posterior lo oculta automáticamente.
