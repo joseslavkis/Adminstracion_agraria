@@ -6,7 +6,10 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPartitionIssue
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorProblem
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.contains
 import com.joseslavkis.agro.mobile.core.domain.fields.excluding
 import kotlin.math.roundToLong
@@ -17,6 +20,7 @@ enum class SectorDraftProblem {
     OVERLAP,
     MISSING_PERIMETER,
     INCOMPATIBLE_CLASSIFICATION,
+    LIVESTOCK_HISTORY,
 }
 
 /** Explicit reassignment preview: the draft is carved out of one existing sector. */
@@ -133,3 +137,9 @@ private fun invalid(problem: SectorDraftProblem): SectorDraftValidation =
     SectorDraftValidation(valid = false, problem = problem, area = null)
 
 internal const val MIN_SECTOR_VERTICES = 3
+
+internal fun SectorSaveResult?.isLivestockHistoryRejection(): Boolean =
+    this is SectorSaveResult.Rejected &&
+        issues.any { issue ->
+            issue is SectorPartitionIssue.Invalid && issue.problem == SectorProblem.LIVESTOCK_HISTORY
+        }

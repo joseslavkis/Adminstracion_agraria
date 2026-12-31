@@ -36,6 +36,7 @@ class RoomFieldRepository(
     FieldEditWithBoundary {
     private val dao = database.fieldDao()
     private val sectorDao = database.fieldSectorDao()
+    private val livestock = database.livestockDao()
 
     override fun fields(): Flow<List<Field>> = dao.fields().map { rows -> rows.map(FieldEntity::toField) }
 
@@ -125,6 +126,12 @@ class RoomFieldRepository(
             }
 
             fieldChanged && !sectorsRemainCompatible(result.field) -> {
+                FieldSaveResult.Rejected(FieldSaveRejection.INCOMPATIBLE_SECTORS)
+            }
+
+            existing.activities.livestock &&
+                !result.field.activities.livestock &&
+                livestock.countEntriesForField(result.field.id.value) > 0 -> {
                 FieldSaveResult.Rejected(FieldSaveRejection.INCOMPATIBLE_SECTORS)
             }
 

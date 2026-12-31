@@ -83,9 +83,16 @@ fun FieldDetailScreen(
     var editingSector by remember { mutableStateOf<FieldSector?>(null) }
     var deletingSector by remember { mutableStateOf<FieldSector?>(null) }
     val snackbarHost = remember { SnackbarHostState() }
-    val adminError = stringResource(R.string.sector_admin_error)
+    val adminError =
+        stringResource(
+            if (adminStatus.livestockProtected) {
+                R.string.sector_livestock_history_guard
+            } else {
+                R.string.sector_admin_error
+            },
+        )
     SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
-    LaunchedEffect(adminStatus.failed) {
+    LaunchedEffect(adminStatus.failed, adminStatus.livestockProtected) {
         if (adminStatus.failed && editingSector == null) {
             snackbarHost.showSnackbar(adminError)
             viewModel.clearSectorAdminStatus()
@@ -141,6 +148,7 @@ fun FieldDetailScreen(
                 fieldClassification = item.classification,
                 saving = adminStatus.saving,
                 failed = adminStatus.failed,
+                livestockProtected = adminStatus.livestockProtected,
                 onDismiss = {
                     editingSector = null
                     viewModel.clearSectorAdminStatus()
@@ -376,6 +384,7 @@ private fun SectorEditDialog(
     fieldClassification: FieldClassification,
     saving: Boolean,
     failed: Boolean,
+    livestockProtected: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (SectorClassification, String) -> Unit,
     onEditMap: () -> Unit,
@@ -416,7 +425,13 @@ private fun SectorEditDialog(
                 )
                 if (failed) {
                     Text(
-                        stringResource(R.string.sector_admin_error),
+                        stringResource(
+                            if (livestockProtected) {
+                                R.string.sector_livestock_history_guard
+                            } else {
+                                R.string.sector_admin_error
+                            },
+                        ),
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )

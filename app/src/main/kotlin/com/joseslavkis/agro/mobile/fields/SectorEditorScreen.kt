@@ -527,6 +527,7 @@ private fun draftProblemText(problem: SectorDraftProblem): String =
             SectorDraftProblem.OVERLAP -> R.string.sector_problem_overlap
             SectorDraftProblem.MISSING_PERIMETER -> R.string.sector_problem_missing_perimeter
             SectorDraftProblem.INCOMPATIBLE_CLASSIFICATION -> R.string.sector_problem_incompatible
+            SectorDraftProblem.LIVESTOCK_HISTORY -> R.string.sector_livestock_history_guard
         },
     )
 

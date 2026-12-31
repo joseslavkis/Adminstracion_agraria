@@ -320,7 +320,13 @@ private fun splitStatusMessage(
         }
 
         state.saveFailed -> {
-            stringResource(R.string.sector_split_save_error)
+            stringResource(
+                if (state.livestockBlocked) {
+                    R.string.sector_livestock_history_guard
+                } else {
+                    R.string.sector_split_save_error
+                },
+            )
         }
 
         !online && BoundaryBaseLayer.DEFAULT.usesRaster -> {

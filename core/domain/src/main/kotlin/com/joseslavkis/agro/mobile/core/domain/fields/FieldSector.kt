@@ -39,6 +39,7 @@ enum class SectorProblem {
     INCOMPATIBLE_CLASSIFICATION,
     MISSING_PERIMETER,
     OUTSIDE_PERIMETER,
+    LIVESTOCK_HISTORY,
 }
 
 sealed interface SectorPartitionIssue {

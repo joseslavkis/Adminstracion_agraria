@@ -43,6 +43,7 @@ data class SectorSplitUiState(
     val notice: BoundaryNotice? = null,
     val saving: Boolean = false,
     val saveFailed: Boolean = false,
+    val livestockBlocked: Boolean = false,
     val saved: Boolean = false,
 ) {
     val topology: BoundaryTopology

@@ -227,7 +227,7 @@ class SectorSplitViewModel(
             }
         val expected = existingSectors
         val kept = if (sectorId == null) expected else expected.filterNot { it.id == sectorId }
-        _uiState.value = current.copy(saving = true, saveFailed = false)
+        _uiState.value = current.copy(saving = true, saveFailed = false, livestockBlocked = false)
         viewModelScope.launch {
             val result =
                 try {
@@ -240,9 +240,13 @@ class SectorSplitViewModel(
             val latest = _uiState.value
             _uiState.value =
                 if (result is SectorSaveResult.Saved) {
-                    latest.copy(saving = false, saveFailed = false, saved = true)
+                    latest.copy(saving = false, saveFailed = false, livestockBlocked = false, saved = true)
                 } else {
-                    latest.copy(saving = false, saveFailed = true)
+                    latest.copy(
+                        saving = false,
+                        saveFailed = true,
+                        livestockBlocked = result.isLivestockHistoryRejection(),
+                    )
                 }
         }
     }

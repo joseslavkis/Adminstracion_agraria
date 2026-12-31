@@ -114,6 +114,7 @@ data class SectorAdminStatus(
     val saving: Boolean = false,
     val failed: Boolean = false,
     val completed: SectorAdminOperation? = null,
+    val livestockProtected: Boolean = false,
 )
 
 class FieldDetailViewModel(
@@ -244,7 +245,7 @@ class FieldDetailViewModel(
                 if (result is SectorSaveResult.Saved) {
                     SectorAdminStatus(completed = SectorAdminOperation.UPDATED)
                 } else {
-                    SectorAdminStatus(failed = true)
+                    SectorAdminStatus(failed = true, livestockProtected = result.isLivestockHistoryRejection())
                 }
         }
     }
@@ -260,7 +261,8 @@ class FieldDetailViewModel(
                 }
                 _sectorAdminStatus.value = SectorAdminStatus(completed = SectorAdminOperation.DELETED)
             } else {
-                _sectorAdminStatus.value = SectorAdminStatus(failed = true)
+                _sectorAdminStatus.value =
+                    SectorAdminStatus(failed = true, livestockProtected = result.isLivestockHistoryRejection())
             }
         }
     }

@@ -2,9 +2,11 @@ package com.joseslavkis.agro.mobile.core.data.fields
 
 import androidx.room.withTransaction
 import com.joseslavkis.agro.mobile.core.data.AgroDatabase
+import com.joseslavkis.agro.mobile.core.data.livestock.LivestockDao
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPartitionIssue
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorProblem
@@ -22,6 +24,7 @@ class RoomSectorRepository(
 ) : SectorRepository {
     private val sectors = database.fieldSectorDao()
     private val fields = database.fieldDao()
+    private val livestock = database.livestockDao()
 
     override fun sectors(fieldId: FieldId): Flow<List<FieldSector>> =
         sectors.sectors(fieldId.value).map { rows -> rows.map(FieldSectorEntity::toSector) }
@@ -99,6 +102,15 @@ class RoomSectorRepository(
                     ?: return@withTransaction SectorSaveResult.SectorNotFound
             val edited = existing.edited(sector.classification, sector.name, sector.geometry, clock.instant())
             if (edited == existing) return@withTransaction SectorSaveResult.Saved(current)
+            if (
+                existing.classification == SectorClassification.LIVESTOCK &&
+                edited.classification != SectorClassification.LIVESTOCK &&
+                livestock.hasLivestockHistory(existing.id.value)
+            ) {
+                return@withTransaction SectorSaveResult.Rejected(
+                    listOf(SectorPartitionIssue.Invalid(sector.id, SectorProblem.LIVESTOCK_HISTORY)),
+                )
+            }
             val proposed = current.map { if (it.id == edited.id) edited else it }
             when (val result = validate(field, proposed)) {
                 is SectorSaveResult.Rejected -> {
@@ -124,6 +136,11 @@ class RoomSectorRepository(
             field(fieldId) ?: return@withTransaction SectorSaveResult.FieldNotFound
             val current = sectors.findForField(fieldId.value).map(FieldSectorEntity::toSector)
             if (current.none { it.id == sectorId }) return@withTransaction SectorSaveResult.Saved(current)
+            if (livestock.hasLivestockHistory(sectorId.value)) {
+                return@withTransaction SectorSaveResult.Rejected(
+                    listOf(SectorPartitionIssue.Invalid(sectorId, SectorProblem.LIVESTOCK_HISTORY)),
+                )
+            }
             sectors.delete(sectorId.value)
             SectorSaveResult.Saved(current.filterNot { it.id == sectorId })
         }
@@ -158,6 +175,10 @@ class RoomSectorRepository(
                 }
 
                 is SectorSaveResult.Saved -> {
+                    val protectedIssues = livestock.livestockGuardIssues(current, normalized)
+                    if (protectedIssues.isNotEmpty()) {
+                        return@withTransaction SectorSaveResult.Rejected(protectedIssues)
+                    }
                     saveDifference(current, normalized)
                     SectorSaveResult.Saved(result.sectors)
                 }
@@ -194,6 +215,33 @@ class RoomSectorRepository(
     }
 
     private suspend fun field(fieldId: FieldId): Field? = fields.find(fieldId.value)?.toField()
+}
+
+private suspend fun LivestockDao.hasLivestockHistory(id: String): Boolean = countEntriesForSectors(listOf(id)) > 0
+
+private suspend fun LivestockDao.livestockGuardIssues(
+    current: List<FieldSector>,
+    proposed: List<FieldSector>,
+): List<SectorPartitionIssue> {
+    val proposedById = proposed.associateBy(FieldSector::id)
+    val removed = current.filterNot { it.id in proposedById }.map(FieldSector::id)
+    val reclassified =
+        current
+            .filter { before ->
+                val after = proposedById[before.id]
+                before.classification == SectorClassification.LIVESTOCK &&
+                    after != null &&
+                    after.classification != SectorClassification.LIVESTOCK
+            }.map(FieldSector::id)
+    return (removed + reclassified)
+        .distinct()
+        .mapNotNull { id ->
+            if (hasLivestockHistory(id.value)) {
+                SectorPartitionIssue.Invalid(id, SectorProblem.LIVESTOCK_HISTORY)
+            } else {
+                null
+            }
+        }
 }
 
 private fun FieldSector.sameContentAs(other: FieldSector): Boolean =

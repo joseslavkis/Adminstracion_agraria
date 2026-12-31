@@ -631,6 +631,10 @@ class SectorEditorViewModel(
 
     private fun problemFrom(issues: List<SectorPartitionIssue>): SectorDraftProblem =
         when {
+            issues.any {
+                it is SectorPartitionIssue.Invalid && it.problem == SectorProblem.LIVESTOCK_HISTORY
+            } -> SectorDraftProblem.LIVESTOCK_HISTORY
+
             issues.any { it is SectorPartitionIssue.Overlap } -> SectorDraftProblem.OVERLAP
 
             issues.any {
