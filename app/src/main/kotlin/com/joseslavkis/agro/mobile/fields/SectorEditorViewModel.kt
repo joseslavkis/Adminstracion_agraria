@@ -37,6 +37,7 @@ enum class SectorEditorLoadStatus { LOADING, READY, NOT_FOUND, NO_PERIMETER, ERR
 data class SectorEditorUiState(
     val loadStatus: SectorEditorLoadStatus = SectorEditorLoadStatus.LOADING,
     val fieldBoundary: FieldBoundary? = null,
+    val contextSectors: List<FieldSector> = emptyList(),
     val allowedClassifications: List<SectorClassification> = emptyList(),
     val vertices: List<GeoPoint> = emptyList(),
     val drawing: Boolean = true,
@@ -50,6 +51,7 @@ data class SectorEditorUiState(
     val problem: SectorDraftProblem? = null,
     val estimatedArea: Hectares? = null,
     val canUndo: Boolean = false,
+    val fitRevision: Int = 0,
     val notice: BoundaryNotice? = null,
     val classification: SectorClassification? = null,
     val sectorName: String = "",
@@ -70,6 +72,11 @@ data class SectorEditorUiState(
                 topology == BoundaryTopology.OPEN -> openPathValid == false
                 else -> vertices.size >= MIN_SECTOR_VERTICES && !closedValid
             }
+
+    val canAddVertex: Boolean
+        get() =
+            loadStatus == SectorEditorLoadStatus.READY && drawing && drag == null &&
+                vertices.size < FieldBoundary.MAX_VERTICES
 
     val canClose: Boolean
         get() =
@@ -218,6 +225,30 @@ class SectorEditorViewModel(
         val current = _uiState.value
         if (!canEdit(current) || current.notice == notice) return
         _uiState.value = current.copy(notice = notice)
+    }
+
+    fun deleteSelectedVertex() {
+        val current = _uiState.value
+        if (!canEdit(current)) return
+        val index = current.selectedVertex?.takeIf { it in current.vertices.indices } ?: return
+        pushUndo(current)
+        val remaining = current.vertices.filterIndexed { candidate, _ -> candidate != index }
+        applyDraft(
+            current.copy(
+                vertices = remaining,
+                drawing = current.drawing || remaining.size < MIN_SECTOR_VERTICES,
+                selectedVertex = null,
+                selectedEdges = emptyList(),
+                openPathValid = null,
+                closedValid = false,
+                validating = false,
+                problem = null,
+                estimatedArea = null,
+                canUndo = true,
+                notice = null,
+                saveFailed = false,
+            ),
+        )
     }
 
     fun startDrag(target: BoundaryHit.DragTarget) {
@@ -395,6 +426,7 @@ class SectorEditorViewModel(
                     current.copy(
                         loadStatus = SectorEditorLoadStatus.NOT_FOUND,
                         fieldBoundary = null,
+                        contextSectors = emptyList(),
                         allowedClassifications = emptyList(),
                         validating = false,
                         drag = null,
@@ -408,6 +440,7 @@ class SectorEditorViewModel(
                     current.copy(
                         loadStatus = SectorEditorLoadStatus.NO_PERIMETER,
                         fieldBoundary = null,
+                        contextSectors = emptyList(),
                         allowedClassifications = emptyList(),
                         validating = false,
                         drag = null,
@@ -421,6 +454,7 @@ class SectorEditorViewModel(
                     current.copy(
                         loadStatus = SectorEditorLoadStatus.READY,
                         fieldBoundary = newField.boundary,
+                        contextSectors = newSectors,
                         allowedClassifications = allowed,
                         classification = current.classification?.takeIf { it in allowed },
                         drag = if (boundaryChanged) null else current.drag,

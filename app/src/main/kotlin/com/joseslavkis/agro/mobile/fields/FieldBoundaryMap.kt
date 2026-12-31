@@ -25,6 +25,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import org.maplibre.android.MapLibre
 import org.maplibre.android.RenderingEngine
 import org.maplibre.android.WellKnownTileServer
@@ -106,6 +107,7 @@ internal fun FieldBoundaryMap(
     onCameraIdle: (BoundaryEditorCamera) -> Unit,
     onImageryError: () -> Unit,
     modifier: Modifier = Modifier,
+    fieldContext: FieldMapContext? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -113,6 +115,7 @@ internal fun FieldBoundaryMap(
     val edgeAutoPan = remember(density) { BoundaryEdgeAutoPan(density = density) }
     val effectiveLayer = BoundaryMapLayers.effectiveLayer(baseLayer, online)
     val currentState = rememberUpdatedState(state)
+    val currentFieldContext = rememberUpdatedState(fieldContext)
     val currentEffectiveLayer = rememberUpdatedState(effectiveLayer)
     val currentOnMapReady = rememberUpdatedState(onMapReady)
     val currentSelectVertex = rememberUpdatedState(onSelectVertex)
@@ -305,7 +308,8 @@ internal fun FieldBoundaryMap(
                     appliedStartCamera = true
                 }
                 style = loaded
-                configureDraftLayers(loaded)
+                configureDraftLayers(loaded, currentFieldContext.value)
+                renderContextLayers(loaded, currentFieldContext.value)
                 renderAll(loaded, activeMap, density, currentState.value)
             }
         }
@@ -317,6 +321,11 @@ internal fun FieldBoundaryMap(
         val activeStyle = style ?: return@LaunchedEffect
         val activeMap = map ?: return@LaunchedEffect
         renderHandles(activeStyle, activeMap, density, currentState.value)
+    }
+
+    LaunchedEffect(style, fieldContext) {
+        val activeStyle = style ?: return@LaunchedEffect
+        renderContextLayers(activeStyle, fieldContext)
     }
 
     LaunchedEffect(style, state.displayVertices, state.topology, state.invalidShape) {
@@ -464,10 +473,80 @@ private fun mapOptions(
                 .build(),
         )
 
-private fun configureDraftLayers(style: Style) {
+private fun configureDraftLayers(
+    style: Style,
+    fieldContext: FieldMapContext?,
+) {
+    if (fieldContext != null) configureContextLayers(style)
     addShapeLayers(style)
     addPointLayers(style)
 }
+
+private fun configureContextLayers(style: Style) {
+    style.addSource(GeoJsonSource(CONTEXT_FIELD_OUTLINE))
+    SectorClassification.entries.forEach { classification ->
+        val source = contextSectorSource(classification)
+        style.addSource(GeoJsonSource(source))
+        style.addLayer(
+            FillLayer(contextSectorFillLayer(classification), source).withProperties(
+                fillColor(contextSectorFill(classification)),
+                fillOpacity(CONTEXT_FILL_OPACITY),
+            ),
+        )
+        style.addLayer(
+            LineLayer(contextSectorLineLayer(classification), source).withProperties(
+                lineColor(contextSectorFill(classification)),
+                lineWidth(CONTEXT_LINE_WIDTH),
+                lineJoin(Property.LINE_JOIN_ROUND),
+                lineCap(Property.LINE_CAP_ROUND),
+            ),
+        )
+    }
+    style.addLayer(
+        LineLayer(CONTEXT_FIELD_CASE, CONTEXT_FIELD_OUTLINE).withProperties(
+            lineColor(INK_COLOR),
+            lineWidth(CONTEXT_FIELD_CASE_WIDTH),
+            lineJoin(Property.LINE_JOIN_ROUND),
+            lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+    style.addLayer(
+        LineLayer(CONTEXT_FIELD_LINE, CONTEXT_FIELD_OUTLINE).withProperties(
+            lineColor(CORE_COLOR),
+            lineWidth(CONTEXT_FIELD_LINE_WIDTH),
+            lineJoin(Property.LINE_JOIN_ROUND),
+            lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+}
+
+private fun renderContextLayers(
+    style: Style,
+    fieldContext: FieldMapContext?,
+) {
+    val context = fieldContext ?: return
+    style
+        .getSourceAs<GeoJsonSource>(CONTEXT_FIELD_OUTLINE)
+        ?.setGeoJson(boundaryOutlineFeatures(context.boundary))
+    SectorClassification.entries.forEach { classification ->
+        style
+            .getSourceAs<GeoJsonSource>(contextSectorSource(classification))
+            ?.setGeoJson(sectorFeatures(context.sectors, classification))
+    }
+}
+
+private fun contextSectorSource(c: SectorClassification) = "editor-context-source-${c.name}"
+
+private fun contextSectorFillLayer(c: SectorClassification) = "editor-context-fill-${c.name}"
+
+private fun contextSectorLineLayer(c: SectorClassification) = "editor-context-line-${c.name}"
+
+private fun contextSectorFill(classification: SectorClassification): String =
+    when (classification) {
+        SectorClassification.AGRICULTURAL -> AGRICULTURAL_FILL
+        SectorClassification.LIVESTOCK -> LIVESTOCK_FILL
+        SectorClassification.NON_PRODUCTIVE -> NON_PRODUCTIVE_FILL
+    }
 
 private fun addShapeLayers(style: Style) {
     style.addSource(GeoJsonSource(SOURCE_DRAFT_FILL))
@@ -819,6 +898,13 @@ internal fun fitBoundaryCamera(
     if (reduceMotion) map.moveCamera(update) else map.animateCamera(update, CAMERA_ANIMATION_MS)
 }
 
+private const val CONTEXT_FIELD_OUTLINE = "editor-context-field-outline"
+private const val CONTEXT_FIELD_CASE = "editor-context-field-case"
+private const val CONTEXT_FIELD_LINE = "editor-context-field-line"
+private const val CONTEXT_FILL_OPACITY = 0.35f
+private const val CONTEXT_LINE_WIDTH = 1.6f
+private const val CONTEXT_FIELD_CASE_WIDTH = 6f
+private const val CONTEXT_FIELD_LINE_WIDTH = 3f
 private const val SOURCE_DRAFT_FILL = "boundary-draft-fill-source"
 private const val SOURCE_DRAFT_OUTLINE = "boundary-draft-outline-source"
 private const val SOURCE_DRAFT_VERTICES = "boundary-draft-vertices-source"
