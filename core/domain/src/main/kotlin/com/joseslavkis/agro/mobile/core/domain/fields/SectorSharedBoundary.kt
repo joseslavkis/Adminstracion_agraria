@@ -1,8 +1,11 @@
+@file:Suppress("TooManyFunctions") // Shared boundary discovery and preview form one cohesive topology module.
+
 package com.joseslavkis.agro.mobile.core.domain.fields
 
 import org.locationtech.jts.geom.Coordinate
 import org.locationtech.jts.geom.Geometry
 import org.locationtech.jts.geom.LineString
+import org.locationtech.jts.geom.MultiLineString
 import org.locationtech.jts.geom.TopologyException
 import org.locationtech.jts.operation.overlayng.OverlayNG
 import org.locationtech.jts.operation.relate.RelateOp
@@ -43,6 +46,48 @@ private enum class Owner {
     FIRST,
     SECOND,
     NEITHER,
+}
+
+/**
+ * Derives the single connected shared boundary between two contiguous sectors, or null when they
+ * are not adjacent or their shared limit is disconnected or ambiguous.
+ */
+fun sharedBoundaryBetween(
+    first: FieldSector,
+    second: FieldSector,
+): List<GeoPoint>? {
+    if (first.id == second.id || first.fieldId != second.fieldId) return null
+    val nodes = (first.geometry.polygons.vertices() + second.geometry.polygons.vertices()).distinct().toList()
+    val firstTopology =
+        first.geometry.polygons
+            .nodeAt(nodes)
+            .toTopology()
+    val secondTopology =
+        second.geometry.polygons
+            .nodeAt(nodes)
+            .toTopology()
+    return try {
+        OverlayNG
+            .overlay(firstTopology.boundary, secondTopology.boundary, OverlayNG.INTERSECTION)
+            .toSharedLine()
+    } catch (_: TopologyException) {
+        null
+    }
+}
+
+private fun Geometry.toSharedLine(): List<GeoPoint>? {
+    val line =
+        when {
+            this is LineString && !isEmpty -> this
+            this is MultiLineString && numGeometries == 1 -> getGeometryN(0) as? LineString
+            else -> null
+        } ?: return null
+    val points =
+        (0 until line.numPoints).map { index ->
+            val coordinate = line.getCoordinateN(index)
+            GeoPoint(coordinate.y + 0.0, coordinate.x + 0.0)
+        }
+    return points.takeIf { it.size >= 2 && it.toSet().size == it.size }
 }
 
 /**
