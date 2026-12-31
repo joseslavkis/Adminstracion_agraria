@@ -53,6 +53,7 @@ internal fun ReadOnlySectorMap(
     sectors: List<FieldSector>,
     distribution: FieldSectorDistribution?,
     selection: SectorSelection,
+    viewport: SectorMapViewport,
     showSectors: Boolean,
     baseLayer: BoundaryBaseLayer,
     online: Boolean,
@@ -132,6 +133,16 @@ internal fun ReadOnlySectorMap(
         }
         mapView.getMapAsync { active ->
             map = active
+            val captureCamera = {
+                if (appliedInitialCamera && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+                    val position = active.cameraPosition
+                    position.target?.let {
+                        viewport.camera = BoundaryEditorCamera(it.latitude, it.longitude, position.zoom)
+                    }
+                }
+            }
+            active.addOnCameraMoveListener { captureCamera() }
+            active.addOnCameraIdleListener { captureCamera() }
             active.addOnMapClickListener { location ->
                 currentOnSectorTap.value(GeoPoint(location.latitude, location.longitude))
                 true
@@ -175,8 +186,13 @@ internal fun ReadOnlySectorMap(
                         moveSectorCamera(activeMap, target, cameraBeforeStyle.zoom)
                     }
                 } else {
-                    fitBoundaryCamera(activeMap, currentBoundary.value.vertices, reduceMotion = true)
                     appliedInitialCamera = true
+                    val saved = viewport.camera
+                    if (saved == null) {
+                        fitBoundaryCamera(activeMap, currentBoundary.value.vertices, reduceMotion = true)
+                    } else {
+                        moveSectorCamera(activeMap, LatLng(saved.latitude, saved.longitude), saved.zoom)
+                    }
                 }
             }
         }

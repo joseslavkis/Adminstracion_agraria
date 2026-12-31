@@ -48,10 +48,11 @@ import com.joseslavkis.agro.mobile.core.designsystem.rememberAgroReduceMotion
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 
 @Composable
-@Suppress("LongMethod") // Card wires map lifecycle, activation overlay, notices and attribution together.
+@Suppress("LongMethod", "LongParameterList") // Card wires map lifecycle, activation, notices and attribution.
 internal fun FieldSectorMapSection(
     item: FieldListItem,
     selection: SectorSelection,
+    mapViewport: SectorMapViewport,
     onSectorTap: (GeoPoint) -> Unit,
     onOpenMap: () -> Unit,
     modifier: Modifier = Modifier,
@@ -101,6 +102,7 @@ internal fun FieldSectorMapSection(
                 sectors = item.sectors,
                 distribution = item.distribution,
                 selection = selection,
+                viewport = mapViewport,
                 showSectors = true,
                 baseLayer = BoundaryBaseLayer.DEFAULT,
                 online = online,
@@ -180,7 +182,7 @@ internal fun FieldSectorMapSection(
         AgroTonalButton(
             text = stringResource(R.string.field_sector_map_expand),
             onClick = onOpenMap,
-            icon = AgroIcons.Map,
+            icon = AgroIcons.MapExpand,
         )
         if (selection is SectorSelection.Ambiguous) {
             Text(

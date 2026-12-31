@@ -32,6 +32,9 @@
     <string name="sector_viewer_no_boundary">Este campo todavía no tiene perímetro para mostrar en el mapa.</string>
     <string name="field_sector_add">Dibujar sector</string>
     <string name="sector_editor_title">Dibujar sector</string>
+    <string name="map_enter_fullscreen">Mostrar mapa en pantalla completa</string>
+    <string name="map_exit_fullscreen">Salir de pantalla completa</string>
+    <string name="field_sector_map_collapse">Volver al detalle del campo</string>
     <string name="sector_editor_add_point">Agregar punto</string>
     <string name="sector_editor_close">Cerrar sector</string>
     <string name="sector_editor_undo">Deshacer</string>

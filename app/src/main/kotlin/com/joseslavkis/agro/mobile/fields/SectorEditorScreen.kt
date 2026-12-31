@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -32,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -64,9 +67,11 @@ fun SectorEditorScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var showDiscard by rememberSaveable { mutableStateOf(false) }
     var savedHandled by rememberSaveable { mutableStateOf(false) }
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
     val requestExit: () -> Unit = {
         when {
             state.saving -> Unit
+            fullscreen -> fullscreen = false
             state.isDirty && state.savedSectorId == null -> showDiscard = true
             else -> onExit()
         }
@@ -79,14 +84,16 @@ fun SectorEditorScreen(
         }
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AgroScreenHeader(
-            title = stringResource(if (state.editing) R.string.sector_edit_title else R.string.sector_editor_title),
-            onBack = requestExit,
-            backLabel = stringResource(R.string.action_back),
-            backEnabled = !state.saving,
-            modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
-        )
-        EditorContent(state, viewModel)
+        if (!fullscreen) {
+            AgroScreenHeader(
+                title = stringResource(if (state.editing) R.string.sector_edit_title else R.string.sector_editor_title),
+                onBack = requestExit,
+                backLabel = stringResource(R.string.action_back),
+                backEnabled = !state.saving,
+                modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
+            )
+        }
+        EditorContent(state, viewModel, fullscreen) { fullscreen = !fullscreen }
     }
     if (showDiscard) {
         val title = if (state.editing) R.string.sector_edit_discard_title else R.string.sector_editor_discard_title
@@ -109,6 +116,8 @@ fun SectorEditorScreen(
 private fun EditorContent(
     state: SectorEditorUiState,
     viewModel: SectorEditorViewModel,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
 ) {
     when (state.loadStatus) {
         SectorEditorLoadStatus.LOADING -> {
@@ -156,7 +165,7 @@ private fun EditorContent(
         }
 
         SectorEditorLoadStatus.READY -> {
-            ReadyEditor(state, viewModel)
+            ReadyEditor(state, viewModel, fullscreen, onToggleFullscreen)
         }
     }
 }
@@ -171,6 +180,8 @@ private fun EditorMessageBox(content: @Composable () -> Unit) {
 private fun ReadyEditor(
     state: SectorEditorUiState,
     viewModel: SectorEditorViewModel,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
 ) {
     val boundary = state.fieldBoundary ?: return
     val reduceMotion = rememberAgroReduceMotion()
@@ -209,9 +220,14 @@ private fun ReadyEditor(
             )
             if (state.drawing) CrosshairOverlay(Modifier.align(Alignment.Center).fillMaxSize())
             Column(
-                modifier = Modifier.align(Alignment.TopEnd).padding(AgroSpacing.sm),
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(AgroSpacing.sm)
+                        .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
             ) {
+                MapFullscreenControl(fullscreen, onToggleFullscreen, enabled = !state.saving && state.drag == null)
                 MapControlButton(
                     icon = AgroIcons.Locate,
                     label = stringResource(R.string.boundary_center_map),
@@ -237,14 +253,18 @@ private fun ReadyEditor(
                 state = state,
                 online = online,
                 imageryFailed = imageryFailed,
-                modifier = Modifier.align(Alignment.TopStart).padding(AgroSpacing.sm),
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(AgroSpacing.sm)
+                        .padding(end = AgroSpacing.minTouchTarget + AgroSpacing.sm),
             )
             MapAttribution(
                 layer = BoundaryMapLayers.effectiveLayer(BoundaryBaseLayer.DEFAULT, online),
                 modifier = Modifier.align(Alignment.BottomStart).padding(AgroSpacing.xs),
             )
         }
-        EditorActions(state, viewModel, map)
+        EditorActions(state, viewModel, map, fullscreen)
     }
 }
 
@@ -315,12 +335,15 @@ private fun EditorActions(
     state: SectorEditorUiState,
     viewModel: SectorEditorViewModel,
     map: MapLibreMap?,
+    fullscreen: Boolean,
 ) {
-    Surface(color = MaterialTheme.colorScheme.background) {
+    val panelHeight = (LocalConfiguration.current.screenHeightDp * ACTION_PANEL_HEIGHT_FRACTION).dp
+    Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.heightIn(max = panelHeight)) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
         ) {
@@ -331,7 +354,7 @@ private fun EditorActions(
                     enabled = !state.drawing && !state.saving && state.drag == null,
                 )
             }
-            if (state.drawing) DrawingActions(state, viewModel, map) else ClosedActions(state, viewModel)
+            if (state.drawing) DrawingActions(state, viewModel, map) else ClosedActions(state, viewModel, fullscreen)
             Text(
                 stringResource(R.string.boundary_disclaimer),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -372,8 +395,30 @@ private fun DrawingActions(
 private fun ClosedActions(
     state: SectorEditorUiState,
     viewModel: SectorEditorViewModel,
+    fullscreen: Boolean,
 ) {
     state.exclusion?.let { ExclusionPreview(it) }
+    if (!fullscreen) SectorMetadataFields(state, viewModel)
+    AgroPrimaryButton(
+        text =
+            stringResource(
+                when {
+                    state.exclusion != null -> R.string.sector_exclusion_confirm
+                    state.editing -> R.string.sector_edit_save
+                    else -> R.string.sector_editor_confirm
+                },
+            ),
+        onClick = viewModel::save,
+        enabled = state.canConfirm,
+        loading = state.saving,
+    )
+}
+
+@Composable
+private fun SectorMetadataFields(
+    state: SectorEditorUiState,
+    viewModel: SectorEditorViewModel,
+) {
     Text(
         stringResource(R.string.sector_editor_classification_title),
         color = MaterialTheme.colorScheme.onBackground,
@@ -397,24 +442,6 @@ private fun ClosedActions(
         singleLine = true,
         label = { Text(stringResource(R.string.sector_editor_name_label)) },
     )
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
-        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
-    ) {
-        AgroPrimaryButton(
-            text =
-                stringResource(
-                    when {
-                        state.exclusion != null -> R.string.sector_exclusion_confirm
-                        state.editing -> R.string.sector_edit_save
-                        else -> R.string.sector_editor_confirm
-                    },
-                ),
-            onClick = viewModel::save,
-            enabled = state.canConfirm,
-            loading = state.saving,
-        )
-    }
 }
 
 @Composable
@@ -519,3 +546,4 @@ private fun SectorEditorUiState.mapState(): BoundaryEditorUiState =
     )
 
 private const val DEFAULT_SECTOR_CAMERA_ZOOM = 16.0
+private const val ACTION_PANEL_HEIGHT_FRACTION = 0.48f

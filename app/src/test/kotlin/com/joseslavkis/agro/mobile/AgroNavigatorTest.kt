@@ -142,6 +142,20 @@ class AgroNavigatorTest {
     }
 
     @Test
+    fun expandedMapSharesOnlyTheMatchingDetailEntryAndBackRestoresIt() {
+        val (controller, navigator) = buildNavigator()
+        val id = FieldId.generate()
+        assertTrue(navigator.navigate(AgroDestination.Inicio, AgroDestination.Fields))
+        assertTrue(navigator.navigate(AgroDestination.Fields, AgroDestination.FieldDetail.withFieldId(id)))
+        val detail = controller.currentBackStackEntry
+        assertTrue(navigator.navigate(AgroDestination.FieldDetail, AgroDestination.FieldMap.withFieldId(id)))
+        assertEquals(detail, navigator.fieldDetailForMap(id))
+        assertNull(navigator.fieldDetailForMap(FieldId.generate()))
+        assertTrue(navigator.back(AgroDestination.FieldMap))
+        assertEquals(detail, controller.currentBackStackEntry)
+    }
+
+    @Test
     fun backPopsOneScreenAndRejectsStaleCallbacks() {
         val (navController, navigator) = buildNavigator()
         val fieldId = FieldId.generate()
@@ -399,6 +413,7 @@ class AgroNavigatorTest {
             AgroDestination.NewField,
             AgroDestination.NewFieldBoundary,
             AgroDestination.FieldDetail,
+            AgroDestination.FieldMap,
             AgroDestination.EditField,
             AgroDestination.EditFieldBoundary,
             AgroDestination.FieldBoundary,

@@ -475,6 +475,12 @@ internal class AgroNavigator(
         return navController.popBackStack()
     }
 
+    fun fieldDetailForMap(id: FieldId): NavBackStackEntry? =
+        navController.previousBackStackEntry?.takeIf { entry ->
+            entry.destination.route == AgroDestination.FieldDetail.route &&
+                entry.arguments?.getString(FIELD_ID_ARG) == id.value
+        }
+
     fun backWithRainfallSaved(from: AgroDestination): Boolean {
         val previous = navController.previousBackStackEntry
         if (!isActive(from) || previous == null) return false
@@ -592,13 +598,28 @@ private fun NavGraphBuilder.fieldDestinations(
             LaunchedEffect(Unit) { navigator.back(AgroDestination.FieldMap) }
         } else {
             AgroDestinationPage(AgroDestination.FieldMap) {
+                val owner = remember(entry) { navigator.fieldDetailForMap(fieldId) ?: entry }
                 SectorMapViewerScreen(
-                    viewModel { FieldDetailViewModel(repository, fieldId, sectorRepository) },
+                    viewModel(viewModelStoreOwner = owner) {
+                        FieldDetailViewModel(repository, fieldId, sectorRepository)
+                    },
                     onBack = { navigator.back(AgroDestination.FieldMap) },
                     onEditBoundary = {
                         navigator.navigate(
                             AgroDestination.FieldMap,
                             AgroDestination.FieldBoundary.withFieldId(fieldId),
+                        )
+                    },
+                    onAddSector = {
+                        navigator.navigate(
+                            AgroDestination.FieldMap,
+                            AgroDestination.NewFieldSector.withFieldId(fieldId),
+                        )
+                    },
+                    onEditSector = { sector ->
+                        navigator.navigate(
+                            AgroDestination.FieldMap,
+                            AgroDestination.EditFieldSector.withSectorId(fieldId, sector.id),
                         )
                     },
                 )

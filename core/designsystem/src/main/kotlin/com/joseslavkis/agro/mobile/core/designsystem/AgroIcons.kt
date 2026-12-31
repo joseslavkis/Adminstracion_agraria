@@ -49,6 +49,10 @@ object AgroIcons {
 
     @DrawableRes val Map = R.drawable.tinta_ic_map
 
+    @DrawableRes val MapExpand = R.drawable.tinta_ic_map_expand
+
+    @DrawableRes val MapCollapse = R.drawable.tinta_ic_map_collapse
+
     @DrawableRes val Rain = R.drawable.tinta_ic_rain
 
     @DrawableRes val Undo = R.drawable.tinta_ic_undo

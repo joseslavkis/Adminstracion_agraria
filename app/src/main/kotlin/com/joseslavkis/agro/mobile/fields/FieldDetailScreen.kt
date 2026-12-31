@@ -110,6 +110,7 @@ fun FieldDetailScreen(
             selection,
             viewModel::onMapTap,
             viewModel::select,
+            viewModel.mapViewport,
             onOpenMap,
             onAddSector,
             onEditSector = { sector ->
@@ -180,6 +181,7 @@ private fun FieldDetailContent(
     selection: SectorSelection,
     onMapTap: (GeoPoint) -> Unit,
     onSelect: (SectorSelection) -> Unit,
+    mapViewport: SectorMapViewport,
     onOpenMap: () -> Unit,
     onAddSector: () -> Unit,
     onEditSector: (FieldSector) -> Unit,
@@ -254,7 +256,7 @@ private fun FieldDetailContent(
                         ),
                 )
             }
-            FieldSectorMapSection(item, selection, onMapTap, onOpenMap)
+            FieldSectorMapSection(item, selection, mapViewport, onMapTap, onOpenMap)
             if (item.boundary != null) {
                 SectorDistributionSection(
                     item,
