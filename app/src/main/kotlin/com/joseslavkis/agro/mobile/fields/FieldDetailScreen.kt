@@ -71,6 +71,8 @@ fun FieldDetailScreen(
     onOpenRainfall: (() -> Unit)? = null,
     onOpenMap: () -> Unit = {},
     onAddSector: () -> Unit = {},
+    onSplitSector: (FieldSector) -> Unit = {},
+    onSplitSurface: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
@@ -115,6 +117,8 @@ fun FieldDetailScreen(
                 viewModel.clearSectorAdminStatus()
                 deletingSector = sector
             },
+            onSplitSector = onSplitSector,
+            onSplitSurface = onSplitSurface,
             onBack,
             onEdit,
             onEditBoundary,
@@ -169,6 +173,8 @@ private fun FieldDetailContent(
     onAddSector: () -> Unit,
     onEditSector: (FieldSector) -> Unit,
     onDeleteSector: (FieldSector) -> Unit,
+    onSplitSector: (FieldSector) -> Unit,
+    onSplitSurface: () -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
@@ -228,6 +234,8 @@ private fun FieldDetailContent(
                     onSelect,
                     onEditSector = onEditSector,
                     onDeleteSector = onDeleteSector,
+                    onSplitSector = onSplitSector,
+                    onSplitSurface = onSplitSurface,
                 )
                 AgroTonalButton(
                     text = stringResource(R.string.field_sector_add),

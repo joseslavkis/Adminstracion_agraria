@@ -58,6 +58,8 @@ internal fun SectorDistributionSection(
     modifier: Modifier = Modifier,
     onEditSector: (FieldSector) -> Unit = {},
     onDeleteSector: (FieldSector) -> Unit = {},
+    onSplitSector: (FieldSector) -> Unit = {},
+    onSplitSurface: () -> Unit = {},
 ) {
     val selectedSector =
         (selection as? SectorSelection.Sector)?.let { selected ->
@@ -116,6 +118,8 @@ internal fun SectorDistributionSection(
                     onSelect = onSelect,
                     onEdit = selectedSector?.let { sector -> { onEditSector(sector) } },
                     onDelete = selectedSector?.let { sector -> { onDeleteSector(sector) } },
+                    onSplitSector = selectedSector?.let { sector -> { onSplitSector(sector) } },
+                    onSplitSurface = onSplitSurface,
                 )
             }
         }
@@ -131,9 +135,19 @@ private fun MeasuredDistribution(
     onSelect: (SectorSelection) -> Unit,
     onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    onSplitSector: (() -> Unit)?,
+    onSplitSurface: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
-        SectorSelectionPanel(item, measured, selection, onEditSector = onEdit, onDeleteSector = onDelete)
+        SectorSelectionPanel(
+            item = item,
+            measured = measured,
+            selection = selection,
+            onEditSector = onEdit,
+            onDeleteSector = onDelete,
+            onSplitSector = onSplitSector,
+            onSplitSurface = onSplitSurface.takeIf { measured.unclassified is UnclassifiedSurface.Remaining },
+        )
         DistributionBar(measured)
         measured.categories.forEach { category ->
             SelectableSectorRow(
@@ -173,6 +187,7 @@ private fun MeasuredDistribution(
 }
 
 @OptIn(ExperimentalLayoutApi::class)
+@Suppress("LongParameterList", "LongMethod") // Selection panel groups selected-sector and surface actions.
 @Composable
 internal fun SectorSelectionPanel(
     item: FieldListItem,
@@ -180,6 +195,8 @@ internal fun SectorSelectionPanel(
     selection: SectorSelection,
     onEditSector: (() -> Unit)? = null,
     onDeleteSector: (() -> Unit)? = null,
+    onSplitSector: (() -> Unit)? = null,
+    onSplitSurface: (() -> Unit)? = null,
 ) {
     val context = selectionContext(item, measured, selection) ?: return
     Column(
@@ -220,6 +237,22 @@ internal fun SectorSelectionPanel(
                         icon = AgroIcons.Trash,
                     )
                 }
+                onSplitSector?.let { onSplit ->
+                    AgroTextButton(
+                        text = stringResource(R.string.sector_split_sector_action),
+                        onClick = onSplit,
+                        icon = AgroIcons.Split,
+                    )
+                }
+            }
+        }
+        if (selection is SectorSelection.Unclassified) {
+            onSplitSurface?.let { onSplit ->
+                AgroTextButton(
+                    text = stringResource(R.string.sector_split_surface_action),
+                    onClick = onSplit,
+                    icon = AgroIcons.Split,
+                )
             }
         }
     }

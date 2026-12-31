@@ -35,6 +35,8 @@ object AgroIcons {
 
     @DrawableRes val Edit = R.drawable.tinta_ic_edit
 
+    @DrawableRes val Split = R.drawable.tinta_ic_split
+
     @DrawableRes val Phone = R.drawable.tinta_ic_phone
 
     @DrawableRes val PackageIcon = R.drawable.tinta_ic_package

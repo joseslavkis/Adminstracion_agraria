@@ -85,4 +85,6 @@
     <string name="sector_split_no_sector_title">El sector ya no está disponible.</string>
     <string name="sector_split_no_source_title">No hay superficie sin clasificar para dividir.</string>
     <string name="sector_split_no_source_body">Volvé al detalle del campo para revisar sus sectores.</string>
+    <string name="sector_split_sector_action">Dividir sector</string>
+    <string name="sector_split_surface_action">Dividir superficie</string>
 </resources>
