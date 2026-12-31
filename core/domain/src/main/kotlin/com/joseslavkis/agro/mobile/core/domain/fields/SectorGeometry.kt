@@ -40,6 +40,11 @@ class SectorGeometry private constructor(
     fun contains(point: GeoPoint): Boolean =
         point.isTapCandidate() && topology.covers(factory.createPoint(Coordinate(point.longitude, point.latitude)))
 
+    /** True when [point] lies on any shell or hole ring within floating-point snapping tolerance. */
+    fun touchesBoundary(point: GeoPoint): Boolean =
+        point.isTapCandidate() &&
+            polygons.nearestBoundaryPoint(point, ENDPOINT_SNAP_TOLERANCE_DEGREES) != null
+
     override fun equals(other: Any?): Boolean = other is SectorGeometry && polygons == other.polygons
 
     override fun hashCode(): Int = polygons.hashCode()
@@ -109,6 +114,75 @@ private fun List<GeoPoint>.normalizedRing(): List<GeoPoint> =
     }.immutable()
 
 private fun <T> List<T>.immutable(): List<T> = Collections.unmodifiableList(ArrayList(this))
+
+/** Numeric tolerance in degrees (~0.1 mm) for endpoints already snapped by the editor. */
+internal const val ENDPOINT_SNAP_TOLERANCE_DEGREES = 1e-9
+
+/**
+ * Nearest point on any shell or hole ring when the planar distance is within [tolerance].
+ * It is used only to node ephemeral comparison rings and never rewrites stored coordinates.
+ */
+internal fun List<SectorPolygon>.nearestBoundaryPoint(
+    point: GeoPoint,
+    tolerance: Double,
+): GeoPoint? {
+    val nearest = NearestBoundaryPoint(point, tolerance)
+    for (ring in boundaryRings()) {
+        for (index in ring.indices) {
+            nearest.consider(ring[index], ring[(index + 1) % ring.size])
+        }
+    }
+    return nearest.resolved()
+}
+
+private fun List<SectorPolygon>.boundaryRings(): Sequence<List<GeoPoint>> =
+    asSequence().flatMap { polygon -> sequenceOf(polygon.shell) + polygon.holes.asSequence() }
+
+private class NearestBoundaryPoint(
+    private val point: GeoPoint,
+    tolerance: Double,
+) {
+    private var best: GeoPoint? = null
+    private var bestDistance = tolerance * tolerance
+
+    fun consider(
+        start: GeoPoint,
+        end: GeoPoint,
+    ) {
+        val dx = end.longitude - start.longitude
+        val dy = end.latitude - start.latitude
+        val t = segmentParameter(point, start, dx, dy, dx * dx + dy * dy)
+        val candidate =
+            when {
+                t <= 0.0 -> start
+                t >= 1.0 -> end
+                else -> GeoPoint(start.latitude + dy * t + 0.0, start.longitude + dx * t + 0.0)
+            }
+        val ddx = candidate.longitude - point.longitude
+        val ddy = candidate.latitude - point.latitude
+        val distance = ddx * ddx + ddy * ddy
+        if (distance <= bestDistance) {
+            best = candidate
+            bestDistance = distance
+        }
+    }
+
+    fun resolved(): GeoPoint? = best
+}
+
+internal fun segmentParameter(
+    point: GeoPoint,
+    start: GeoPoint,
+    dx: Double,
+    dy: Double,
+    lengthSquared: Double,
+): Double =
+    if (lengthSquared == 0.0) {
+        0.0
+    } else {
+        (((point.longitude - start.longitude) * dx + (point.latitude - start.latitude) * dy) / lengthSquared)
+            .coerceIn(0.0, 1.0)
+    }
 
 /** True for interior and boundary points of the simple exterior ring. */
 fun FieldBoundary.contains(point: GeoPoint): Boolean =
