@@ -634,4 +634,5 @@ assert "Mapa estable al seleccionar" in notes
 assert "Desplazamiento automático del mapa" in notes
 assert "Edición de perímetros abiertos" not in notes
 PY
+VERSION_NAME=1.0.0 GITHUB_EVENT_NAME=push python3 -c 'import importlib.util, sys; spec = importlib.util.spec_from_file_location("release_metadata", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); notes = m.generated_notes(); expected = ["Nueva sección Ganadería", "siete categorías bovinas", "Traslados atómicos", "compensaciones enlazadas", "Sectores archivados", "Cabezas/ha", "semanales, mensuales y anuales", "Bienvenida mostrada una sola vez"]; assert all(e in notes for e in expected), notes; assert "Sin cambios visibles" not in notes and len(notes) <= m.MAX_RELEASE_NOTES; low = notes.lower(); assert all(f not in low for f in ("compraventa", "caravana", "equivalente vaca", "precio"))' "$root/scripts/release-metadata.py"
 echo 'Release management checks passed'
