@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sector_discovery_title">Ahora podés delimitar sectores</string>
+    <string name="sector_discovery_description">Identificá las superficies agrícolas, ganaderas y no productivas de tus campos.</string>
+    <string name="sector_discovery_open_fields">Ver mis campos</string>
+    <string name="sector_discovery_dismiss">Descartar</string>
+    <string name="sector_discovery_acknowledgment_error">No se pudo guardar tu elección. Volvé a intentarlo.</string>
+</resources>

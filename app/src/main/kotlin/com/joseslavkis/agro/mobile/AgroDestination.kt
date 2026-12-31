@@ -76,6 +76,8 @@ import com.joseslavkis.agro.mobile.fields.encodedVertices
 import com.joseslavkis.agro.mobile.home.HomeScreen
 import com.joseslavkis.agro.mobile.home.HomeViewModel
 import com.joseslavkis.agro.mobile.home.rememberBoundaryDiscovery
+import com.joseslavkis.agro.mobile.home.rememberSectorDiscovery
+import com.joseslavkis.agro.mobile.home.rememberSectorDiscoveryEligible
 import com.joseslavkis.agro.mobile.updates.NotificationOptInState
 import com.joseslavkis.agro.mobile.updates.UpdateNotice
 import com.joseslavkis.agro.mobile.updates.UpdateNoticeUi
@@ -135,7 +137,7 @@ internal data class PrimaryDestination(
 )
 
 @OptIn(ExperimentalLayoutApi::class)
-@Suppress("LongParameterList") // Explicit repositories and Android update entry points.
+@Suppress("LongParameterList", "LongMethod") // Explicit repositories and Android update entry points.
 @Composable
 fun AgroApp(
     repository: FieldRepository,
@@ -151,22 +153,32 @@ fun AgroApp(
     OpenUpdatesEffect(openUpdatesRequests, navigator)
     val entry by navController.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val home = viewModel { HomeViewModel(repository) }
+    val home = viewModel { HomeViewModel(repository, sectorRepository) }
     val homeState by home.uiState.collectAsStateWithLifecycle()
     val discovery = rememberBoundaryDiscovery()
+    val sectorDiscovery = rememberSectorDiscovery(rememberSectorDiscoveryEligible(homeState))
     val showDiscovery = discovery.visible && (homeState as? LoadState.Content)?.value?.containsUndelimitedFields == true
     val noticeState = (noticeUi?.notice ?: emptyNotice).collectAsStateWithLifecycle()
     val showDiscoveryState = rememberUpdatedState(showDiscovery)
     val imeVisibleState = rememberUpdatedState(WindowInsets.isImeVisible)
     val discoveryState = rememberUpdatedState(discovery)
+    val sectorDiscoveryState = rememberUpdatedState(sectorDiscovery)
+    val sectorDiscoveryVisible = rememberUpdatedState(sectorDiscovery.visible)
     val dismissState = rememberUpdatedState(noticeUi?.onDismiss ?: {})
     val noticeHost =
         remember(navigator) {
             GlobalNoticeHost(
                 visibleNotice = { which ->
-                    globalNotice(noticeState.value, showDiscoveryState.value, which, imeVisibleState.value)
+                    globalNotice(
+                        noticeState.value,
+                        showDiscoveryState.value,
+                        which,
+                        imeVisibleState.value,
+                        sectorDiscoveryVisible.value,
+                    )
                 },
                 discovery = discoveryState,
+                sectorDiscovery = sectorDiscoveryState,
                 onOpenUpdates = { navigator.openUpdates() },
                 onOpenFields = { navigator.selectPrimary(AgroDestination.Fields) },
                 onDismiss = dismissState,

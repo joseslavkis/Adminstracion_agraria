@@ -267,3 +267,9 @@ guardado se rechaza por incompatibilidad (`INCOMPATIBLE_SECTORS`), el formulario
 muestra un diálogo con los sectores afectados (clasificación incompatible o geometría fuera del nuevo límite, o todos
 los sectores al eliminar el perímetro). El cambio no se persiste: no se recortan ni eliminan sectores automáticamente
 y se pide reorganizarlos, reclasificarlos o eliminarlos explícitamente antes de reintentar.
+
+El aviso global de descubrimiento de sectores reutiliza la región de avisos de Inicio y la preferencia de
+descubrimiento existente: se muestra solo en la release instalada que introduce la función (código fijado en el
+versionado final, sin reservarlo antes), expira al instalar una release posterior y queda subordinado al aviso de
+actualización disponible. Solo es elegible si hay algún campo con perímetro y sin sectores; `Ver mis campos` navega a
+campos y `Descartar` guarda la preferencia de forma durable.

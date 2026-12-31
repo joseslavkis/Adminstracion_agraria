@@ -1,0 +1,40 @@
+package com.joseslavkis.agro.mobile.home
+
+import kotlinx.coroutines.test.runTest
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class SectorDiscoveryTest {
+    @Test
+    fun acknowledgmentIsReadByANewInstance() =
+        runTest {
+            val app = RuntimeEnvironment.getApplication()
+            val discovery = SectorDiscovery(app)
+            assertFalse(discovery.isAcknowledged())
+            assertTrue(discovery.acknowledge())
+            assertTrue(SectorDiscovery(app).isAcknowledged())
+        }
+
+    @Test
+    fun eligibilityRequiresMatchingReleaseAndPendingFields() {
+        fun eligible(
+            installed: Long?,
+            feature: Long,
+            pending: Boolean,
+        ): Boolean = sectorDiscoveryEligible(installed, feature, pending)
+
+        assertTrue(eligible(14, 14, true))
+        assertFalse(eligible(14, 14, false))
+        assertFalse(eligible(15, 14, true))
+        assertFalse(eligible(13, 14, true))
+        assertFalse(eligible(null, 14, true))
+        assertFalse(eligible(14, 0, true))
+    }
+}

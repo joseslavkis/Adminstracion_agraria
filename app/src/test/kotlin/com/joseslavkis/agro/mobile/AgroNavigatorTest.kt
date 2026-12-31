@@ -75,6 +75,24 @@ class AgroNavigatorTest {
     }
 
     @Test
+    fun sectorDiscoveryYieldsToUpdateAndOnlyShowsInInicio() {
+        val notice = UpdateNotice("0.1.0", 2, testMetadata())
+        assertEquals(
+            "field_sectors",
+            globalNotice(null, true, AgroDestination.Inicio.route, false, sectorDiscovery = true)?.id,
+        )
+        assertEquals(
+            "update:3",
+            globalNotice(notice, true, AgroDestination.Inicio.route, false, sectorDiscovery = true)?.id,
+        )
+        assertNull(globalNotice(null, true, AgroDestination.Fields.route, false, sectorDiscovery = true))
+        assertEquals(
+            "field_boundary_satellite",
+            globalNotice(null, true, AgroDestination.Inicio.route, false)?.id,
+        )
+    }
+
+    @Test
     fun staleSourceCallbacksCannotNavigate() {
         val (navController, navigator) = buildNavigator()
         val fieldId = FieldId.generate()

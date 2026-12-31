@@ -35,13 +35,20 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSecondaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.designsystem.AgroWordmark
+import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.displayText
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
@@ -49,22 +56,53 @@ data class HomeSummary(
     val fieldCount: Int,
     val totalArea: Hectares,
     val containsUndelimitedFields: Boolean = false,
+    val containsFieldsReadyForSectors: Boolean = false,
 )
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class HomeViewModel(
     fieldRepository: FieldRepository,
+    sectorRepository: SectorRepository? = null,
 ) : ViewModel() {
+    private val entries: Flow<List<Pair<Field, Boolean>>> =
+        if (sectorRepository == null) {
+            fieldRepository.fields().map { fields -> fields.map { it to false } }
+        } else {
+            fieldRepository.fields().flatMapLatest { fields ->
+                if (fields.isEmpty()) {
+                    flowOf(emptyList())
+                } else {
+                    combine(
+                        fields.map { field ->
+                            sectorRepository.sectors(field.id).map { sectors -> field to sectors.isEmpty() }
+                        },
+                    ) { statuses ->
+                        statuses.toList()
+                    }
+                }
+            }
+        }
+
     val uiState: StateFlow<LoadState<HomeSummary>> =
-        fieldRepository
-            .fields()
+        entries
             .map { fields ->
                 // Count and area must describe the same SQLite snapshot.
                 if (fields.isEmpty()) {
                     LoadState.Empty
                 } else {
                     try {
-                        val total = fields.asSequence().map { it.area }.reduce(Hectares::plus)
-                        LoadState.Content(HomeSummary(fields.size, total, fields.any { it.boundary == null }))
+                        val total = fields.asSequence().map { it.first.area }.reduce(Hectares::plus)
+                        LoadState.Content(
+                            HomeSummary(
+                                fieldCount = fields.size,
+                                totalArea = total,
+                                containsUndelimitedFields = fields.any { it.first.boundary == null },
+                                containsFieldsReadyForSectors =
+                                    fields.any { (field, sectorsEmpty) ->
+                                        field.boundary != null && sectorsEmpty
+                                    },
+                            ),
+                        )
                     } catch (_: ArithmeticException) {
                         LoadState.Error
                     }
