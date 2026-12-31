@@ -37,6 +37,16 @@ NOTE_MAP = (
     (re.compile(r"(^|/)(AgroApplication|MainActivity)\.kt$"), "Inicio y experiencia de uso"),
 )
 RELEASE_NOTES_BY_VERSION = {
+    "1.0.0": (
+        "Nueva sección Ganadería en el menú lateral, con consolidado global y acceso desde cada sector o campo",
+        "Carga inicial e incorporaciones para las siete categorías bovinas, diferenciando incorporar animales de reemplazar existencias",
+        "Traslados atómicos entre sectores del mismo campo o entre establecimientos ganaderos, con destinos elegibles",
+        "Cambios de categoría y mortandad sin existencias negativas, con correcciones por recuento o compensaciones enlazadas sin borrar historial",
+        "Archivado de sectores sin animales conservando su geometría e historial, con acceso discreto a Sectores archivados",
+        "Indicador Cabezas/ha sobre superficie ganadera vigente y resúmenes por sector, campo y global con aviso de datos parciales",
+        "Historial ganadero en tres niveles sin duplicar traslados y gráficos semanales, mensuales y anuales con pantalla completa también en lluvias",
+        "Bienvenida mostrada una sola vez y aviso contextual por campo que desaparece al registrar historial ganadero",
+    ),
     "0.10.0": (
         "Mapa en pantalla completa para el detalle, la edición de sectores y el perímetro, conservando encuadre, selección y borrador",
         "Edición de datos y contorno de sectores existentes sin volver a delimitar todo el sector y conservando su identidad y vínculos",
