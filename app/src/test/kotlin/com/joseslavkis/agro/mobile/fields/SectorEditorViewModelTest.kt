@@ -1,0 +1,279 @@
+package com.joseslavkis.agro.mobile.fields
+
+import com.joseslavkis.agro.mobile.core.domain.fields.Field
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
+import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import java.io.IOException
+import java.time.Instant
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SectorEditorViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val at = Instant.parse("2026-12-30T12:00:00Z")
+    private val boundary =
+        requireNotNull(
+            FieldBoundary.create(
+                listOf(
+                    GeoPoint(-37.82, -58.28),
+                    GeoPoint(-37.82, -58.27),
+                    GeoPoint(-37.81, -58.27),
+                    GeoPoint(-37.81, -58.28),
+                ),
+            ),
+        )
+    private val westPoints =
+        listOf(
+            GeoPoint(-37.82, -58.28),
+            GeoPoint(-37.82, -58.275),
+            GeoPoint(-37.81, -58.275),
+            GeoPoint(-37.81, -58.28),
+        )
+
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(dispatcher)
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
+
+    @Test
+    fun loadsFieldAndDetectsMissingPerimeterOrField() =
+        runTest(dispatcher) {
+            val editor = editor(FakeFieldRepository(listOf(field())), FakeSectorRepository())
+            runCurrent()
+            val ready = editor.uiState.value
+            assertEquals(SectorEditorLoadStatus.READY, ready.loadStatus)
+            assertEquals(boundary, ready.fieldBoundary)
+
+            val noPerimeter =
+                editor(
+                    FakeFieldRepository(listOf(field(boundaryValue = null))),
+                    FakeSectorRepository(),
+                )
+            runCurrent()
+            assertEquals(SectorEditorLoadStatus.NO_PERIMETER, noPerimeter.uiState.value.loadStatus)
+
+            val missing =
+                editor(FakeFieldRepository(emptyList()), FakeSectorRepository())
+            runCurrent()
+            assertEquals(SectorEditorLoadStatus.NOT_FOUND, missing.uiState.value.loadStatus)
+
+            val failedFields = FakeFieldRepository(listOf(field())).apply { fieldsFailure = IOException("boom") }
+            val failed = editor(failedFields, FakeSectorRepository())
+            runCurrent()
+            assertEquals(SectorEditorLoadStatus.ERROR, failed.uiState.value.loadStatus)
+        }
+
+    @Test
+    fun drawsAndClosesValidSectorGeometry() =
+        runTest(dispatcher) {
+            val editor = editor(FakeFieldRepository(listOf(field())), FakeSectorRepository())
+            runCurrent()
+            westPoints.forEach(editor::addVertex)
+            runCurrent()
+            assertTrue(editor.uiState.value.openPathValid == true)
+            assertTrue(editor.uiState.value.canClose)
+            editor.closeShape()
+            runCurrent()
+            val closed = editor.uiState.value
+            assertFalse(closed.drawing)
+            assertTrue(closed.closedValid)
+            assertNull(closed.problem)
+            assertNotNull(closed.estimatedArea)
+        }
+
+    @Test
+    fun reportsOutsidePerimeterOverlapAndOpenPathProblems() =
+        runTest(dispatcher) {
+            val field = field()
+            val overlapping =
+                sector(
+                    "existing",
+                    requireNotNull(SectorGeometry.create(listOf(SectorPolygon(westPoints)))),
+                )
+            val overlapEditor = editor(FakeFieldRepository(listOf(field)), FakeSectorRepository(listOf(overlapping)))
+            runCurrent()
+            westPoints.forEach(overlapEditor::addVertex)
+            runCurrent()
+            overlapEditor.closeShape()
+            runCurrent()
+            assertEquals(SectorDraftProblem.OVERLAP, overlapEditor.uiState.value.problem)
+            assertFalse(overlapEditor.uiState.value.closedValid)
+            assertFalse(overlapEditor.uiState.value.closedValid)
+
+            val outsideEditor = editor(FakeFieldRepository(listOf(field)), FakeSectorRepository())
+            runCurrent()
+            outsideEditor.addVertex(GeoPoint(-37.82, -58.28))
+            outsideEditor.addVertex(GeoPoint(-37.82, -58.275))
+            outsideEditor.addVertex(GeoPoint(-37.90, -58.275))
+            runCurrent()
+            assertEquals(SectorDraftProblem.OUTSIDE_PERIMETER, outsideEditor.uiState.value.problem)
+            assertFalse(outsideEditor.uiState.value.canClose)
+
+            val invalidEditor = editor(FakeFieldRepository(listOf(field)), FakeSectorRepository())
+            runCurrent()
+            invalidEditor.addVertex(GeoPoint(-37.82, -58.28))
+            invalidEditor.addVertex(GeoPoint(-37.81, -58.275))
+            invalidEditor.addVertex(GeoPoint(-37.82, -58.275))
+            invalidEditor.addVertex(GeoPoint(-37.81, -58.28))
+            runCurrent()
+            assertFalse(invalidEditor.uiState.value.openPathValid == true)
+            assertEquals(SectorDraftProblem.INVALID_GEOMETRY, invalidEditor.uiState.value.problem)
+        }
+
+    @Test
+    fun dragPreviewValidatesAndUndoRestoresSingleOperation() =
+        runTest(dispatcher) {
+            val editor = editor(FakeFieldRepository(listOf(field())), FakeSectorRepository())
+            runCurrent()
+            westPoints.forEach(editor::addVertex)
+            runCurrent()
+            editor.closeShape()
+            runCurrent()
+            assertTrue(editor.uiState.value.closedValid)
+            editor.startDrag(BoundaryHit.Vertex(0))
+            editor.updateDrag(GeoPoint(-37.819, -58.279))
+            assertFalse(
+                editor.uiState.value.drag
+                    ?.valid == true,
+            )
+            runCurrent()
+            assertTrue(
+                editor.uiState.value.drag
+                    ?.valid == true,
+            )
+            editor.finishDrag(GeoPoint(-37.819, -58.279))
+            runCurrent()
+            assertEquals(
+                GeoPoint(-37.819, -58.279),
+                editor.uiState.value.vertices
+                    .first(),
+            )
+            assertTrue(editor.uiState.value.closedValid)
+            editor.undo()
+            runCurrent()
+            assertEquals(westPoints, editor.uiState.value.vertices)
+            assertTrue(editor.uiState.value.closedValid)
+        }
+
+    @Test
+    fun cancelDragRevalidatesAfterInvalidPreview() =
+        runTest(dispatcher) {
+            val editor = editor(FakeFieldRepository(listOf(field())), FakeSectorRepository())
+            runCurrent()
+            westPoints.forEach(editor::addVertex)
+            runCurrent()
+            editor.closeShape()
+            runCurrent()
+            editor.startDrag(BoundaryHit.Vertex(0))
+            editor.updateDrag(GeoPoint(-37.90, -58.90))
+            runCurrent()
+            assertEquals(SectorDraftProblem.OUTSIDE_PERIMETER, editor.uiState.value.dragProblem)
+            editor.cancelDrag()
+            runCurrent()
+            val state = editor.uiState.value
+            assertNull(state.drag)
+            assertNull(state.dragProblem)
+            assertTrue(state.closedValid)
+            assertEquals(westPoints, state.vertices)
+        }
+
+    @Test
+    fun externalPerimeterChangeRevalidatesAndPreservesDraft() =
+        runTest(dispatcher) {
+            val fields = FakeFieldRepository(listOf(field()))
+            val editor = editor(fields, FakeSectorRepository())
+            runCurrent()
+            westPoints.forEach(editor::addVertex)
+            runCurrent()
+            editor.closeShape()
+            runCurrent()
+            assertTrue(editor.uiState.value.closedValid)
+            val eastBoundary =
+                requireNotNull(
+                    FieldBoundary.create(
+                        listOf(
+                            GeoPoint(-37.82, -58.276),
+                            GeoPoint(-37.82, -58.27),
+                            GeoPoint(-37.81, -58.27),
+                            GeoPoint(-37.81, -58.276),
+                        ),
+                    ),
+                )
+            fields.replaceStored(field().copy(boundary = eastBoundary))
+            runCurrent()
+            val state = editor.uiState.value
+            assertEquals(westPoints, state.vertices)
+            assertEquals(SectorDraftProblem.OUTSIDE_PERIMETER, state.problem)
+            assertFalse(state.closedValid)
+            assertFalse(state.closedValid)
+        }
+
+    private fun editor(
+        fields: FakeFieldRepository,
+        sectors: FakeSectorRepository,
+    ): SectorEditorViewModel =
+        SectorEditorViewModel(
+            fields,
+            sectors,
+            fieldId(),
+            calculationDispatcher = dispatcher,
+        )
+
+    private fun fieldId(): FieldId = requireNotNull(FieldId.parse("field-1"))
+
+    private fun field(boundaryValue: FieldBoundary? = boundary): Field =
+        Field.create(
+            id = fieldId(),
+            values =
+                FieldValues(
+                    name = requireNotNull(FieldName.parse("La Esperanza")),
+                    area = requireNotNull(Hectares.parse("90")),
+                    activities = requireNotNull(FieldActivities.of(true, false)),
+                ),
+            at = at,
+            boundary = boundaryValue,
+        )
+
+    private fun sector(
+        id: String,
+        geometry: SectorGeometry,
+    ): FieldSector =
+        FieldSector(
+            id = requireNotNull(SectorId.parse(id)),
+            fieldId = fieldId(),
+            classification = SectorClassification.AGRICULTURAL,
+            name = null,
+            geometry = geometry,
+            createdAt = at,
+            modifiedAt = at,
+        )
+}
