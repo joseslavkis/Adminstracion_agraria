@@ -47,6 +47,41 @@ internal fun signedEntries(
     }
 }
 
+internal fun recountEntries(
+    command: LivestockCommand.RecountCorrection,
+    context: LivestockPlanningContext,
+): List<LivestockEntry>? =
+    runCatching {
+        val fieldId = context.sectors.getValue(command.sectorId).fieldId
+        command.counted.mapNotNull { (category, target) ->
+            val current =
+                context.sectorHistory
+                    .filter { it.sectorId == command.sectorId && it.category == category }
+                    .fold(0L) { acc, row -> Math.addExact(acc, row.deltaHead) }
+            val delta = Math.subtractExact(target, current)
+            if (delta == 0L) null else LivestockEntry(command.sectorId, fieldId, category, delta)
+        }
+    }.getOrElse { error ->
+        if (error is ArithmeticException) null else throw error
+    }
+
+internal fun inverseEntries(
+    target: List<LivestockEntry>,
+    context: LivestockPlanningContext,
+): List<LivestockEntry>? =
+    runCatching {
+        target.groupBy { it.sectorId to it.category }.mapNotNull { (key, rows) ->
+            val delta = rows.fold(0L) { acc, row -> Math.addExact(acc, Math.negateExact(row.deltaHead)) }
+            if (delta == 0L) {
+                null
+            } else {
+                LivestockEntry(key.first, context.sectors.getValue(key.first).fieldId, key.second, delta)
+            }
+        }
+    }.getOrElse { error ->
+        if (error is ArithmeticException) null else throw error
+    }
+
 internal fun rejectedPlan(
     error: LivestockError,
     sectorId: SectorId? = null,

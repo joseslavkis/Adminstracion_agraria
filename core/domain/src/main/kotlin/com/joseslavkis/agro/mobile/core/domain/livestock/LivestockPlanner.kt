@@ -14,6 +14,8 @@ fun planLivestockOperation(
                 is LivestockCommand.Transfer -> transfer(command, context)
                 is LivestockCommand.Reclassification -> reclassification(command, context)
                 is LivestockCommand.Mortality -> mortality(command, context)
+                is LivestockCommand.RecountCorrection -> recountCorrection(command, context)
+                is LivestockCommand.OperationCorrection -> operationCorrection(command, context)
             }
         }
     return if (planned is LivestockPlanResult.Planned) {
@@ -176,6 +178,65 @@ private fun mortality(
                 signedEntries(command.quantities, command.sectorId, context, sign = -1L),
             ),
         )
+
+private fun recountCorrection(
+    command: LivestockCommand.RecountCorrection,
+    context: LivestockPlanningContext,
+): LivestockPlanResult {
+    val entries = recountEntries(command, context)
+    val error =
+        sectorCheck(command.sectorId, context) ?: when {
+            command.counted.isEmpty() || command.counted.values.any { it < 0L } -> {
+                rejectedPlan(LivestockError.INVALID_QUANTITIES, command.sectorId)
+            }
+
+            command.correctsOperationId != null && !context.linkedOperationExists -> {
+                rejectedPlan(LivestockError.CORRECTION_TARGET_NOT_FOUND, command.sectorId)
+            }
+
+            entries == null -> {
+                rejectedPlan(LivestockError.INVALID_QUANTITIES, command.sectorId)
+            }
+
+            entries.isEmpty() -> {
+                rejectedPlan(LivestockError.NO_CHANGES, command.sectorId)
+            }
+
+            else -> {
+                null
+            }
+        }
+    return error ?: LivestockPlanResult.Planned(
+        command.toPlan(LivestockMovementType.ADJUSTMENT, entries.orEmpty(), command.correctsOperationId),
+    )
+}
+
+private fun operationCorrection(
+    command: LivestockCommand.OperationCorrection,
+    context: LivestockPlanningContext,
+): LivestockPlanResult {
+    val target = context.targetEntries?.takeIf { it.isNotEmpty() }
+    val sectorIds = target?.map { it.sectorId }.orEmpty().distinct()
+    val entries = target?.let { inverseEntries(it, context) }
+    val error =
+        when {
+            target == null -> {
+                LivestockPlanResult.Rejected(LivestockError.CORRECTION_TARGET_NOT_FOUND)
+            }
+
+            else -> {
+                sectorIds.firstNotNullOfOrNull { sectorCheck(it, context) }
+                    ?: when {
+                        entries == null -> rejectedPlan(LivestockError.INVALID_QUANTITIES, sectorIds.first())
+                        entries.isEmpty() -> rejectedPlan(LivestockError.NO_CHANGES, sectorIds.first())
+                        else -> null
+                    }
+            }
+        }
+    return error ?: LivestockPlanResult.Planned(
+        command.toPlan(LivestockMovementType.ADJUSTMENT, entries.orEmpty(), command.targetOperationId),
+    )
+}
 
 private fun LivestockCommand.toPlan(
     type: LivestockMovementType,
