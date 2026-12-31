@@ -8,9 +8,11 @@ import android.os.Build
 import androidx.room.Room
 import com.joseslavkis.agro.mobile.core.data.AgroDatabase
 import com.joseslavkis.agro.mobile.core.data.fields.RoomFieldRepository
+import com.joseslavkis.agro.mobile.core.data.fields.RoomSectorRepository
 import com.joseslavkis.agro.mobile.core.data.rainfall.RoomRainfallRepository
 import com.joseslavkis.agro.mobile.core.data.updates.ApkDownloader
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRepository
 import com.joseslavkis.agro.mobile.core.domain.updates.InstalledApp
 import com.joseslavkis.agro.mobile.notifications.AndroidNotificationPublisher
@@ -109,6 +111,8 @@ class AgroContainer internal constructor(
     }
 
     val fieldRepository: FieldRepository by lazy { RoomFieldRepository(database) }
+
+    val sectorRepository: SectorRepository by lazy { RoomSectorRepository(database) }
 
     internal val rainfallRepository: RainfallRepository by lazy { RoomRainfallRepository(database) }
 

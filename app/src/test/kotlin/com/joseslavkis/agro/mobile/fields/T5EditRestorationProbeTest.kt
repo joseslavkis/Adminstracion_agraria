@@ -51,7 +51,7 @@ class T5EditRestorationProbeTest {
             val field = seed(repository)
             val other = seed(repository, "other")
             val show = delayObservation(repository)
-            val detail = FieldDetailViewModel(repository, field.id)
+            val detail = FieldDetailViewModel(repository, field.id, FakeSectorRepository())
             val list = FieldsViewModel(repository)
             val home = HomeViewModel(repository)
             val form = FieldFormViewModel(repository, SavedStateHandle(), field.id)
@@ -295,7 +295,7 @@ class T5EditRestorationProbeTest {
         probe {
             val repository = T5ProbeRepository()
             val id = requireNotNull(FieldId.parse("unknown"))
-            val missing = FieldDetailViewModel(repository, id)
+            val missing = FieldDetailViewModel(repository, id, FakeSectorRepository())
             val missingForm = FieldFormViewModel(repository, SavedStateHandle(), id)
             backgroundScope.launch { missing.uiState.collect {} }
             runCurrent()
@@ -307,7 +307,7 @@ class T5EditRestorationProbeTest {
             missingForm.viewModelScope.cancel()
 
             repository.observe = { flow { throw IOException("read failed") } }
-            val failed = FieldDetailViewModel(repository, id)
+            val failed = FieldDetailViewModel(repository, id, FakeSectorRepository())
             val failedForm = FieldFormViewModel(repository, SavedStateHandle(), id)
             backgroundScope.launch { failed.uiState.collect {} }
             runCurrent()

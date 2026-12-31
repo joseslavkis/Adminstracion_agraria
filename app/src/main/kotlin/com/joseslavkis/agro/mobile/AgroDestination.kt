@@ -52,6 +52,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRepository
 import com.joseslavkis.agro.mobile.fields.FIELD_FORM_BOUNDARY_KEY
 import com.joseslavkis.agro.mobile.fields.FieldBoundaryEditorScreen
@@ -116,6 +117,7 @@ internal data class PrimaryDestination(
 @Composable
 fun AgroApp(
     repository: FieldRepository,
+    sectorRepository: SectorRepository,
     rainfallRepository: RainfallRepository,
     createUpdates: () -> UpdatesViewModel,
     noticeUi: UpdateNoticeUi? = null,
@@ -158,6 +160,7 @@ fun AgroApp(
                 AgroDrawer(route, onSelect = { navigator.selectPrimary(it) }) {
                     AgroNavHost(
                         repository,
+                        sectorRepository,
                         rainfallRepository,
                         home,
                         createUpdates,
@@ -176,6 +179,7 @@ fun AgroApp(
 @Composable
 private fun ColumnScope.AgroNavHost(
     repository: FieldRepository,
+    sectorRepository: SectorRepository,
     rainfallRepository: RainfallRepository,
     home: HomeViewModel,
     createUpdates: () -> UpdatesViewModel,
@@ -240,7 +244,7 @@ private fun ColumnScope.AgroNavHost(
         }
         newFieldDestination(repository, navigator)
         formBoundaryDestination(repository, navigator, navController)
-        fieldDestinations(repository, navigator)
+        fieldDestinations(repository, sectorRepository, navigator)
         rainfallDestinations(repository, rainfallRepository, navigator)
     }
 }
@@ -467,6 +471,7 @@ internal class AgroNavigator(
 @Suppress("LongMethod") // Destination registration stays together with its route arguments and guards.
 private fun NavGraphBuilder.fieldDestinations(
     repository: FieldRepository,
+    sectorRepository: SectorRepository,
     navigator: AgroNavigator,
 ) {
     composable(
@@ -481,7 +486,7 @@ private fun NavGraphBuilder.fieldDestinations(
                 val savedFieldName by
                     entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
                 FieldDetailScreen(
-                    viewModel { FieldDetailViewModel(repository, fieldId) },
+                    viewModel { FieldDetailViewModel(repository, fieldId, sectorRepository) },
                     onBack = { navigator.back(AgroDestination.FieldDetail) },
                     onEdit = {
                         navigator.navigate(AgroDestination.FieldDetail, AgroDestination.EditField.withFieldId(fieldId))

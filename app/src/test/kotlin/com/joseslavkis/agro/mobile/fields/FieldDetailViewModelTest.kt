@@ -1,13 +1,22 @@
 package com.joseslavkis.agro.mobile.fields
 
 import com.joseslavkis.agro.mobile.LoadState
+import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
+import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
+import com.joseslavkis.agro.mobile.core.domain.fields.sectorDistribution
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
@@ -19,6 +28,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.io.IOException
+import java.time.Instant
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -70,7 +80,12 @@ class FieldDetailViewModelTest {
                     ),
                 )
             fields.zip(expected).forEach { (field, expectedItem) ->
-                val viewModel = FieldDetailViewModel(FakeFieldRepository(listOf(field)), field.id)
+                val viewModel =
+                    FieldDetailViewModel(
+                        FakeFieldRepository(listOf(field)),
+                        field.id,
+                        FakeSectorRepository(),
+                    )
                 assertEquals(LoadState.Loading, viewModel.uiState.value)
                 val state =
                     assertIs<LoadState.Content<FieldListItem>>(
@@ -88,6 +103,7 @@ class FieldDetailViewModelTest {
                 FieldDetailViewModel(
                     FakeFieldRepository(listOf(field)),
                     requireNotNull(FieldId.parse("missing-field")),
+                    FakeSectorRepository(),
                 )
             assertEquals(LoadState.Loading, viewModel.uiState.value)
             assertEquals(LoadState.Empty, viewModel.uiState.first { it !is LoadState.Loading })
@@ -98,7 +114,7 @@ class FieldDetailViewModelTest {
         runTest(dispatcher) {
             val repository = FakeFieldRepository().apply { fieldsFailure = IOException("unreadable") }
             val viewModel =
-                FieldDetailViewModel(repository, requireNotNull(FieldId.parse("field-1")))
+                FieldDetailViewModel(repository, requireNotNull(FieldId.parse("field-1")), FakeSectorRepository())
             assertEquals(LoadState.Error, viewModel.uiState.first { it !is LoadState.Loading })
         }
 
@@ -110,7 +126,7 @@ class FieldDetailViewModelTest {
                 FakeFieldRepository(
                     listOf(testField("field-1", "Lote Norte", "12,5", agriculture = true, livestock = false)),
                 )
-            val viewModel = FieldDetailViewModel(repository, id)
+            val viewModel = FieldDetailViewModel(repository, id, FakeSectorRepository())
             val states = mutableListOf<LoadState<FieldListItem>>()
             backgroundScope.launch { viewModel.uiState.collect { states += it } }
             runCurrent()
@@ -134,5 +150,72 @@ class FieldDetailViewModelTest {
             assertEquals("Lote Sur", updated.name)
             assertEquals(requireNotNull(Hectares.parse("15.75")), updated.area)
             assertEquals(FieldClassification.MIXED, updated.classification)
+        }
+
+    @Test
+    @Suppress("LongMethod")
+    fun detailComputesDistributionAndKeepsSectorsInStableOrder() =
+        runTest(dispatcher) {
+            val at = Instant.parse("2026-12-26T12:00:00Z")
+            val boundary =
+                requireNotNull(
+                    FieldBoundary.create(
+                        listOf(
+                            GeoPoint(-37.82, -58.28),
+                            GeoPoint(-37.82, -58.27),
+                            GeoPoint(-37.81, -58.27),
+                            GeoPoint(-37.81, -58.28),
+                        ),
+                    ),
+                )
+            val field =
+                Field.create(
+                    id = requireNotNull(FieldId.parse("field-1")),
+                    values =
+                        FieldValues(
+                            name = requireNotNull(FieldName.parse("La Esperanza")),
+                            area = requireNotNull(Hectares.parse("90")),
+                            activities = requireNotNull(FieldActivities.of(true, false)),
+                        ),
+                    at = at,
+                    boundary = boundary,
+                )
+            val sector =
+                FieldSector(
+                    id = requireNotNull(SectorId.parse("s-1")),
+                    fieldId = field.id,
+                    classification = SectorClassification.AGRICULTURAL,
+                    name = null,
+                    geometry =
+                        requireNotNull(
+                            SectorGeometry.create(
+                                listOf(
+                                    SectorPolygon(
+                                        listOf(
+                                            GeoPoint(-37.82, -58.28),
+                                            GeoPoint(-37.82, -58.275),
+                                            GeoPoint(-37.81, -58.275),
+                                            GeoPoint(-37.81, -58.28),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    createdAt = at,
+                    modifiedAt = at,
+                )
+            val viewModel =
+                FieldDetailViewModel(
+                    FakeFieldRepository(listOf(field)),
+                    field.id,
+                    FakeSectorRepository(listOf(sector)),
+                    dispatcher,
+                )
+            val item =
+                assertIs<LoadState.Content<FieldListItem>>(
+                    viewModel.uiState.first { it is LoadState.Content },
+                ).value
+            assertEquals(listOf(sector), item.sectors)
+            assertEquals(field.sectorDistribution(listOf(sector)), item.distribution)
         }
 }
