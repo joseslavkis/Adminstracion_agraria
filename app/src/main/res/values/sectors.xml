@@ -104,4 +104,5 @@
     <string name="shared_boundary_reset">Restablecer frontera</string>
     <string name="shared_boundary_discard_title">¿Descartar el ajuste?</string>
     <string name="shared_boundary_discard_body">Si salís ahora, se perderá el cambio de la frontera compartida.</string>
+    <string name="shared_boundary_action">Editar frontera compartida</string>
 </resources>

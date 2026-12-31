@@ -69,6 +69,8 @@ import com.joseslavkis.agro.mobile.fields.SectorEditorViewModel
 import com.joseslavkis.agro.mobile.fields.SectorMapViewerScreen
 import com.joseslavkis.agro.mobile.fields.SectorSplitScreen
 import com.joseslavkis.agro.mobile.fields.SectorSplitViewModel
+import com.joseslavkis.agro.mobile.fields.SharedBoundaryEditorScreen
+import com.joseslavkis.agro.mobile.fields.SharedBoundaryEditorViewModel
 import com.joseslavkis.agro.mobile.fields.boundaryFromEncoded
 import com.joseslavkis.agro.mobile.fields.encodedVertices
 import com.joseslavkis.agro.mobile.home.HomeScreen
@@ -105,6 +107,7 @@ enum class AgroDestination(
     NewFieldSector("campos/{$FIELD_ID_ARG}/sectores/nuevo"),
     SplitSector("campos/{$FIELD_ID_ARG}/sectores/{$SECTOR_ID_ARG}/dividir"),
     SplitSurface("campos/{$FIELD_ID_ARG}/superficie/dividir"),
+    SharedBoundary("campos/{$FIELD_ID_ARG}/sectores/{$SECTOR_ID_ARG}/frontera"),
     Rainfall("lluvias"),
     FieldRainfall("campos/{$FIELD_ID_ARG}/lluvias"),
     RainfallForm("lluvias/nuevo?$FIELD_ID_ARG={$FIELD_ID_ARG}"),
@@ -540,6 +543,12 @@ private fun NavGraphBuilder.fieldDestinations(
                             AgroDestination.SplitSurface.withFieldId(fieldId),
                         )
                     },
+                    onEditSharedBoundary = { sector ->
+                        navigator.navigate(
+                            AgroDestination.FieldDetail,
+                            AgroDestination.SharedBoundary.withSectorId(fieldId, sector.id),
+                        )
+                    },
                 )
             }
         }
@@ -642,6 +651,28 @@ private fun NavGraphBuilder.fieldDestinations(
                     splitsSector = false,
                     onExit = { navigator.back(AgroDestination.SplitSurface) },
                     onSaved = { navigator.back(AgroDestination.SplitSurface) },
+                )
+            }
+        }
+    }
+    composable(
+        AgroDestination.SharedBoundary.route,
+        arguments =
+            listOf(
+                navArgument(FIELD_ID_ARG) { type = NavType.StringType },
+                navArgument(SECTOR_ID_ARG) { type = NavType.StringType },
+            ),
+    ) { entry ->
+        val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
+        val sectorId = entry.arguments?.getString(SECTOR_ID_ARG)?.let(SectorId::parse)
+        if (fieldId == null || sectorId == null) {
+            LaunchedEffect(Unit) { navigator.back(AgroDestination.SharedBoundary) }
+        } else {
+            AgroDestinationPage(AgroDestination.SharedBoundary) {
+                SharedBoundaryEditorScreen(
+                    viewModel { SharedBoundaryEditorViewModel(repository, sectorRepository, fieldId, sectorId) },
+                    onExit = { navigator.back(AgroDestination.SharedBoundary) },
+                    onSaved = { navigator.back(AgroDestination.SharedBoundary) },
                 )
             }
         }
