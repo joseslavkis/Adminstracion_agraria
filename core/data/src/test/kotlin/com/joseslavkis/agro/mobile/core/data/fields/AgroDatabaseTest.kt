@@ -32,7 +32,7 @@ class AgroDatabaseTest {
     }
 
     @Test
-    fun createsVersionFourSchemaWithoutChangingFieldColumns() {
+    fun createsVersionFiveSchemaWithoutChangingFieldColumns() {
         val database = databases.memory()
         val sqlite = database.openHelper.readableDatabase
         val columns = mutableMapOf<String, ColumnInfo>()
@@ -71,7 +71,7 @@ class AgroDatabaseTest {
                 check(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-        assertEquals(4, version)
+        assertEquals(5, version)
         val tables = mutableListOf<String>()
         sqlite.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
             while (cursor.moveToNext()) {
@@ -80,7 +80,14 @@ class AgroDatabaseTest {
         }
         val systemTables = setOf("android_metadata", "room_master_table")
         assertEquals(
-            listOf("field_sectors", "fields", "rainfall_readings", "rainfall_receipts"),
+            listOf(
+                "field_sectors",
+                "fields",
+                "livestock_entries",
+                "livestock_operations",
+                "rainfall_readings",
+                "rainfall_receipts",
+            ),
             tables.filterNot { it in systemTables }.sorted(),
         )
     }
