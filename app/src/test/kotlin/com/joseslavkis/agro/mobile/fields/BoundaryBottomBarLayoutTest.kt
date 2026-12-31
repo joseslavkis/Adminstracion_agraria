@@ -45,6 +45,38 @@ import kotlin.test.assertTrue
 @Config(sdk = [34])
 class BoundaryBottomBarLayoutTest {
     @Test
+    fun fieldMapExpandsBeforeActivationAndKeepsItsControlsSeparateWhenActive() {
+        var opened = 0
+        var centered = 0
+        var finished = 0
+        val inactive =
+            TestHost {
+                FieldSectorMapControls(false, { centered++ }, { finished++ }, { opened++ })
+            }
+        inactive.click(inactive.requireIconButton(R.string.field_sector_map_expand))
+        assertEquals(1, opened)
+        assertNull(inactive.nodeWithText(inactive.string(R.string.field_sector_map_done)))
+
+        val active =
+            TestHost {
+                FieldSectorMapControls(true, { centered++ }, { finished++ }, { opened++ })
+            }
+        val expand = active.requireIconButton(R.string.field_sector_map_expand)
+        val center = active.requireIconButton(R.string.field_sector_map_center)
+        val done = assertNotNull(active.clickableNodeWithText(active.string(R.string.field_sector_map_done)))
+        assertTrue(expand.boundsInRoot.width >= 48 * TEST_DENSITY)
+        assertTrue(expand.boundsInRoot.height >= 48 * TEST_DENSITY)
+        assertTrue(center.boundsInRoot.right <= done.boundsInRoot.left)
+        assertTrue(done.boundsInRoot.right <= expand.boundsInRoot.left)
+        active.click(center)
+        active.click(done)
+        active.click(expand)
+        assertEquals(1, centered)
+        assertEquals(1, finished)
+        assertEquals(2, opened)
+    }
+
+    @Test
     fun fullscreenClosedSectorCanOpenRequiredFieldsWithoutLeavingFullscreen() {
         val editor = SectorEditorViewModel(FakeFieldRepository(), FakeSectorRepository(), FieldId.generate())
         val state =
@@ -477,6 +509,18 @@ private class TestHost(
             generateSequence(labelled) { it.parent }
                 .firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }
         return direct ?: clickableAncestor
+    }
+
+    fun requireIconButton(
+        @StringRes id: Int,
+    ): SemanticsNode {
+        val label = string(id)
+        val labelled =
+            nodes().firstOrNull { label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        return assertNotNull(
+            generateSequence(labelled) { it.parent }
+                .firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null },
+        )
     }
 
     fun click(node: SemanticsNode) {

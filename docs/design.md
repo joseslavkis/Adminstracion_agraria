@@ -58,6 +58,7 @@ clasificación y nombre en un mismo guardado. En geometrías con varios contorno
 uno. Volver permite descartar el borrador sin modificar el sector; si el sector cambió en otra edición, se debe
 reabrir desde el detalle.
 
+`Ampliar mapa` está en la esquina superior derecha del mapa y funciona sin activar los gestos.
 `Ampliar mapa` y `Volver al detalle del campo` conservan encuadre, zoom y selección. Los editores de perímetro y
 sector amplían el mismo mapa sin reiniciar el borrador ni las herramientas. En esa vista siguen disponibles
 nombre y clasificación, y Atrás sale de pantalla completa antes de salir del editor.

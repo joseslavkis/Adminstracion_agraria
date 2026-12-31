@@ -14,9 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,7 +41,6 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroCard
 import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTextButton
-import com.joseslavkis.agro.mobile.core.designsystem.AgroTonalButton
 import com.joseslavkis.agro.mobile.core.designsystem.rememberAgroReduceMotion
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 
@@ -144,46 +141,15 @@ internal fun FieldSectorMapSection(
                         }
                     }
                 }
-            } else {
-                Row(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(AgroSpacing.xs),
-                    horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    ) {
-                        IconButton(
-                            onClick = { fitRevision++ },
-                            modifier = Modifier.size(AgroSpacing.minTouchTarget),
-                        ) {
-                            Icon(
-                                painterResource(AgroIcons.Locate),
-                                contentDescription = stringResource(R.string.field_sector_map_center),
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                    }
-                    Surface(
-                        shape = MaterialTheme.shapes.medium,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    ) {
-                        AgroTextButton(
-                            text = stringResource(R.string.field_sector_map_done),
-                            onClick = { active = false },
-                        )
-                    }
-                }
             }
+            FieldSectorMapControls(
+                active = active,
+                onCenter = { fitRevision++ },
+                onDone = { active = false },
+                onExpand = onOpenMap,
+                modifier = Modifier.align(Alignment.TopEnd).padding(AgroSpacing.xs),
+            )
         }
-        AgroTonalButton(
-            text = stringResource(R.string.field_sector_map_expand),
-            onClick = onOpenMap,
-            icon = AgroIcons.MapExpand,
-        )
         if (selection is SectorSelection.Ambiguous) {
             Text(
                 stringResource(R.string.field_sector_selection_ambiguous),
@@ -213,6 +179,44 @@ internal fun FieldSectorMapSection(
             stringResource(R.string.boundary_disclaimer),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+internal fun FieldSectorMapControls(
+    active: Boolean,
+    onCenter: () -> Unit,
+    onDone: () -> Unit,
+    onExpand: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Row(
+        modifier = modifier,
+        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (active) {
+            MapControlButton(
+                icon = AgroIcons.Locate,
+                label = stringResource(R.string.field_sector_map_center),
+                onClick = onCenter,
+            )
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+            ) {
+                AgroTextButton(
+                    text = stringResource(R.string.field_sector_map_done),
+                    onClick = onDone,
+                )
+            }
+        }
+        MapControlButton(
+            icon = AgroIcons.MapExpand,
+            label = stringResource(R.string.field_sector_map_expand),
+            onClick = onExpand,
         )
     }
 }
