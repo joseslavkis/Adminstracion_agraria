@@ -412,7 +412,7 @@ class IndependentRoomProbeTest {
         }
 
     @Test
-    fun schemaMatchesExportedVersionThreeJson() {
+    fun schemaMatchesExportedVersionFourJson() {
         val database = memory()
         val sqlite = database.openHelper.readableDatabase
         val version =
@@ -420,7 +420,7 @@ class IndependentRoomProbeTest {
                 check(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-        assertEquals(3, version)
+        assertEquals(4, version)
         val expectedColumns =
             mapOf(
                 "id" to Triple("TEXT", true, true),
@@ -440,7 +440,7 @@ class IndependentRoomProbeTest {
             while (cursor.moveToNext()) tables.add(cursor.getString(0))
         }
         assertEquals(
-            listOf("fields", "rainfall_readings", "rainfall_receipts"),
+            listOf("field_sectors", "fields", "rainfall_readings", "rainfall_receipts"),
             tables.filterNot { it == "android_metadata" || it == "room_master_table" }.sorted(),
         )
         val identityHash =
@@ -545,20 +545,20 @@ class IndependentRoomProbeTest {
     ) {
         val schemaFile =
             listOf(
-                File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/3.json"),
-                File("core/data/schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/3.json"),
-            ).firstOrNull { it.isFile } ?: fail("schema 3.json not found from ${File("").absolutePath}")
+                File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/4.json"),
+                File("core/data/schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/4.json"),
+            ).firstOrNull { it.isFile } ?: fail("schema 4.json not found from ${File("").absolutePath}")
         val root = JSONObject(schemaFile.readText())
         assertEquals(1, root.getInt("formatVersion"))
         val exported = root.getJSONObject("database")
-        assertEquals(3, exported.getInt("version"))
+        assertEquals(4, exported.getInt("version"))
         assertEquals(identityHash, exported.getString("identityHash"))
         val entities = exported.getJSONArray("entities")
         val tables =
             (0 until entities.length()).associate { index ->
                 entities.getJSONObject(index).let { entity -> entity.getString("tableName") to entity }
             }
-        assertEquals(setOf("fields", "rainfall_readings", "rainfall_receipts"), tables.keys)
+        assertEquals(setOf("fields", "field_sectors", "rainfall_readings", "rainfall_receipts"), tables.keys)
         val entity = tables.getValue("fields")
         assertEquals("fields", entity.getString("tableName"))
         val jsonFields = entity.getJSONArray("fields")

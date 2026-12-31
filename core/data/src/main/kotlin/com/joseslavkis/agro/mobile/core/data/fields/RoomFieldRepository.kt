@@ -18,6 +18,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.createField
 import com.joseslavkis.agro.mobile.core.domain.fields.editField
 import com.joseslavkis.agro.mobile.core.domain.fields.editFieldWithBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.setFieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.validateFieldSectors
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -34,6 +35,7 @@ class RoomFieldRepository(
 ) : FieldRepository,
     FieldEditWithBoundary {
     private val dao = database.fieldDao()
+    private val sectorDao = database.fieldSectorDao()
 
     override fun fields(): Flow<List<Field>> = dao.fields().map { rows -> rows.map(FieldEntity::toField) }
 
@@ -113,17 +115,38 @@ class RoomFieldRepository(
     private suspend fun saveChanged(
         existing: Field?,
         result: FieldSaveResult.Saved,
-    ): FieldSaveResult =
-        if (existing != null && result.field != existing) {
-            if (dao.update(result.field.toEntity()) == 1) result else rejectedNotFound()
-        } else {
-            result
+    ): FieldSaveResult {
+        val fieldChanged =
+            existing != null &&
+                (existing.activities != result.field.activities || existing.boundary != result.field.boundary)
+        return when {
+            existing == null || result.field == existing -> {
+                result
+            }
+
+            fieldChanged && !sectorsRemainCompatible(result.field) -> {
+                FieldSaveResult.Rejected(FieldSaveRejection.INCOMPATIBLE_SECTORS)
+            }
+
+            dao.update(result.field.toEntity()) == 1 -> {
+                result
+            }
+
+            else -> {
+                rejectedNotFound()
+            }
         }
+    }
+
+    private suspend fun sectorsRemainCompatible(field: Field): Boolean {
+        val sectors = sectorDao.findForField(field.id.value).map(FieldSectorEntity::toSector)
+        return sectors.isEmpty() || validateFieldSectors(field, sectors).isEmpty()
+    }
 
     private fun rejectedNotFound(): FieldSaveResult = FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
 }
 
-private fun FieldEntity.toField(): Field =
+internal fun FieldEntity.toField(): Field =
     Field(
         id = FieldId.parse(id) ?: error("Stored field id must not be blank"),
         name = FieldName.parse(name) ?: error("Stored field name must not be blank"),
@@ -156,7 +179,7 @@ private fun Field.toEntity(): FieldEntity =
         boundaryGeoJson = boundary?.let(FieldBoundaryGeoJson::encode),
     )
 
-private fun storedInstant(
+internal fun storedInstant(
     seconds: Long,
     nanos: Int,
 ): Instant {

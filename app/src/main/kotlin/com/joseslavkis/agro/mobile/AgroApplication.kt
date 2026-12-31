@@ -104,7 +104,7 @@ class AgroContainer internal constructor(
     private val database: AgroDatabase by lazy {
         Room
             .databaseBuilder(appContext, AgroDatabase::class.java, AgroDatabase.DATABASE_NAME)
-            .addMigrations(AgroDatabase.MIGRATION_1_2, AgroDatabase.MIGRATION_2_3)
+            .addMigrations(AgroDatabase.MIGRATION_1_2, AgroDatabase.MIGRATION_2_3, AgroDatabase.MIGRATION_3_4)
             .build()
     }
 

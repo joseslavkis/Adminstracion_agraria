@@ -14,6 +14,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -31,7 +32,7 @@ class AgroDatabaseTest {
     }
 
     @Test
-    fun createsVersionThreeSchemaWithoutChangingFieldColumns() {
+    fun createsVersionFourSchemaWithoutChangingFieldColumns() {
         val database = databases.memory()
         val sqlite = database.openHelper.readableDatabase
         val columns = mutableMapOf<String, ColumnInfo>()
@@ -70,7 +71,7 @@ class AgroDatabaseTest {
                 check(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-        assertEquals(3, version)
+        assertEquals(4, version)
         val tables = mutableListOf<String>()
         sqlite.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
             while (cursor.moveToNext()) {
@@ -79,7 +80,7 @@ class AgroDatabaseTest {
         }
         val systemTables = setOf("android_metadata", "room_master_table")
         assertEquals(
-            listOf("fields", "rainfall_readings", "rainfall_receipts"),
+            listOf("field_sectors", "fields", "rainfall_readings", "rainfall_receipts"),
             tables.filterNot { it in systemTables }.sorted(),
         )
     }
@@ -123,6 +124,26 @@ class AgroDatabaseTest {
             assertEquals(hectares("8.5"), reopenedRepository.totalArea().first())
             assertEquals(createdAt, reopenedRepository.field(edited.id).first()?.createdAt)
         }
+
+    @Test
+    fun createsSectorTableWithRestrictFieldForeignKeyAndFieldIndex() {
+        val database = databases.memory()
+        val sqlite = database.openHelper.readableDatabase
+        sqlite.query("PRAGMA foreign_key_list(`field_sectors`)").use { cursor ->
+            assertEquals(1, cursor.count)
+            check(cursor.moveToFirst())
+            assertEquals("fields", cursor.getString(cursor.getColumnIndexOrThrow("table")))
+            assertEquals("fieldId", cursor.getString(cursor.getColumnIndexOrThrow("from")))
+            assertEquals("id", cursor.getString(cursor.getColumnIndexOrThrow("to")))
+            assertEquals("RESTRICT", cursor.getString(cursor.getColumnIndexOrThrow("on_delete")))
+            assertEquals("NO ACTION", cursor.getString(cursor.getColumnIndexOrThrow("on_update")))
+        }
+        sqlite.query("PRAGMA index_list(`field_sectors`)").use { cursor ->
+            val names = mutableListOf<String>()
+            while (cursor.moveToNext()) names.add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
+            assertTrue("index_field_sectors_fieldId" in names)
+        }
+    }
 
     private data class ColumnInfo(
         val type: String,
