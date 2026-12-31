@@ -43,13 +43,9 @@ class AgroDatabaseMigrationTest {
                 """{"type":"Polygon","coordinates":[""" +
                     """[[-58.28,-37.82],[-58.27,-37.82],[-58.27,-37.81],[-58.28,-37.82]]]}"""
             createDistributedDatabase(file, 2, geoJson)
-            val database =
-                Room
-                    .databaseBuilder(context, AgroDatabase::class.java, name)
-                    .addMigrations(AgroDatabase.MIGRATION_2_3, AgroDatabase.MIGRATION_3_4)
-                    .build()
+            val database = openDatabase(context, name)
             try {
-                assertVersionFour(database)
+                assertVersionFive(database)
                 val existing = requireNotNull(RoomFieldRepository(database).field(fieldId("legacy")).first())
                 assertEquals(fieldId("legacy"), existing.id)
                 assertEquals("Campo legado", existing.name.value)
@@ -77,11 +73,7 @@ class AgroDatabaseMigrationTest {
             context.deleteDatabase(name)
             val file = context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
             createDistributedDatabase(file, 1)
-            val database =
-                Room
-                    .databaseBuilder(context, AgroDatabase::class.java, name)
-                    .addMigrations(AgroDatabase.MIGRATION_1_2, AgroDatabase.MIGRATION_2_3, AgroDatabase.MIGRATION_3_4)
-                    .build()
+            val database = openDatabase(context, name)
             try {
                 verifyAndPersistBoundary(database, context, name)
             } finally {
@@ -89,6 +81,19 @@ class AgroDatabaseMigrationTest {
                 context.deleteDatabase(name)
             }
         }
+
+    private fun openDatabase(
+        context: Context,
+        name: String,
+    ): AgroDatabase =
+        Room
+            .databaseBuilder(context, AgroDatabase::class.java, name)
+            .addMigrations(
+                AgroDatabase.MIGRATION_1_2,
+                AgroDatabase.MIGRATION_2_3,
+                AgroDatabase.MIGRATION_3_4,
+                AgroDatabase.MIGRATION_4_5,
+            ).build()
 
     private fun createDistributedDatabase(
         file: File,
@@ -128,7 +133,7 @@ class AgroDatabaseMigrationTest {
         assertEquals(90, legacy.area.squareMeters / 10_000)
         assertNull(legacy.boundary)
         val sqlite = database.openHelper.readableDatabase
-        assertVersionFour(database)
+        assertVersionFive(database)
         sqlite.query("PRAGMA table_info(`fields`)").use { cursor ->
             val names = mutableListOf<String>()
             while (cursor.moveToNext()) names.add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
@@ -141,11 +146,7 @@ class AgroDatabaseMigrationTest {
                 ),
             )
         assertIs<FieldSaveResult.Saved>(repository.setBoundary(legacy.id, boundary))
-        val reopened =
-            Room
-                .databaseBuilder(context, AgroDatabase::class.java, name)
-                .addMigrations(AgroDatabase.MIGRATION_1_2, AgroDatabase.MIGRATION_2_3, AgroDatabase.MIGRATION_3_4)
-                .build()
+        val reopened = openDatabase(context, name)
         try {
             val stored = requireNotNull(RoomFieldRepository(reopened).field(legacy.id).first())
             assertEquals(boundary, stored.boundary)
@@ -167,13 +168,9 @@ class AgroDatabaseMigrationTest {
                 """{"type":"Polygon","coordinates":[""" +
                     """[[-58.28,-37.82],[-58.27,-37.82],[-58.27,-37.81],[-58.28,-37.82]]]}"""
             createVersionThreeDatabase(file, geoJson)
-            val database =
-                Room
-                    .databaseBuilder(context, AgroDatabase::class.java, name)
-                    .addMigrations(AgroDatabase.MIGRATION_1_2, AgroDatabase.MIGRATION_2_3, AgroDatabase.MIGRATION_3_4)
-                    .build()
+            val database = openDatabase(context, name)
             try {
-                assertVersionFour(database)
+                assertVersionFive(database)
                 val existing = requireNotNull(RoomFieldRepository(database).field(fieldId("legacy")).first())
                 assertEquals("Campo legado", existing.name.value)
                 assertEquals(hectares("90"), existing.area)
@@ -263,10 +260,10 @@ class AgroDatabaseMigrationTest {
         }
     }
 
-    private fun assertVersionFour(database: AgroDatabase) {
+    private fun assertVersionFive(database: AgroDatabase) {
         database.openHelper.readableDatabase.query("PRAGMA user_version").use { cursor ->
             check(cursor.moveToFirst())
-            assertEquals(4, cursor.getInt(0))
+            assertEquals(5, cursor.getInt(0))
         }
     }
 
