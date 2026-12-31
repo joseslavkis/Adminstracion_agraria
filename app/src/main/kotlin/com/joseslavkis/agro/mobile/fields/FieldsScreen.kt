@@ -117,13 +117,44 @@ data class SectorAdminStatus(
 )
 
 class FieldDetailViewModel(
-    fieldRepository: FieldRepository,
+    private val fieldRepository: FieldRepository,
     private val fieldId: FieldId,
     private val sectorRepository: SectorRepository,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val noticeDismissal: SectorNoticeDismissal? = null,
 ) : ViewModel() {
     private val _selection = MutableStateFlow<SectorSelection>(SectorSelection.Field)
     val selection: StateFlow<SectorSelection> = _selection.asStateFlow()
+    private val postponedNotice = MutableStateFlow(false)
+    private val dismissedNotice = MutableStateFlow(if (noticeDismissal == null) false else null)
+    private val noticeDismissFailed = MutableStateFlow(false)
+
+    init {
+        val dismissal = noticeDismissal
+        if (dismissal != null) {
+            viewModelScope.launch {
+                dismissedNotice.value =
+                    try {
+                        dismissal.isDismissed(fieldId)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        false
+                    }
+            }
+        }
+    }
+
+    val sectorNotice: StateFlow<FieldSectorNoticeState> =
+        combine(
+            fieldRepository.field(fieldId),
+            sectorRepository.sectors(fieldId),
+            postponedNotice,
+            dismissedNotice,
+            noticeDismissFailed,
+        ) { field, sectors, postponed, dismissed, failed ->
+            FieldSectorNoticeState(resolveFieldSectorNotice(field, sectors, postponed, dismissed), failed)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), FieldSectorNoticeState())
     private val _sectorAdminStatus = MutableStateFlow(SectorAdminStatus())
     val sectorAdminStatus: StateFlow<SectorAdminStatus> = _sectorAdminStatus.asStateFlow()
 
@@ -155,6 +186,35 @@ class FieldDetailViewModel(
 
     fun select(selection: SectorSelection) {
         _selection.value = selection
+    }
+
+    fun postponeSectorNotice() {
+        postponedNotice.value = true
+    }
+
+    fun dismissSectorNotice() {
+        val dismissal = noticeDismissal
+        if (dismissedNotice.value == true) return
+        noticeDismissFailed.value = false
+        if (dismissal == null) {
+            dismissedNotice.value = true
+            return
+        }
+        viewModelScope.launch {
+            val stored =
+                try {
+                    dismissal.dismiss(fieldId)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    false
+                }
+            if (stored) {
+                dismissedNotice.value = true
+            } else {
+                noticeDismissFailed.value = true
+            }
+        }
     }
 
     fun clearSectorAdminStatus() {

@@ -273,3 +273,14 @@ descubrimiento existente: se muestra solo en la release instalada que introduce 
 versionado final, sin reservarlo antes), expira al instalar una release posterior y queda subordinado al aviso de
 actualización disponible. Solo es elegible si hay algún campo con perímetro y sin sectores; `Ver mis campos` navega a
 campos y `Descartar` guarda la preferencia de forma durable.
+
+En el detalle de un campo sin perímetro se muestra una única invitación contextual no modal a delimitar el campo que
+abre el editor de perímetro, sin mostrar a la vez un aviso de sectores. Con perímetro válido y sin sectores se ofrece
+el aviso contextual de sectores adaptado a la clasificación (agrícola, ganadero o mixto) con `Delimitar sectores`,
+`Más tarde` y `No volver a mostrar`. `Más tarde` oculta el aviso durante la visita actual (el estado vive en el
+ViewModel del detalle, por lo que sobrevive recomposición, cambios de datos, zoom y retorno de acciones secundarias) y
+reaparece al salir y volver a ingresar; `No volver a mostrar` persiste el descarte por campo en las preferencias de
+descubrimiento a través de reinicios y releases, sin afectar otros campos. Guardar uno o más sectores vuelve el aviso
+inelegible automáticamente aunque la delimitación sea parcial; si luego se eliminan todos los sectores vuelve a ser
+elegible salvo que exista un descarte permanente previo. El aviso pertenece al contenido del campo, no al slot global,
+y la acción permanente `Dibujar sector` sigue disponible tras descartarlo.

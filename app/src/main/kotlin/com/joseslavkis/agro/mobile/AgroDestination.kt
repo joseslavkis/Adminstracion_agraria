@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,6 +63,7 @@ import com.joseslavkis.agro.mobile.fields.FieldDetailScreen
 import com.joseslavkis.agro.mobile.fields.FieldDetailViewModel
 import com.joseslavkis.agro.mobile.fields.FieldFormScreen
 import com.joseslavkis.agro.mobile.fields.FieldFormViewModel
+import com.joseslavkis.agro.mobile.fields.FieldNoticePreferences
 import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
 import com.joseslavkis.agro.mobile.fields.SectorEditorScreen
@@ -516,11 +518,20 @@ private fun NavGraphBuilder.fieldDestinations(
         if (fieldId == null) {
             LaunchedEffect(Unit) { navigator.back(AgroDestination.FieldDetail) }
         } else {
+            val context = LocalContext.current
+            val noticePreferences = remember(context) { FieldNoticePreferences(context.applicationContext) }
             AgroDestinationPage(AgroDestination.FieldDetail) {
                 val savedFieldName by
                     entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
                 FieldDetailScreen(
-                    viewModel { FieldDetailViewModel(repository, fieldId, sectorRepository) },
+                    viewModel {
+                        FieldDetailViewModel(
+                            repository,
+                            fieldId,
+                            sectorRepository,
+                            noticeDismissal = noticePreferences,
+                        )
+                    },
                     onBack = { navigator.back(AgroDestination.FieldDetail) },
                     onEdit = {
                         navigator.navigate(AgroDestination.FieldDetail, AgroDestination.EditField.withFieldId(fieldId))

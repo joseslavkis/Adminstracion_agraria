@@ -5,4 +5,15 @@
     <string name="sector_discovery_open_fields">Ver mis campos</string>
     <string name="sector_discovery_dismiss">Descartar</string>
     <string name="sector_discovery_acknowledgment_error">No se pudo guardar tu elección. Volvé a intentarlo.</string>
+    <string name="sector_notice_offer_title">Delimitá los sectores de este campo.</string>
+    <string name="sector_notice_offer_mixed">Podés identificar las superficies agrícolas, ganaderas y no productivas.</string>
+    <string name="sector_notice_offer_agricultural">Identificá los lotes agrícolas y las superficies no productivas de este campo.</string>
+    <string name="sector_notice_offer_livestock">Identificá los potreros y las superficies no productivas de este campo.</string>
+    <string name="sector_notice_delimit">Delimitar sectores</string>
+    <string name="sector_notice_later">Más tarde</string>
+    <string name="sector_notice_never">No volver a mostrar</string>
+    <string name="sector_notice_dismiss_error">No se pudo guardar la preferencia. Intentá de nuevo.</string>
+    <string name="sector_notice_needs_perimeter_title">Delimitá el campo para poder definir sus sectores.</string>
+    <string name="sector_notice_needs_perimeter_body">El perímetro exterior define el límite donde se dibujan los sectores.</string>
+    <string name="sector_notice_delimitar_campo">Delimitar campo</string>
 </resources>
