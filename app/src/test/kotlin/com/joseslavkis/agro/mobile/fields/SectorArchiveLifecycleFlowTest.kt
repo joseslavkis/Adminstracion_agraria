@@ -6,17 +6,20 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -44,7 +47,12 @@ import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.sectorDistribution
 import com.joseslavkis.agro.mobile.livestock.archive.ArchivedSectorsScreen
 import com.joseslavkis.agro.mobile.livestock.history.testSector
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -52,8 +60,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
-import java.time.Duration
 import java.time.Instant
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -63,6 +71,19 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class SectorArchiveLifecycleFlowTest {
+    private val hosts = mutableListOf<ProbeHost>()
+
+    @AfterTest
+    fun closeHosts() {
+        hosts.asReversed().forEach(ProbeHost::close)
+        hosts.clear()
+    }
+
+    private fun probeHost(
+        fontScale: Float = 1f,
+        content: @Composable () -> Unit,
+    ): ProbeHost = ProbeHost(fontScale, content).also(hosts::add)
+
     @Test
     fun archivedDeletionRequiresExplicitConfirmationAndReportsProtectedHistory() {
         val plain = testSector("s-plain", "f1", "Plano").copy(archived = true)
@@ -70,7 +91,7 @@ class SectorArchiveLifecycleFlowTest {
         val sectors = mutableStateOf(listOf(plain, historical))
         val calls = mutableListOf<SectorId>()
         val host =
-            ProbeHost {
+            probeHost {
                 ArchivedSectorsScreen(
                     archivedSectors = sectors.value,
                     onBack = {},
@@ -122,7 +143,7 @@ class SectorArchiveLifecycleFlowTest {
     fun archivedDeletionFailureShowsFailedMessageAndKeepsRow() {
         val sector = testSector("s-fail", "f1", "Fallido").copy(archived = true)
         val host =
-            ProbeHost {
+            probeHost {
                 ArchivedSectorsScreen(
                     archivedSectors = listOf(sector),
                     onBack = {},
@@ -144,7 +165,7 @@ class SectorArchiveLifecycleFlowTest {
         val sectors = FakeSectorRepository(listOf(sector), headBySector = mapOf(sector.id to 2L))
         val viewModel = FieldDetailViewModel(FakeFieldRepository(listOf(field)), field.id, sectors)
         val host =
-            ProbeHost {
+            probeHost {
                 FieldDetailScreen(
                     viewModel = viewModel,
                     onBack = {},
@@ -163,7 +184,7 @@ class SectorArchiveLifecycleFlowTest {
     fun archivedDeleteActionMeetsMinimumTouchTarget() {
         val sector = testSector("s-touch", "f1", "Táctil").copy(archived = true)
         val host =
-            ProbeHost {
+            probeHost {
                 ArchivedSectorsScreen(
                     archivedSectors = listOf(sector),
                     onBack = {},
@@ -192,7 +213,7 @@ class SectorArchiveLifecycleFlowTest {
             val item = field.toListItem(listOf(sector), distribution)
             val archived = mutableListOf<FieldSector>()
             val host =
-                ProbeHost {
+                probeHost {
                     SectorDistributionSection(
                         item = item,
                         selection = SectorSelection.Sector(sector.id),
@@ -210,7 +231,7 @@ class SectorArchiveLifecycleFlowTest {
         val sector = sectorFor(field, "s-none-selected", SectorClassification.AGRICULTURAL, ring)
         val item = field.toListItem(listOf(sector), field.sectorDistribution(listOf(sector)))
         val unselected =
-            ProbeHost {
+            probeHost {
                 SectorDistributionSection(
                     item = item,
                     selection = SectorSelection.Field,
@@ -228,7 +249,7 @@ class SectorArchiveLifecycleFlowTest {
         val sectors = FakeSectorRepository(listOf(sector))
         val viewModel = FieldDetailViewModel(FakeFieldRepository(listOf(field)), field.id, sectors)
         val host =
-            ProbeHost {
+            probeHost {
                 FieldDetailScreen(
                     viewModel = viewModel,
                     onBack = {},
@@ -256,7 +277,7 @@ class SectorArchiveLifecycleFlowTest {
         var centered = 0
         var finished = 0
         val inactive =
-            ProbeHost {
+            probeHost {
                 FieldSectorMapControls(
                     active = false,
                     onCenter = { centered++ },
@@ -275,7 +296,7 @@ class SectorArchiveLifecycleFlowTest {
         assertEquals(0, finished)
 
         val active =
-            ProbeHost {
+            probeHost {
                 FieldSectorMapControls(
                     active = true,
                     onCenter = { centered++ },
@@ -362,14 +383,23 @@ class SectorArchiveLifecycleFlowTest {
 private class ProbeHost(
     fontScale: Float = 1f,
     content: @Composable () -> Unit,
-) {
-    private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-    private val view: View
+) : AutoCloseable {
+    private val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    private val activity = controller.get()
+    private val frameClock = BroadcastFrameClock()
+    private val recomposer = Recomposer(Dispatchers.Main.immediate + frameClock)
+    private val scope = CoroutineScope(Dispatchers.Main.immediate + frameClock + SupervisorJob())
+    private val animatorScale =
+        Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    private var frameTimeNanos = 0L
+    private val view = ComposeView(activity)
     private val root: RootForTest
 
     init {
         Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        activity.setContent {
+        scope.launch { recomposer.runRecomposeAndApplyChanges() }
+        view.compositionContext = recomposer
+        view.setContent {
             AgroTheme {
                 CompositionLocalProvider(LocalDensity provides Density(1f, fontScale)) {
                     Box(Modifier.fillMaxSize()) {
@@ -378,8 +408,8 @@ private class ProbeHost(
                 }
             }
         }
+        activity.setContentView(view)
         shadowOf(activity.mainLooper).idle()
-        view = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         root = requireNotNull(findComposeRoot(view))
         pump()
     }
@@ -391,8 +421,7 @@ private class ProbeHost(
 
     fun pump() {
         repeat(3) {
-            Snapshot.sendApplyNotifications()
-            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(16L))
+            drainFrames()
             view.measure(
                 View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(20000, View.MeasureSpec.EXACTLY),
@@ -403,6 +432,30 @@ private class ProbeHost(
                 dialogRoot.measureAndLayoutForTest()
             }
         }
+    }
+
+    private fun drainFrames() {
+        Snapshot.sendApplyNotifications()
+        shadowOf(activity.mainLooper).idle()
+        var passes = 0
+        while (frameClock.hasAwaiters || recomposer.currentState.value == Recomposer.State.PendingWork) {
+            check(passes++ < MAX_FRAME_PASSES) { "Composition did not settle after $MAX_FRAME_PASSES frames" }
+            if (frameClock.hasAwaiters) {
+                frameTimeNanos += FRAME_NANOS
+                frameClock.sendFrame(frameTimeNanos)
+            }
+            Snapshot.sendApplyNotifications()
+            shadowOf(activity.mainLooper).idle()
+        }
+    }
+
+    override fun close() {
+        view.disposeComposition()
+        recomposer.cancel()
+        scope.cancel()
+        controller.pause().stop().destroy()
+        shadowOf(activity.mainLooper).idle()
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, animatorScale)
     }
 
     @Suppress("ReturnCount")
@@ -465,3 +518,6 @@ private fun textOf(node: SemanticsNode): List<String> =
         .getOrNull(SemanticsProperties.Text)
         .orEmpty()
         .map { it.text }
+
+private const val FRAME_NANOS = 16_000_000L
+private const val MAX_FRAME_PASSES = 50
