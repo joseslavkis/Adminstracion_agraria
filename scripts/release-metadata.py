@@ -58,6 +58,16 @@ RELEASE_NOTES_BY_VERSION = {
         "Superficie estimada al cerrar y menos actualizaciones del mapa al desplazar la cámara",
         "Acciones de dibujo claras y compatibles con texto ampliado al 200 %",
     ),
+    "0.9.0": (
+        "Mapa integrado en el detalle, visor ampliado y selección de sectores con resumen de superficies",
+        "Delimitación de sectores agrícolas, ganaderos y no productivos con mira, validación en vivo y nombres opcionales",
+        "División de sectores y superficies sin clasificar por línea con ajuste al borde y vista previa",
+        "Edición coordinada de fronteras compartidas conservando identidades y superficies",
+        "Exclusiones interiores, reasignación explícita y administración de sectores existentes",
+        "Avisos de novedad y contextuales con Más tarde y No volver a mostrar por campo",
+        "Mensajes claros cuando un cambio de actividades o perímetro es incompatible con sectores",
+        "Todo funciona sin conexión y conserva los datos existentes",
+    ),
     "0.8.1": (
         "Mapa estable al seleccionar, arrastrar o soltar puntos: la barra inferior ya no cambia el área cartográfica",
         "Desplazamiento automático del mapa al arrastrar un punto cerca de los bordes, con el vértice bajo el dedo",

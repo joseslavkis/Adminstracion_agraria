@@ -33,7 +33,7 @@ import kotlinx.coroutines.withContext
  * App version code that introduces sector delimitation. It stays unset (0) until the final
  * release versioning assigns the real code; the discovery notice expires on any later release.
  */
-internal const val SECTOR_FEATURE_RELEASE_VERSION_CODE = 0L
+internal const val SECTOR_FEATURE_RELEASE_VERSION_CODE = 14L
 
 private const val DISCOVERY_PREFERENCES = "feature_discovery"
 internal const val SECTOR_DISCOVERY_FEATURE_ID = "field_sectors"

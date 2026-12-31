@@ -36,5 +36,8 @@ class SectorDiscoveryTest {
         assertFalse(eligible(13, 14, true))
         assertFalse(eligible(null, 14, true))
         assertFalse(eligible(14, 0, true))
+        val release = SECTOR_FEATURE_RELEASE_VERSION_CODE
+        assertTrue(sectorDiscoveryEligible(installedVersionCode = release, hasPendingFields = true))
+        assertFalse(sectorDiscoveryEligible(installedVersionCode = release + 1, hasPendingFields = true))
     }
 }
