@@ -79,6 +79,16 @@ class LivestockPlannerTest : LivestockDomainFixture() {
             )
         assertEquals(LivestockError.INITIAL_LOAD_NOT_ALLOWED, rejected(baselineBlocked).error)
 
+        val recount =
+            planned(
+                plan(
+                    LivestockCommand.RecountCorrection(opId(3), day(2), pastureA.id, mapOf(CattleCategory.COW to 130L)),
+                    history = transferHistory,
+                ),
+            )
+        assertEquals(LivestockMovementType.ADJUSTMENT, recount.type)
+        assertEquals(100L, recount.entries.single().deltaHead)
+
         val addition =
             planned(
                 plan(
@@ -107,6 +117,7 @@ class LivestockPlannerTest : LivestockDomainFixture() {
                     1L,
                 ),
                 LivestockCommand.Mortality(opId(5), future, pastureA.id, mapOf(CattleCategory.COW to 1L)),
+                LivestockCommand.RecountCorrection(opId(6), future, pastureA.id, mapOf(CattleCategory.COW to 1L)),
             )
         commands.forEach { assertEquals(LivestockError.FUTURE_DATE, rejected(plan(it)).error) }
 

@@ -255,3 +255,13 @@ Medición 2026-12-30 sobre 40 establecimientos / 46.898 lecturas sintéticas: en
 - Sin consultas de base en el hilo principal; consultas típicas de pantalla ≤ 16 ms, paginación por clave y sin N+1.
 - Sin polling ni workers permanentes; el trabajo diferido persistente se delega a WorkManager solo cuando corresponde. Un fallo de datos no debe dejar estados parciales.
 - Revisar los presupuestos tras la primera medición real; hasta entonces son objetivos, no resultados.
+
+## Ganadería bovina
+
+Las existencias bovinas son un dato derivado del historial inmutable de operaciones y asientos por sector y
+categoría, sin contadores persistidos. Las categorías tienen identidad string estable y las operaciones distinguen
+carga inicial, incorporación, traslado, reclasificación, mortandad y ajuste compensatorio enlazado. La carga inicial
+solo aplica en sectores sin historial previo; un traslado recibido antes deja conocimiento parcial que se incorpora o
+concilia por recuento, sin duplicar animales. La validación de secuencia rechaza saldos negativos históricos o
+actuales y fechas futuras; la densidad `Cabezas/ha` es reactiva y usa solo superficies geodésicas vigentes de sectores
+ganaderos. Ver [ADR 0018](adr/0018-livestock-ledger-model.md).

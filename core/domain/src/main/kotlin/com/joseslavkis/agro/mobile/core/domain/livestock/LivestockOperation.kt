@@ -4,6 +4,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import java.time.Instant
 import java.time.LocalDate
 
 data class LivestockEntry(
@@ -69,6 +70,22 @@ sealed interface LivestockCommand {
         val quantities: Map<CattleCategory, Long>,
         override val observation: String? = null,
     ) : LivestockCommand
+
+    data class RecountCorrection(
+        override val operationId: CattleOperationId,
+        override val effectiveOn: LocalDate,
+        val sectorId: SectorId,
+        val counted: Map<CattleCategory, Long>,
+        val correctsOperationId: CattleOperationId? = null,
+        override val observation: String? = null,
+    ) : LivestockCommand
+
+    data class OperationCorrection(
+        override val operationId: CattleOperationId,
+        override val effectiveOn: LocalDate,
+        val targetOperationId: CattleOperationId,
+        override val observation: String? = null,
+    ) : LivestockCommand
 }
 
 enum class LivestockError {
@@ -111,5 +128,38 @@ data class LivestockPlanningContext(
     val sectors: Map<SectorId, FieldSector>,
     val fields: Map<FieldId, Field>,
     val sectorHistory: List<LivestockLedgerRow>,
+    val targetEntries: List<LivestockEntry>? = null,
+    val linkedOperationExists: Boolean = true,
     val today: LocalDate,
 )
+
+data class LivestockOperation(
+    val id: CattleOperationId,
+    val type: LivestockMovementType,
+    val effectiveOn: LocalDate,
+    val sequenceOrder: Long,
+    val recordedAt: Instant,
+    val observation: String?,
+    val correctsOperationId: CattleOperationId?,
+    val entries: List<LivestockEntry>,
+)
+
+data class DailyLivestockDelta(
+    val day: LocalDate,
+    val deltaHead: Long,
+)
+
+data class LivestockHistoryFilter(
+    val sectorId: SectorId? = null,
+    val fieldId: FieldId? = null,
+    val category: CattleCategory? = null,
+    val fromInclusive: LocalDate? = null,
+    val toInclusive: LocalDate? = null,
+) {
+    init {
+        require(sectorId == null || fieldId == null) { "History scope cannot combine sector and field filters" }
+        require(
+            fromInclusive == null || toInclusive == null || !fromInclusive.isAfter(toInclusive),
+        ) { "History start date cannot be after end date" }
+    }
+}

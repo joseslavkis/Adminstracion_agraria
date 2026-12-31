@@ -49,9 +49,25 @@ abstract class LivestockDomainFixture {
             1L,
         )
 
+    protected fun plannedTransfer(
+        id: CattleOperationId,
+        from: SectorId,
+        to: SectorId,
+        head: Long,
+        history: List<LivestockLedgerRow>,
+    ): LivestockPlan =
+        planned(
+            plan(
+                LivestockCommand.Transfer(id, day(2), from, to, mapOf(CattleCategory.COW to head)),
+                history,
+            ),
+        )
+
     protected fun plan(
         command: LivestockCommand,
         history: List<LivestockLedgerRow> = emptyList(),
+        targetEntries: List<LivestockEntry>? = null,
+        linkedOperationExists: Boolean = true,
     ): LivestockPlanResult =
         planLivestockOperation(
             command,
@@ -59,6 +75,8 @@ abstract class LivestockDomainFixture {
                 sectors = contextSectors,
                 fields = contextFields,
                 sectorHistory = history,
+                targetEntries = targetEntries,
+                linkedOperationExists = linkedOperationExists,
                 today = today,
             ),
         )
