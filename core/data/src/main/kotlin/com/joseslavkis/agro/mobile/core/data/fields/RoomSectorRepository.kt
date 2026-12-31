@@ -203,6 +203,25 @@ class RoomSectorRepository(
             }
         }
 
+    override suspend fun deleteArchived(
+        fieldId: FieldId,
+        sectorId: SectorId,
+    ): SectorSaveResult =
+        database.withTransaction {
+            field(fieldId) ?: return@withTransaction SectorSaveResult.FieldNotFound
+            val target = sectors.find(sectorId.value)
+            if (target == null || target.fieldId != fieldId.value || !target.archived) {
+                return@withTransaction SectorSaveResult.SectorNotFound
+            }
+            if (hasEntries(sectorId)) {
+                return@withTransaction SectorSaveResult.Rejected(
+                    listOf(SectorPartitionIssue.Invalid(sectorId, SectorProblem.LIVESTOCK_HISTORY)),
+                )
+            }
+            sectors.delete(sectorId.value).requireOne()
+            SectorSaveResult.Saved(immutable(activeSectors(fieldId)))
+        }
+
     private suspend fun replacePrecondition(
         fieldId: FieldId,
         storedActive: List<FieldSector>,

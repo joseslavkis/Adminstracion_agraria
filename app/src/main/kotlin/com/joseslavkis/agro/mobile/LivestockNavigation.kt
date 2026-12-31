@@ -212,6 +212,7 @@ private class LivestockPages(
                     historyViewModelFactory = {
                         LivestockHistoryViewModel(livestock, fields, sectors, LivestockHistoryScope.SectorScope(it))
                     },
+                    onDeleteArchived = { sectors.deleteArchived(field, it) },
                 )
             }
         }

@@ -150,6 +150,21 @@ internal class FakeSectorRepository(
         }
     }
 
+    override suspend fun deleteArchived(
+        fieldId: FieldId,
+        sectorId: SectorId,
+    ): SectorSaveResult {
+        val target =
+            stored.value.firstOrNull { it.fieldId == fieldId && it.id == sectorId && it.archived }
+                ?: return SectorSaveResult.SectorNotFound
+        return if (sectorId in historySectorIds) {
+            SectorSaveResult.Rejected(listOf(SectorPartitionIssue.Invalid(sectorId, SectorProblem.LIVESTOCK_HISTORY)))
+        } else {
+            stored.value = stored.value - target
+            SectorSaveResult.Saved(stored.value.forField(fieldId))
+        }
+    }
+
     override suspend fun replace(
         fieldId: FieldId,
         expected: List<FieldSector>,
