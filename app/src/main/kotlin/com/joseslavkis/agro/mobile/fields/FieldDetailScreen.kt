@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.displayText
+import com.joseslavkis.agro.mobile.livestock.archive.ArchivedSectorsScreen
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 
 @Suppress("LongParameterList", "LongMethod") // Explicit screen callbacks, dialogs and saved-field feedback.
@@ -80,14 +82,17 @@ fun FieldDetailScreen(
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val sectorNotice by viewModel.sectorNotice.collectAsStateWithLifecycle()
     val adminStatus by viewModel.sectorAdminStatus.collectAsStateWithLifecycle()
+    val archivedSectors by viewModel.archivedSectors.collectAsStateWithLifecycle()
     var editingSector by remember { mutableStateOf<FieldSector?>(null) }
     var deletingSector by remember { mutableStateOf<FieldSector?>(null) }
+    var archivingSector by remember { mutableStateOf<FieldSector?>(null) }
+    var showArchivedSectors by rememberSaveable { mutableStateOf(false) }
     val snackbarHost = remember { SnackbarHostState() }
-    val adminError = stringResource(R.string.sector_admin_error)
+    val adminFailure = adminFailureText(adminStatus)
     SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
     LaunchedEffect(adminStatus.failed) {
-        if (adminStatus.failed && editingSector == null) {
-            snackbarHost.showSnackbar(adminError)
+        if (adminStatus.failed && editingSector == null && adminFailure != null) {
+            snackbarHost.showSnackbar(adminFailure)
             viewModel.clearSectorAdminStatus()
         }
     }
@@ -97,6 +102,15 @@ fun FieldDetailScreen(
             deletingSector = null
             viewModel.clearSectorAdminStatus()
         }
+    }
+    if (showArchivedSectors) {
+        ArchivedSectorsScreen(
+            archivedSectors = archivedSectors,
+            onBack = { showArchivedSectors = false },
+            modifier = modifier,
+            historyViewModelFactory = viewModel.sectorHistoryFactory,
+        )
+        return
     }
     AgroScreen(modifier, snackbarHostState = snackbarHost) {
         AgroScreenHeader(
@@ -121,6 +135,10 @@ fun FieldDetailScreen(
                 viewModel.clearSectorAdminStatus()
                 deletingSector = sector
             },
+            onArchiveSector = { sector ->
+                viewModel.clearSectorAdminStatus()
+                archivingSector = sector
+            },
             onSplitSector = onSplitSector,
             onSplitSurface = onSplitSurface,
             onEditSharedBoundary = onEditSharedBoundary,
@@ -131,6 +149,8 @@ fun FieldDetailScreen(
             sectorNotice = sectorNotice,
             onPostponeSectorNotice = viewModel::postponeSectorNotice,
             onDismissSectorNotice = viewModel::dismissSectorNotice,
+            archivedSectors = archivedSectors,
+            onOpenArchivedSectors = { showArchivedSectors = true },
         )
     }
     val currentItem = (state as? LoadState.Content)?.value
@@ -140,7 +160,7 @@ fun FieldDetailScreen(
                 sector = sector,
                 fieldClassification = item.classification,
                 saving = adminStatus.saving,
-                failed = adminStatus.failed,
+                failureText = adminFailure,
                 onDismiss = {
                     editingSector = null
                     viewModel.clearSectorAdminStatus()
@@ -172,7 +192,40 @@ fun FieldDetailScreen(
             onDismiss = { deletingSector = null },
         )
     }
+    archivingSector?.let { sector ->
+        BoundaryConfirmationDialog(
+            title = stringResource(R.string.sector_archive_title),
+            body = stringResource(R.string.sector_archive_body),
+            confirmLabel = stringResource(R.string.sector_archive_confirm),
+            dismissLabel = stringResource(R.string.boundary_cancel),
+            onConfirm = {
+                archivingSector = null
+                viewModel.archiveSector(sector.id)
+            },
+            onDismiss = { archivingSector = null },
+        )
+    }
 }
+
+@Composable
+private fun adminFailureText(status: SectorAdminStatus): String? =
+    when {
+        status.livestockHeadRemaining -> {
+            stringResource(R.string.sector_problem_livestock_head_remaining)
+        }
+
+        status.livestockHistory -> {
+            stringResource(R.string.sector_problem_livestock_history)
+        }
+
+        status.failed -> {
+            stringResource(R.string.sector_admin_error)
+        }
+
+        else -> {
+            null
+        }
+    }
 
 @Suppress("LongParameterList", "LongMethod") // Screen state plus navigation callbacks for the loaded detail.
 @Composable
@@ -186,6 +239,7 @@ private fun FieldDetailContent(
     onAddSector: () -> Unit,
     onEditSector: (FieldSector) -> Unit,
     onDeleteSector: (FieldSector) -> Unit,
+    onArchiveSector: (FieldSector) -> Unit,
     onSplitSector: (FieldSector) -> Unit,
     onSplitSurface: () -> Unit,
     onEditSharedBoundary: (FieldSector) -> Unit,
@@ -196,6 +250,8 @@ private fun FieldDetailContent(
     sectorNotice: FieldSectorNoticeState,
     onPostponeSectorNotice: () -> Unit,
     onDismissSectorNotice: () -> Unit,
+    archivedSectors: List<FieldSector>,
+    onOpenArchivedSectors: () -> Unit,
 ) {
     when (val current = state) {
         LoadState.Loading -> {
@@ -267,6 +323,7 @@ private fun FieldDetailContent(
                     onSplitSector = onSplitSector,
                     onSplitSurface = onSplitSurface,
                     onEditSharedBoundary = onEditSharedBoundary,
+                    onArchiveSector = onArchiveSector,
                 )
                 AgroTonalButton(
                     text = stringResource(R.string.field_sector_add),
@@ -274,6 +331,7 @@ private fun FieldDetailContent(
                     icon = AgroIcons.Add,
                 )
             }
+            ArchivedSectorsLink(archivedSectors = archivedSectors, onClick = onOpenArchivedSectors)
             BoundaryDetailCard(item.boundary, onEditBoundary)
             if (onOpenRainfall != null) FieldRainfallLink(onOpenRainfall)
             AgroPrimaryButton(
@@ -283,6 +341,22 @@ private fun FieldDetailContent(
             )
         }
     }
+}
+
+/** Discreet entry to the archived sectors list; it stays hidden while the field has no archived sectors. */
+@Composable
+internal fun ArchivedSectorsLink(
+    archivedSectors: List<FieldSector>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (archivedSectors.isEmpty()) return
+    AgroTextButton(
+        text = stringResource(R.string.sector_archived_title),
+        onClick = onClick,
+        modifier = modifier,
+        icon = AgroIcons.Clock,
+    )
 }
 
 @Composable
@@ -375,7 +449,7 @@ private fun SectorEditDialog(
     sector: FieldSector,
     fieldClassification: FieldClassification,
     saving: Boolean,
-    failed: Boolean,
+    failureText: String?,
     onDismiss: () -> Unit,
     onConfirm: (SectorClassification, String) -> Unit,
     onEditMap: () -> Unit,
@@ -414,9 +488,9 @@ private fun SectorEditDialog(
                     singleLine = true,
                     label = { Text(stringResource(R.string.sector_editor_name_label)) },
                 )
-                if (failed) {
+                failureText?.let { message ->
                     Text(
-                        stringResource(R.string.sector_admin_error),
+                        message,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
