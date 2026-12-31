@@ -73,6 +73,12 @@ interface SectorRepository {
         sectorId: SectorId,
     ): SectorSaveResult
 
+    /** Permanently removes only an archived sector of [fieldId] with no retained references. */
+    suspend fun deleteArchived(
+        fieldId: FieldId,
+        sectorId: SectorId,
+    ): SectorSaveResult
+
     suspend fun replace(
         fieldId: FieldId,
         expected: List<FieldSector>,

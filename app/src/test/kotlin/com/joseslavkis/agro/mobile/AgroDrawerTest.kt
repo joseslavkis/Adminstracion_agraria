@@ -163,8 +163,8 @@ class AgroDrawerTest {
     @Test
     fun primaryMenuContainsOnlyRealBusinessAndSettingsDestinations() {
         assertEquals(
-            listOf(AgroDestination.Inicio, AgroDestination.Fields, AgroDestination.Rainfall, AgroDestination.Settings),
-            primaryDestinations.map { it.destination },
+            listOf("inicio", "campos", "ganaderia", "lluvias", "configuracion"),
+            primaryDestinations.map { it.destination.route },
         )
         assertTrue(primaryDestinations.all { it.label != 0 && it.icon != 0 })
     }

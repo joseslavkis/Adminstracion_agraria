@@ -135,8 +135,9 @@ private fun OperationBody(
     onAddSector: ((FieldId) -> Unit)?,
     onPick: (PickTarget) -> Unit,
 ) {
-    val mode = state.activeMode ?: return
+    val mode = state.activeMode
     if (mode != ScreenMode.OPERATION_CORRECTION) OriginSection(state, onAddSector, onPick)
+    if (mode == null) return
     if (state.availableModes.size > 1) {
         ChoiceChips(
             labels = state.availableModes.map { stringResource(it.labelRes()) },

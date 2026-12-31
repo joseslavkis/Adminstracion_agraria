@@ -55,6 +55,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRepository
 import com.joseslavkis.agro.mobile.fields.FIELD_FORM_BOUNDARY_KEY
 import com.joseslavkis.agro.mobile.fields.FieldBoundaryEditorScreen
@@ -80,6 +81,7 @@ import com.joseslavkis.agro.mobile.home.HomeViewModel
 import com.joseslavkis.agro.mobile.home.rememberBoundaryDiscovery
 import com.joseslavkis.agro.mobile.home.rememberSectorDiscovery
 import com.joseslavkis.agro.mobile.home.rememberSectorDiscoveryEligible
+import com.joseslavkis.agro.mobile.livestock.SharedPreferencesLivestockNoticeStore
 import com.joseslavkis.agro.mobile.updates.NotificationOptInState
 import com.joseslavkis.agro.mobile.updates.UpdateNotice
 import com.joseslavkis.agro.mobile.updates.UpdateNoticeUi
@@ -113,6 +115,13 @@ enum class AgroDestination(
     SplitSector("campos/{$FIELD_ID_ARG}/sectores/{$SECTOR_ID_ARG}/dividir"),
     SplitSurface("campos/{$FIELD_ID_ARG}/superficie/dividir"),
     SharedBoundary("campos/{$FIELD_ID_ARG}/sectores/{$SECTOR_ID_ARG}/frontera"),
+    Livestock("ganaderia"),
+    FieldLivestock("ganaderia/campos/{$FIELD_ID_ARG}"),
+    ArchivedLivestockSectors("ganaderia/campos/{$FIELD_ID_ARG}/archivados"),
+    SectorLivestock("ganaderia/campos/{$FIELD_ID_ARG}/sectores/{$SECTOR_ID_ARG}"),
+    LivestockOperation("ganaderia/operacion$LIVESTOCK_OPERATION_QUERY"),
+    LivestockHistory("ganaderia/historial$LIVESTOCK_SCOPE_QUERY"),
+    LivestockChart("ganaderia/grafico$LIVESTOCK_SCOPE_QUERY"),
     Rainfall("lluvias"),
     FieldRainfall("campos/{$FIELD_ID_ARG}/lluvias"),
     RainfallForm("lluvias/nuevo?$FIELD_ID_ARG={$FIELD_ID_ARG}"),
@@ -146,6 +155,7 @@ fun AgroApp(
     repository: FieldRepository,
     sectorRepository: SectorRepository,
     rainfallRepository: RainfallRepository,
+    livestockRepository: LivestockRepository,
     createUpdates: () -> UpdatesViewModel,
     noticeUi: UpdateNoticeUi? = null,
     notificationOptIn: NotificationOptInState = NotificationOptInState(),
@@ -199,6 +209,7 @@ fun AgroApp(
                         repository,
                         sectorRepository,
                         rainfallRepository,
+                        livestockRepository,
                         home,
                         createUpdates,
                         navController,
@@ -207,6 +218,12 @@ fun AgroApp(
                     )
                 }
             }
+            LivestockWelcomeHost(
+                isHomeRoute = route == AgroDestination.Inicio.route,
+                priorityNoticeVisible = noticeHost.visibleFor(route) != null,
+                startupBlocked = homeState == LoadState.Loading,
+                onExploreLivestock = { navigator.selectPrimary(AgroDestination.Livestock) },
+            )
         }
     }
 }
@@ -218,6 +235,7 @@ private fun ColumnScope.AgroNavHost(
     repository: FieldRepository,
     sectorRepository: SectorRepository,
     rainfallRepository: RainfallRepository,
+    livestockRepository: LivestockRepository,
     home: HomeViewModel,
     createUpdates: () -> UpdatesViewModel,
     navController: NavHostController,
@@ -281,8 +299,9 @@ private fun ColumnScope.AgroNavHost(
         }
         newFieldDestination(repository, navigator)
         formBoundaryDestination(repository, navigator, navController)
-        fieldDestinations(repository, sectorRepository, navigator)
+        fieldDestinations(repository, sectorRepository, livestockRepository, navigator)
         rainfallDestinations(repository, rainfallRepository, navigator)
+        livestockDestinations(repository, sectorRepository, livestockRepository, navigator)
     }
 }
 
@@ -515,6 +534,7 @@ internal class AgroNavigator(
 private fun NavGraphBuilder.fieldDestinations(
     repository: FieldRepository,
     sectorRepository: SectorRepository,
+    livestockRepository: LivestockRepository,
     navigator: AgroNavigator,
 ) {
     composable(
@@ -527,6 +547,7 @@ private fun NavGraphBuilder.fieldDestinations(
         } else {
             val context = LocalContext.current
             val noticePreferences = remember(context) { FieldNoticePreferences(context.applicationContext) }
+            val livestockNotices = remember(context) { SharedPreferencesLivestockNoticeStore(context) }
             AgroDestinationPage(AgroDestination.FieldDetail) {
                 val savedFieldName by
                     entry.savedStateHandle.getStateFlow<String?>(SAVED_FIELD_KEY, null).collectAsStateWithLifecycle()
@@ -537,6 +558,8 @@ private fun NavGraphBuilder.fieldDestinations(
                             fieldId,
                             sectorRepository,
                             noticeDismissal = noticePreferences,
+                            livestockRepository = livestockRepository,
+                            livestockNoticeDismissal = livestockNotices,
                         )
                     },
                     onBack = { navigator.back(AgroDestination.FieldDetail) },
@@ -552,6 +575,21 @@ private fun NavGraphBuilder.fieldDestinations(
                         )
                     },
                     onOpenRainfall = { openFieldRainfall(navigator, fieldId) },
+                    onRegisterLivestock = {
+                        navigator.navigate(AgroDestination.FieldDetail, livestockOperationRoute(fieldId))
+                    },
+                    onOpenLivestock = {
+                        navigator.navigate(
+                            AgroDestination.FieldDetail,
+                            AgroDestination.FieldLivestock.withFieldId(fieldId),
+                        )
+                    },
+                    onOpenSectorLivestock = { sector ->
+                        navigator.navigate(
+                            AgroDestination.FieldDetail,
+                            AgroDestination.SectorLivestock.withSectorId(fieldId, sector.id),
+                        )
+                    },
                     onOpenMap = {
                         navigator.navigate(AgroDestination.FieldDetail, AgroDestination.FieldMap.withFieldId(fieldId))
                     },

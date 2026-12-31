@@ -28,6 +28,7 @@ import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockMovementType
 import com.joseslavkis.agro.mobile.fields.ArchivedSectorsLink
@@ -60,6 +61,27 @@ import kotlin.test.assertTrue
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34])
 class ArchivedSectorsScreenTest {
+    @Test
+    fun `archived row exposes a labelled secondary delete action`() {
+        val sector = archivedSector("s1", "Potrero")
+        val operations = mutableListOf<SectorId>()
+        val host =
+            ArchiveHost {
+                ArchivedSectorsScreen(
+                    archivedSectors = listOf(sector),
+                    onBack = {},
+                    onDeleteArchived = {
+                        operations.add(it)
+                        SectorSaveResult.Saved(emptyList())
+                    },
+                )
+            }
+        val label = host.string(R.string.sector_archived_delete_label, "Potrero")
+        host.click(assertNotNull(host.clickableNodeWithLabel(label)))
+        assertTrue(operations.isEmpty())
+        assertNotNull(host.clickableNodeWithText(host.string(R.string.sector_archived_view_movements)))
+    }
+
     private val fields =
         listOf(testField("f1", "Campo Norte", "100", agriculture = false, livestock = true))
 
@@ -307,6 +329,11 @@ private class ArchiveHost(
         val clickableAncestor =
             generateSequence(labelled) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }
         return direct ?: clickableAncestor
+    }
+
+    fun clickableNodeWithLabel(label: String): SemanticsNode? {
+        val labelled = nodes().firstOrNull { label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() }
+        return generateSequence(labelled) { it.parent }.firstOrNull { it.config.getOrNull(SemanticsActions.OnClick) != null }
     }
 
     fun click(node: SemanticsNode) {

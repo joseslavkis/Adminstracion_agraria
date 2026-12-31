@@ -377,6 +377,43 @@ class LivestockArchiveRepositoryTest {
         }
 
     @Test
+    fun `permanent deletion only removes archived sectors without references`() =
+        runBlocking {
+            val database = memory()
+            val fields = RoomFieldRepository(database, clock)
+            val repository = RoomSectorRepository(database, clock)
+            val field = createField(fields)
+            val history = createSector(repository, field, "s-history", geometry = westHalf)
+            recordInitialLoad(database, "op-zero", history, head = 0L)
+            val plain =
+                createSector(repository, field, "s-plain", SectorClassification.AGRICULTURAL, geometry = eastHalf)
+            assertEquals(SectorSaveResult.SectorNotFound, repository.deleteArchived(field.id, plain.id))
+            assertEquals(listOf(history, plain), repository.sectors(field.id).first())
+
+            saved(repository.archive(field.id, history.id))
+            saved(repository.archive(field.id, plain.id))
+            val entriesBefore = entriesDump(database)
+            val operationsBefore = operationsDump(database)
+            assertEquals(
+                SectorSaveResult.Rejected(
+                    listOf(SectorPartitionIssue.Invalid(history.id, SectorProblem.LIVESTOCK_HISTORY)),
+                ),
+                repository.deleteArchived(field.id, history.id),
+            )
+            val otherField = createField(fields, "field-2")
+            assertEquals(SectorSaveResult.SectorNotFound, repository.deleteArchived(otherField.id, plain.id))
+            assertEquals(
+                listOf(history.copy(archived = true), plain.copy(archived = true)),
+                repository.archivedSectors(field.id).first(),
+            )
+            assertEquals(emptyList(), saved(repository.deleteArchived(field.id, plain.id)))
+            assertEquals(listOf(history.copy(archived = true)), repository.archivedSectors(field.id).first())
+            assertNull(repository.sector(field.id, plain.id).first())
+            assertEquals(entriesBefore, entriesDump(database))
+            assertEquals(operationsBefore, operationsDump(database))
+        }
+
+    @Test
     fun `edit rejects reclassification with history and allows geometry keeping livestock`() =
         runBlocking {
             val database = memory()

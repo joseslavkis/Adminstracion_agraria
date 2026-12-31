@@ -154,7 +154,7 @@ class FieldDetailViewModelTest {
 
     @Test
     @Suppress("LongMethod")
-    fun editsAndDeletesSectorUpdatingSelectionAndStatus() =
+    fun editsAndArchivesSectorUpdatingSelectionAndStatus() =
         runTest(dispatcher) {
             val at = Instant.parse("2026-12-26T12:00:00Z")
             val boundary =
@@ -222,11 +222,12 @@ class FieldDetailViewModelTest {
             val edited = sectors.sectors(field.id).first().single()
             assertEquals(SectorClassification.LIVESTOCK, edited.classification)
             assertEquals("Potrero", edited.name?.value)
-            viewModel.deleteSector(sector.id)
+            viewModel.archiveSector(sector.id)
             runCurrent()
-            assertEquals(SectorAdminOperation.DELETED, viewModel.sectorAdminStatus.value.completed)
+            assertEquals(SectorAdminOperation.ARCHIVED, viewModel.sectorAdminStatus.value.completed)
             assertEquals(SectorSelection.Field, viewModel.selection.value)
             assertEquals(emptyList(), sectors.sectors(field.id).first())
+            assertEquals(listOf(edited.copy(archived = true)), sectors.archivedSectors(field.id).first())
         }
 
     @Test

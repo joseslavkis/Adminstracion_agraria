@@ -54,6 +54,9 @@ fun LivestockSummaryScreen(
     onOpenSector: ((SectorId) -> Unit)? = null,
     onOpenField: ((FieldId) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
+    onOpenFields: (() -> Unit)? = null,
+    showHeader: Boolean = true,
+    archivedEntry: @Composable () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LivestockSummaryContent(
@@ -66,6 +69,9 @@ fun LivestockSummaryScreen(
         onOpenSector,
         onOpenField,
         onBack,
+        onOpenFields,
+        showHeader,
+        archivedEntry,
     )
 }
 
@@ -81,20 +87,29 @@ internal fun LivestockSummaryContent(
     openSector: ((SectorId) -> Unit)? = null,
     openField: ((FieldId) -> Unit)? = null,
     back: (() -> Unit)? = null,
+    openFields: (() -> Unit)? = null,
+    showHeader: Boolean = true,
+    archivedEntry: @Composable () -> Unit = {},
 ) {
     AgroScreen(modifier) {
+        val unnamed = stringResource(R.string.sector_unnamed)
+        val title =
+            when (state.scope) {
+                is LivestockSummaryScope.Sector -> state.sector?.name?.value ?: unnamed
+                is LivestockSummaryScope.Field -> state.field?.name?.value
+                LivestockSummaryScope.Global -> null
+            }
+        if (showHeader) {
+            AgroScreenHeader(
+                title ?: stringResource(R.string.field_activity_livestock),
+                back,
+                stringResource(R.string.action_back),
+            )
+        }
         if (state.isLoading) {
             AgroInlineLoading(stringResource(R.string.loading))
             return@AgroScreen
         }
-        val unnamed = stringResource(R.string.sector_unnamed)
-        val title =
-            when (state.scope) {
-                is LivestockSummaryScope.Sector -> state.sector?.let { it.name?.value ?: unnamed }
-                is LivestockSummaryScope.Field -> state.field?.name?.value
-                LivestockSummaryScope.Global -> stringResource(R.string.field_activity_livestock)
-            }
-        if (title != null) AgroScreenHeader(title, back, stringResource(R.string.action_back))
         val scope = state.scope
         if (scope == LivestockSummaryScope.Global) Text(stringResource(R.string.livestock_summary_global_note))
         if (scope is LivestockSummaryScope.Sector) {
@@ -110,7 +125,7 @@ internal fun LivestockSummaryContent(
                     Strong("${stringResource(R.string.livestock_summary_area_label)}: $area")
                     Text(stringResource(R.string.livestock_summary_initial_load_hint))
                 }
-                Actions(true, onRegister, onHistory, null)
+                Actions(true, onRegister, onHistory, onChart)
             } else {
                 ConsolidatedBlocks(state, onRegister, onHistory, onChart)
             }
@@ -132,14 +147,25 @@ internal fun LivestockSummaryContent(
                         }
                     },
                 )
+                HistoryAndChart(onHistory, onChart)
             } else {
                 ConsolidatedBlocks(state, onRegister, onHistory, onChart)
                 BreakdownRows(state, openSector, null)
             }
+            archivedEntry()
             return@AgroScreen
         }
         if (state.livestockSectors.isEmpty()) {
-            EmptyMessage(EMPTY_TITLE, EMPTY_BODY)
+            AgroEmptyState(
+                stringResource(EMPTY_TITLE),
+                stringResource(EMPTY_BODY),
+                action = {
+                    if (openFields != null) {
+                        AgroPrimaryButton(stringResource(R.string.fields_title), openFields)
+                    }
+                },
+            )
+            HistoryAndChart(onHistory, onChart)
         } else {
             ConsolidatedBlocks(state, onRegister, onHistory, onChart)
             BreakdownRows(state, null, openField)
@@ -218,6 +244,14 @@ private fun Actions(
             }
         }
     }
+    HistoryAndChart(onHistory, onChart)
+}
+
+@Composable
+private fun HistoryAndChart(
+    onHistory: () -> Unit,
+    onChart: (() -> Unit)?,
+) {
     AgroTextButton(stringResource(R.string.livestock_summary_view_history), onHistory)
     if (onChart != null) AgroTextButton(stringResource(R.string.livestock_summary_view_chart), onChart)
 }
