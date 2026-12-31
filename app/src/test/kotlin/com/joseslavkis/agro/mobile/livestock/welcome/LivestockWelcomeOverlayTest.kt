@@ -4,33 +4,43 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.unit.Density
+import com.joseslavkis.agro.mobile.FLOW_STOP_TIMEOUT_MS
 import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ActivityController
 import org.robolectric.annotation.Config
 import java.time.Duration
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -41,9 +51,23 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LivestockWelcomeOverlayTest {
+    private val hosts = mutableListOf<OverlayHost>()
+
+    @AfterTest
+    fun tearDown() {
+        hosts.toList().asReversed().forEach(OverlayHost::close)
+        hosts.clear()
+    }
+
+    private fun overlayHost(
+        store: FakeWelcomeStore,
+        fontScale: Float = 1f,
+        viewportHeight: Int = 2400,
+    ): OverlayHost = OverlayHost(store, fontScale, viewportHeight).also(hosts::add)
+
     @Test
     fun showsTitleBodyCapabilitiesAndActionsWithAccessibleSemantics() {
-        val host = OverlayHost(FakeWelcomeStore())
+        val host = overlayHost(FakeWelcomeStore())
         val title = host.string(R.string.livestock_welcome_title)
         val body = host.string(R.string.livestock_welcome_body)
         assertEquals("Ahora podés registrar y seguir el ganado de tus campos.", body)
@@ -78,7 +102,7 @@ class LivestockWelcomeOverlayTest {
     @Test
     fun exploringAcknowledgesPersistsAndInvokesCallbackOnce() {
         val store = FakeWelcomeStore()
-        val host = OverlayHost(store)
+        val host = overlayHost(store)
         val primaryLabel = host.string(R.string.livestock_welcome_primary)
         host.click(assertNotNull(host.clickableNodeWithText(primaryLabel)))
         assertEquals(1, host.exploreCalls)
@@ -93,7 +117,7 @@ class LivestockWelcomeOverlayTest {
     @Test
     fun continuingAcknowledgesPersistsAndInvokesCallbackOnce() {
         val store = FakeWelcomeStore()
-        val host = OverlayHost(store)
+        val host = overlayHost(store)
         host.click(assertNotNull(host.clickableNodeWithText(host.string(R.string.livestock_welcome_secondary))))
         assertEquals(0, host.exploreCalls)
         assertEquals(1, host.continueCalls)
@@ -104,7 +128,7 @@ class LivestockWelcomeOverlayTest {
     @Test
     fun systemBackAcknowledgesAndContinues() {
         val store = FakeWelcomeStore()
-        val host = OverlayHost(store)
+        val host = overlayHost(store)
         host.back()
         host.pump()
         assertEquals(0, host.exploreCalls)
@@ -117,7 +141,7 @@ class LivestockWelcomeOverlayTest {
     fun repeatedTapsAndBackWhileAcknowledgingAreIgnoredUntilCommitCompletes() {
         val gate = CompletableDeferred<Unit>()
         val store = FakeWelcomeStore(gate = gate)
-        val host = OverlayHost(store)
+        val host = overlayHost(store)
         val primary = assertNotNull(host.clickableNodeWithText(host.string(R.string.livestock_welcome_primary)))
         host.performClick(primary)
         host.performClick(primary)
@@ -137,7 +161,7 @@ class LivestockWelcomeOverlayTest {
     @Test
     fun failedAcknowledgementShowsInlineErrorWithoutLeavingAndRetrySucceeds() {
         val store = FakeWelcomeStore(result = false)
-        val host = OverlayHost(store)
+        val host = overlayHost(store)
         val primaryLabel = host.string(R.string.livestock_welcome_primary)
         val errorText = host.string(R.string.livestock_welcome_error)
         assertNull(host.nodeWithText(errorText))
@@ -159,7 +183,7 @@ class LivestockWelcomeOverlayTest {
     @Test
     fun rendersAtDoubleFontScaleWithActionsReachableThroughVerticalScroll() {
         val store = FakeWelcomeStore()
-        val host = OverlayHost(store, fontScale = DOUBLE_FONT_SCALE, viewportHeight = SMALL_VIEWPORT_HEIGHT)
+        val host = overlayHost(store, fontScale = DOUBLE_FONT_SCALE, viewportHeight = SMALL_VIEWPORT_HEIGHT)
         assertNotNull(host.nodeWithText(host.string(R.string.livestock_welcome_title)))
         assertNotNull(host.nodeWithText(host.string(R.string.livestock_welcome_body)))
         val scrollNode =
@@ -188,7 +212,8 @@ class LivestockWelcomeOverlayTest {
 }
 
 private const val DENSITY = 2.625f
-private const val FRAME_MILLIS = 16L
+private const val FRAME_NANOS = 16_000_000L
+private const val MAX_FRAME_PASSES = 50
 private const val DOUBLE_FONT_SCALE = 2f
 private const val SMALL_VIEWPORT_HEIGHT = 1400
 private const val MIN_PRIMARY_HEIGHT_DP = 56f
@@ -196,41 +221,57 @@ private const val MIN_TOUCH_TARGET_DP = 48f
 private const val TOLERANCE_DP = 0.5f
 private const val TOLERANCE_PX = 1f
 private const val SCROLL_TO_END = 100_000f
+private const val VIEWPORT_WIDTH = 1080
+private const val DEFAULT_VIEWPORT_HEIGHT = 2400
 
 private class OverlayHost(
     store: FakeWelcomeStore,
     fontScale: Float = 1f,
-    val viewportHeight: Int = 2400,
+    val viewportHeight: Int = DEFAULT_VIEWPORT_HEIGHT,
 ) {
     val exploreCalls: Int get() = explore
     val continueCalls: Int get() = continued
-    val viewModel = LivestockWelcomeViewModel(store)
+    private val viewModel = LivestockWelcomeViewModel(store)
     private var explore = 0
     private var continued = 0
-    private val recomposeTick = mutableStateOf(0)
-    private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+    private val controller: ActivityController<ComponentActivity> =
+        Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    private val activity: ComponentActivity = controller.get()
+    private val frameClock = BroadcastFrameClock()
+    private val recomposer = Recomposer(Dispatchers.Main.immediate + frameClock)
+    private val recomposerScope = CoroutineScope(Dispatchers.Main.immediate + frameClock + SupervisorJob())
+    private var frameTimeNanos = 0L
+    private var closed = false
+    private val previousAnimatorScale: Float
+    private val composeView: ComposeView
     private val view: View
     private val root: RootForTest
 
     init {
+        previousAnimatorScale =
+            Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        activity.setContent {
-            AgroTheme {
-                CompositionLocalProvider(LocalDensity provides Density(DENSITY, fontScale)) {
-                    Box(Modifier.fillMaxSize().background(Color.Magenta)) {
-                        recomposeTick.value
-                        LivestockWelcomeOverlay(
-                            viewModel = viewModel,
-                            onExploreLivestock = { explore++ },
-                            onContinue = { continued++ },
-                        )
+        recomposerScope.launch { recomposer.runRecomposeAndApplyChanges() }
+        composeView =
+            ComposeView(activity).apply {
+                compositionContext = recomposer
+                setContent {
+                    AgroTheme {
+                        CompositionLocalProvider(LocalDensity provides Density(DENSITY, fontScale)) {
+                            Box(Modifier.fillMaxSize().background(Color.Magenta)) {
+                                LivestockWelcomeOverlay(
+                                    viewModel = viewModel,
+                                    onExploreLivestock = { explore++ },
+                                    onContinue = { continued++ },
+                                )
+                            }
+                        }
                     }
                 }
             }
-        }
+        activity.setContentView(composeView)
         shadowOf(activity.mainLooper).idle()
         view = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-        layout()
         root = requireNotNull(findComposeRoot(view))
         pump()
     }
@@ -240,17 +281,11 @@ private class OverlayHost(
     ): String = activity.getString(id)
 
     fun pump() {
-        // Robolectric's shared JVM can drop snapshot invalidations from collected StateFlows,
-        // so nudging a host state guarantees each pump recomposes with the latest ViewModel state.
-        recomposeTick.value++
-        repeat(5) {
-            Snapshot.sendApplyNotifications()
-            shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(FRAME_MILLIS))
-            layout()
-            root.measureAndLayoutForTest()
-            Snapshot.sendApplyNotifications()
-            shadowOf(activity.mainLooper).idle()
-        }
+        drainFrames()
+        layout()
+        root.measureAndLayoutForTest()
+        drainFrames()
+        shadowOf(activity.mainLooper).idle()
     }
 
     fun back() {
@@ -293,12 +328,45 @@ private class OverlayHost(
         pump()
     }
 
+    fun close() {
+        if (closed) return
+        closed = true
+        composeView.disposeComposition()
+        recomposer.cancel()
+        recomposerScope.cancel()
+        shadowOf(activity.mainLooper).idle()
+        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(FLOW_STOP_TIMEOUT_MS))
+        controller.pause().stop().destroy()
+        shadowOf(activity.mainLooper).idle()
+        Settings.Global.putFloat(
+            activity.contentResolver,
+            Settings.Global.ANIMATOR_DURATION_SCALE,
+            previousAnimatorScale,
+        )
+    }
+
     private fun layout() {
         view.measure(
             View.MeasureSpec.makeMeasureSpec(VIEWPORT_WIDTH, View.MeasureSpec.EXACTLY),
             View.MeasureSpec.makeMeasureSpec(viewportHeight, View.MeasureSpec.EXACTLY),
         )
         view.layout(0, 0, VIEWPORT_WIDTH, viewportHeight)
+    }
+
+    private fun drainFrames() {
+        var passes = 0
+        Snapshot.sendApplyNotifications()
+        while (frameClock.hasAwaiters || recomposer.currentState.value == Recomposer.State.PendingWork) {
+            check(passes++ < MAX_FRAME_PASSES) {
+                "Recomposer did not become idle after $MAX_FRAME_PASSES frame passes"
+            }
+            if (frameClock.hasAwaiters) {
+                frameTimeNanos += FRAME_NANOS
+                frameClock.sendFrame(frameTimeNanos)
+            }
+            Snapshot.sendApplyNotifications()
+            shadowOf(activity.mainLooper).idle()
+        }
     }
 
     private fun findComposeRoot(view: View): RootForTest? =
@@ -315,10 +383,6 @@ private class OverlayHost(
                 null
             }
         }
-
-    private companion object {
-        const val VIEWPORT_WIDTH = 1080
-    }
 }
 
 private fun textOf(node: SemanticsNode): List<String> =
