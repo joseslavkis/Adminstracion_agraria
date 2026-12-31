@@ -1,16 +1,25 @@
 package com.joseslavkis.agro.mobile.fields
 
+import androidx.lifecycle.SavedStateHandle
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
+import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -257,6 +266,71 @@ class FieldFormViewModelTest {
             assertEquals(FieldSaveStatus.SAVED, savedViewModel.uiState.value.saveStatus)
             assertFalse(savedViewModel.uiState.value.isDirty)
         }
+
+    @Test
+    @Suppress("LongMethod")
+    fun incompatibleActivityChangeListsAffectedSectorsWithoutSaving() =
+        runTest(dispatcher) {
+            val field = testField("field-1", "Campo Mixto", "10", agriculture = true, livestock = true)
+            val repository =
+                FakeFieldRepository(listOf(field)).apply {
+                    editRejection = FieldSaveRejection.INCOMPATIBLE_SECTORS
+                }
+            val livestockSector = fieldSector(field.id, "s1", SectorClassification.LIVESTOCK)
+            val agriculturalSector = fieldSector(field.id, "s2", SectorClassification.AGRICULTURAL)
+            val sectors = FakeSectorRepository(listOf(agriculturalSector, livestockSector))
+            val form = FieldFormViewModel(repository, SavedStateHandle(), field.id, sectors)
+            advanceUntilIdle()
+            form.onLivestockChange(false)
+            form.save()
+            advanceUntilIdle()
+            val state = form.uiState.value
+            assertEquals(FieldSaveStatus.FAILED, state.saveStatus)
+            assertEquals(listOf(livestockSector), state.blockedSectors)
+            assertEquals(1, repository.editRequests.size)
+            assertEquals(field.activities, repository.field(field.id).first()?.activities)
+            form.dismissBlockedSectors()
+            assertEquals(emptyList(), form.uiState.value.blockedSectors)
+            assertEquals(FieldSaveStatus.IDLE, form.uiState.value.saveStatus)
+            repository.editRejection = null
+            form.onLivestockChange(true)
+            form.save()
+            advanceUntilIdle()
+            assertEquals(FieldSaveStatus.SAVED, form.uiState.value.saveStatus)
+            assertTrue(
+                form.uiState.value.blockedSectors
+                    .isEmpty(),
+            )
+        }
+
+    private fun fieldSector(
+        fieldId: FieldId,
+        id: String,
+        classification: SectorClassification,
+    ): FieldSector =
+        FieldSector(
+            id = requireNotNull(SectorId.parse(id)),
+            fieldId = fieldId,
+            classification = classification,
+            name = null,
+            geometry =
+                requireNotNull(
+                    SectorGeometry.create(
+                        listOf(
+                            SectorPolygon(
+                                listOf(
+                                    GeoPoint(-37.82, -58.28),
+                                    GeoPoint(-37.82, -58.27),
+                                    GeoPoint(-37.81, -58.27),
+                                    GeoPoint(-37.81, -58.28),
+                                ),
+                            ),
+                        ),
+                    ),
+                ),
+            createdAt = Instant.parse("2026-12-30T12:00:00Z"),
+            modifiedAt = Instant.parse("2026-12-30T12:00:00Z"),
+        )
 
     private fun filledViewModel(repository: FakeFieldRepository): FieldFormViewModel =
         FieldFormViewModel(repository).apply {

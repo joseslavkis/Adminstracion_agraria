@@ -148,6 +148,15 @@ fun FieldBoundaryEditorScreen(
             onDismiss = { showDiscardDialog = false },
         )
     }
+    if (state.blockedSectors.isNotEmpty()) {
+        SectorConflictDialog(
+            title = stringResource(R.string.boundary_sector_conflict_title),
+            body = stringResource(R.string.boundary_sector_conflict_body),
+            advice = stringResource(R.string.boundary_sector_conflict_advice),
+            sectors = state.blockedSectors,
+            onDismiss = viewModel::dismissBlockedSectors,
+        )
+    }
 }
 
 @Composable
@@ -910,7 +919,9 @@ internal fun BoundaryMapOverlay(
         verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs),
     ) {
         state.notice?.let { notice -> MapStatusNotice(text = boundaryNoticeText(notice)) }
-        if (state.saveFailed) {
+        if (state.blockedSectors.isNotEmpty()) {
+            MapStatusNotice(text = stringResource(R.string.boundary_sector_conflict_notice), error = true)
+        } else if (state.saveFailed) {
             MapStatusNotice(text = stringResource(R.string.boundary_save_error), error = true)
         }
         if (importLoading) {

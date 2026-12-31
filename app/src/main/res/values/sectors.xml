@@ -105,4 +105,13 @@
     <string name="shared_boundary_discard_title">¿Descartar el ajuste?</string>
     <string name="shared_boundary_discard_body">Si salís ahora, se perderá el cambio de la frontera compartida.</string>
     <string name="shared_boundary_action">Editar frontera compartida</string>
+    <string name="sector_conflict_dismiss">Entendido</string>
+    <string name="sector_conflict_affected">%1$s · %2$s</string>
+    <string name="field_sector_conflict_title">No se puede guardar el cambio</string>
+    <string name="field_sector_conflict_body">Estos sectores quedarían incompatibles con el campo:</string>
+    <string name="field_sector_conflict_advice">Reorganizá, reclasificá o eliminá esos sectores antes de guardar.</string>
+    <string name="boundary_sector_conflict_title">No se puede guardar el perímetro</string>
+    <string name="boundary_sector_conflict_body">Estos sectores quedarían fuera del nuevo límite:</string>
+    <string name="boundary_sector_conflict_advice">Reorganizá, reclasificá o eliminá esos sectores antes de guardar el perímetro.</string>
+    <string name="boundary_sector_conflict_notice">No se puede guardar el perímetro: hay sectores incompatibles.</string>
 </resources>
