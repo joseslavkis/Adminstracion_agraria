@@ -17,6 +17,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
 import com.joseslavkis.agro.mobile.fields.FakeFieldRepository
+import com.joseslavkis.agro.mobile.fields.FakeSectorRepository
 import com.joseslavkis.agro.mobile.fields.testField
 import com.joseslavkis.agro.mobile.rainfall.EmptyRainfallRepository
 import com.joseslavkis.agro.mobile.updates.UpdateNotice
@@ -350,6 +351,7 @@ private class AppHarness(
             AgroTheme {
                 AgroApp(
                     repository = fields,
+                    sectorRepository = FakeSectorRepository(),
                     rainfallRepository = rainfall,
                     createUpdates = { error("Actualizaciones is not part of this frame test") },
                     noticeUi = noticeUi,

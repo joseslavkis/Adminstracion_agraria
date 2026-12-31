@@ -69,6 +69,7 @@ class MainActivity : ComponentActivity() {
             AgroTheme {
                 AgroApp(
                     repository = container.fieldRepository,
+                    sectorRepository = container.sectorRepository,
                     rainfallRepository = container.rainfallRepository,
                     createUpdates = container::createUpdatesViewModel,
                     noticeUi = noticeUi,

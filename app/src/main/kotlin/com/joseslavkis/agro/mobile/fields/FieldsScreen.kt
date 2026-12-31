@@ -46,14 +46,24 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.sectorDistribution
 import com.joseslavkis.agro.mobile.displayText
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.withContext
 
 data class FieldListItem(
     val id: FieldId,
@@ -61,11 +71,16 @@ data class FieldListItem(
     val area: Hectares,
     val classification: FieldClassification,
     val boundary: FieldBoundary? = null,
+    val sectors: List<FieldSector> = emptyList(),
+    val distribution: FieldSectorDistribution? = null,
 )
 
-internal fun Field.toListItem(): FieldListItem {
+internal fun Field.toListItem(
+    sectors: List<FieldSector> = emptyList(),
+    distribution: FieldSectorDistribution? = null,
+): FieldListItem {
     val boundary = boundary
-    return FieldListItem(id, name.value, area, activities.classification, boundary)
+    return FieldListItem(id, name.value, area, activities.classification, boundary, sectors, distribution)
 }
 
 class FieldsViewModel(
@@ -87,12 +102,27 @@ class FieldsViewModel(
 class FieldDetailViewModel(
     fieldRepository: FieldRepository,
     fieldId: FieldId,
+    sectorRepository: SectorRepository,
+    private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+    @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<LoadState<FieldListItem>> =
-        fieldRepository
-            .field(fieldId)
-            .map { field -> field?.let { LoadState.Content(it.toListItem()) } ?: LoadState.Empty }
-            .catch { emit(LoadState.Error) }
+        combine(
+            fieldRepository.field(fieldId),
+            sectorRepository.sectors(fieldId),
+        ) { field, sectors -> field?.let { it to sectors } }
+            .mapLatest { pair ->
+                if (pair == null) {
+                    LoadState.Empty
+                } else {
+                    val (field, sectors) = pair
+                    val distribution =
+                        field.boundary?.let {
+                            withContext(computeDispatcher) { field.sectorDistribution(sectors) }
+                        }
+                    LoadState.Content(field.toListItem(sectors, distribution))
+                }
+            }.catch { emit(LoadState.Error) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
 }
 
