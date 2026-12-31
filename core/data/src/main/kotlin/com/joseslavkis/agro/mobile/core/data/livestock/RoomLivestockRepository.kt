@@ -116,6 +116,18 @@ class RoomLivestockRepository(
                     null
                 }
             val context = planningContext(command, targetEntries, linkedTargetExists(command))
+            val missingSectorRawId =
+                command
+                    .candidateSectorIds(targetEntries)
+                    .firstOrNull { rawId -> context.sectors.keys.none { it.value == rawId } }
+            if (missingSectorRawId != null) {
+                return@withTransaction LivestockWriteResult.Rejected(
+                    LivestockPlanResult.Rejected(
+                        LivestockError.SECTOR_NOT_FOUND,
+                        SectorId.parse(missingSectorRawId),
+                    ),
+                )
+            }
             val planResult =
                 runCatching { planLivestockOperation(command, context) }.getOrElse { error ->
                     if (error is ArithmeticException) {
