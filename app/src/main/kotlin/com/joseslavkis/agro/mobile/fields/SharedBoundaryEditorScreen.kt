@@ -351,6 +351,14 @@ private fun SharedBoundaryActions(
                     .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
         ) {
+            if (state.selectedEdges.isNotEmpty() && state.vertices.size < FieldBoundary.MAX_VERTICES) {
+                AgroTonalButton(
+                    text = stringResource(R.string.shared_boundary_add_vertex),
+                    onClick = viewModel::insertMidpointOnSelectedEdge,
+                    enabled = !state.saving && state.drag == null,
+                    icon = AgroIcons.Add,
+                )
+            }
             if (state.changed) {
                 SharedBoundaryPreview(state, viewModel)
             }
@@ -416,7 +424,7 @@ private fun SharedBoundaryEditorUiState.mapState(): BoundaryEditorUiState =
         validating = validating,
         validationFailed = problem != null,
         canUndo = false,
-        fitRevision = 0,
+        fitRevision = if (fieldBoundary != null) 1 else 0,
         notice = notice,
     )
 

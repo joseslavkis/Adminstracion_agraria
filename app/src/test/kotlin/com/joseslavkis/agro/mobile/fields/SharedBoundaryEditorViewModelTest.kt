@@ -185,6 +185,34 @@ class SharedBoundaryEditorViewModelTest {
         }
 
     @Test
+    fun insertsVertexOnSelectedEdgeForShortBoundaries() =
+        runTest(dispatcher) {
+            val field = field()
+            val first = sector("first", westRing, SectorClassification.AGRICULTURAL, null)
+            val second = sector("second", eastRing, SectorClassification.LIVESTOCK, null)
+            val editor =
+                SharedBoundaryEditorViewModel(
+                    FakeFieldRepository(listOf(field)),
+                    FakeSectorRepository(listOf(first, second)),
+                    field.id,
+                    first.id,
+                    dispatcher,
+                    clock,
+                )
+            runCurrent()
+            editor.selectEdges(listOf(0))
+            editor.insertMidpointOnSelectedEdge()
+            runCurrent()
+            val inserted = editor.uiState.value
+            assertEquals(3, inserted.vertices.size)
+            assertEquals(1, inserted.selectedVertex)
+            assertEquals(GeoPoint(-37.815, -58.275), inserted.vertices[1])
+            assertTrue(inserted.changed)
+            assertNotNull(inserted.preview)
+            assertTrue(inserted.canConfirm)
+        }
+
+    @Test
     @Suppress("LongMethod")
     fun asksNeighborWhenMultipleContiguousSectorsExist() =
         runTest(dispatcher) {

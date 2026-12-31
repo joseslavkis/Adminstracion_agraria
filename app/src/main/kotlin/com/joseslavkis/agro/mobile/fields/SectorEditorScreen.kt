@@ -492,7 +492,7 @@ private fun SectorEditorUiState.mapState(): BoundaryEditorUiState =
         validating = validating,
         validationFailed = !closedValid,
         canUndo = canUndo,
-        fitRevision = fitRevision,
+        fitRevision = if (fieldBoundary != null) 1 else 0,
         notice = notice,
     )
 
