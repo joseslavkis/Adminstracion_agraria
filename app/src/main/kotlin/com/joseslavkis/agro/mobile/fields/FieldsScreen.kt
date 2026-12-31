@@ -53,10 +53,15 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorName
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPartitionIssue
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorProblem
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.sectorDistribution
+import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
 import com.joseslavkis.agro.mobile.displayText
+import com.joseslavkis.agro.mobile.livestock.history.LivestockHistoryScope
+import com.joseslavkis.agro.mobile.livestock.history.LivestockHistoryViewModel
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -108,12 +113,14 @@ class FieldsViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
 }
 
-enum class SectorAdminOperation { UPDATED, DELETED }
+enum class SectorAdminOperation { UPDATED, DELETED, ARCHIVED }
 
 data class SectorAdminStatus(
     val saving: Boolean = false,
     val failed: Boolean = false,
     val completed: SectorAdminOperation? = null,
+    val livestockHeadRemaining: Boolean = false,
+    val livestockHistory: Boolean = false,
 )
 
 class FieldDetailViewModel(
@@ -122,6 +129,7 @@ class FieldDetailViewModel(
     private val sectorRepository: SectorRepository,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val noticeDismissal: SectorNoticeDismissal? = null,
+    private val livestockRepository: LivestockRepository? = null,
 ) : ViewModel() {
     private val _selection = MutableStateFlow<SectorSelection>(SectorSelection.Field)
     val selection: StateFlow<SectorSelection> = _selection.asStateFlow()
@@ -178,6 +186,26 @@ class FieldDetailViewModel(
                 }
             }.catch { emit(LoadState.Error) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
+
+    val archivedSectors: StateFlow<List<FieldSector>> =
+        sectorRepository
+            .archivedSectors(fieldId)
+            .catch { emit(emptyList()) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), emptyList())
+
+    val sectorHistoryFactory: ((SectorId) -> LivestockHistoryViewModel)? =
+        livestockRepository?.let { repository ->
+            { sectorId ->
+                LivestockHistoryViewModel(
+                    livestockRepository = repository,
+                    fieldRepository = fieldRepository,
+                    sectorRepository = sectorRepository,
+                    scope = LivestockHistoryScope.SectorScope(sectorId),
+                )
+            }
+        }
+
+    fun sectorHistoryViewModel(sectorId: SectorId): LivestockHistoryViewModel? = sectorHistoryFactory?.invoke(sectorId)
 
     fun onMapTap(point: GeoPoint) {
         val value = (uiState.value as? LoadState.Content)?.value ?: return
@@ -244,7 +272,7 @@ class FieldDetailViewModel(
                 if (result is SectorSaveResult.Saved) {
                     SectorAdminStatus(completed = SectorAdminOperation.UPDATED)
                 } else {
-                    SectorAdminStatus(failed = true)
+                    rejectionStatus(result)
                 }
         }
     }
@@ -260,7 +288,23 @@ class FieldDetailViewModel(
                 }
                 _sectorAdminStatus.value = SectorAdminStatus(completed = SectorAdminOperation.DELETED)
             } else {
-                _sectorAdminStatus.value = SectorAdminStatus(failed = true)
+                _sectorAdminStatus.value = rejectionStatus(result)
+            }
+        }
+    }
+
+    fun archiveSector(sectorId: SectorId) {
+        if (_sectorAdminStatus.value.saving) return
+        _sectorAdminStatus.value = SectorAdminStatus(saving = true)
+        viewModelScope.launch {
+            val result = runWrite { sectorRepository.archive(fieldId, sectorId) }
+            if (result is SectorSaveResult.Saved) {
+                if (_selection.value == SectorSelection.Sector(sectorId)) {
+                    _selection.value = SectorSelection.Field
+                }
+                _sectorAdminStatus.value = SectorAdminStatus(completed = SectorAdminOperation.ARCHIVED)
+            } else {
+                _sectorAdminStatus.value = rejectionStatus(result)
             }
         }
     }
@@ -273,6 +317,16 @@ class FieldDetailViewModel(
         } catch (_: Exception) {
             null
         }
+}
+
+private fun rejectionStatus(result: SectorSaveResult?): SectorAdminStatus {
+    val issues = (result as? SectorSaveResult.Rejected)?.issues.orEmpty()
+    val problems = issues.mapNotNull { (it as? SectorPartitionIssue.Invalid)?.problem }.toSet()
+    return SectorAdminStatus(
+        failed = true,
+        livestockHeadRemaining = SectorProblem.LIVESTOCK_HEAD_REMAINING in problems,
+        livestockHistory = SectorProblem.LIVESTOCK_HISTORY in problems,
+    )
 }
 
 @Suppress("LongParameterList") // // Explicit screen callbacks plus optional saved-field feedback.

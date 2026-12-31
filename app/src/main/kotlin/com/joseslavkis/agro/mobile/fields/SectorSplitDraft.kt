@@ -44,6 +44,7 @@ data class SectorSplitUiState(
     val saving: Boolean = false,
     val saveFailed: Boolean = false,
     val saved: Boolean = false,
+    val livestockStockBlocked: Boolean = false,
 ) {
     val topology: BoundaryTopology
         get() = BoundaryTopology.OPEN

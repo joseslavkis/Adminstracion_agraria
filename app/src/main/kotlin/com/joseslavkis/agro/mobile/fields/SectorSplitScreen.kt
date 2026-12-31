@@ -290,7 +290,7 @@ private fun SplitStatusOverlay(
 ) {
     val problem = if (state.drag != null) state.dragProblem else state.problem
     val message = splitStatusMessage(state, online, imageryFailed, problem) ?: return
-    MapStatusNotice(message, modifier, error = problem != null || state.saveFailed)
+    MapStatusNotice(message, modifier, error = problem != null || state.saveFailed || state.livestockStockBlocked)
 }
 
 @Suppress("CyclomaticComplexMethod") // One status region prioritizes validation, progress and offline notices.
@@ -317,6 +317,10 @@ private fun splitStatusMessage(
 
         problem != null -> {
             splitProblemText(problem)
+        }
+
+        state.livestockStockBlocked -> {
+            stringResource(R.string.sector_problem_livestock_head_remaining)
         }
 
         state.saveFailed -> {
