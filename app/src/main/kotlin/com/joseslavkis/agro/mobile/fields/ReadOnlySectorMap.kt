@@ -53,6 +53,7 @@ internal fun ReadOnlySectorMap(
     sectors: List<FieldSector>,
     distribution: FieldSectorDistribution?,
     selection: SectorSelection,
+    showSectors: Boolean,
     baseLayer: BoundaryBaseLayer,
     online: Boolean,
     reduceMotion: Boolean,
@@ -68,6 +69,7 @@ internal fun ReadOnlySectorMap(
     val currentSectors = rememberUpdatedState(sectors)
     val currentDistribution = rememberUpdatedState(distribution)
     val currentSelection = rememberUpdatedState(selection)
+    val currentShowSectors = rememberUpdatedState(showSectors)
     val currentEffectiveLayer = rememberUpdatedState(effectiveLayer)
     val currentOnSectorTap = rememberUpdatedState(onSectorTap)
     val currentOnImageryError = rememberUpdatedState(onImageryError)
@@ -166,6 +168,7 @@ internal fun ReadOnlySectorMap(
                     currentSectors.value,
                     currentDistribution.value,
                     currentSelection.value,
+                    currentShowSectors.value,
                 )
                 if (appliedInitialCamera) {
                     cameraBeforeStyle.target?.let { target ->
@@ -179,9 +182,9 @@ internal fun ReadOnlySectorMap(
         }
     }
 
-    LaunchedEffect(style, boundary, sectors, distribution, selection) {
+    LaunchedEffect(style, boundary, sectors, distribution, selection, showSectors) {
         val activeStyle = style ?: return@LaunchedEffect
-        renderSectorLayers(activeStyle, boundary, sectors, distribution, selection)
+        renderSectorLayers(activeStyle, boundary, sectors, distribution, selection, showSectors)
     }
 
     LaunchedEffect(style, map, fitRevision) {
@@ -255,15 +258,23 @@ private fun configureSectorLayers(style: Style) {
     )
 }
 
+@Suppress("LongParameterList") // Render facade mirrors the visible map inputs.
 private fun renderSectorLayers(
     style: Style,
     boundary: FieldBoundary,
     sectors: List<FieldSector>,
     distribution: FieldSectorDistribution?,
     selection: SectorSelection,
+    showSectors: Boolean,
 ) {
     val remaining =
-        ((distribution as? FieldSectorDistribution.Measured)?.unclassified as? UnclassifiedSurface.Remaining)
+        if (showSectors) {
+            (distribution as? FieldSectorDistribution.Measured)?.unclassified as? UnclassifiedSurface.Remaining
+        } else {
+            null
+        }
+    val visibleSectors = if (showSectors) sectors else emptyList()
+    val visibleSelection = if (showSectors) selection else SectorSelection.Field
     style
         .getSourceAs<GeoJsonSource>(SOURCE_FIELD_OUTLINE)
         ?.setGeoJson(boundaryOutlineFeatures(boundary))
@@ -277,7 +288,7 @@ private fun renderSectorLayers(
     }
     style
         .getSourceAs<GeoJsonSource>(SOURCE_SELECTION)
-        ?.setGeoJson(selectedFeatures(sectors, distribution, selection))
+        ?.setGeoJson(selectedFeatures(visibleSectors, distribution, visibleSelection))
 }
 
 private fun ensureSectorMapLibre(context: Context) {

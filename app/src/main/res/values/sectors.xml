@@ -22,4 +22,12 @@
     <string name="sector_category_selected">Categoría seleccionada</string>
     <string name="sector_selection_unclassified">Superficie sin clasificar</string>
     <string name="sector_selection_values">%1$s · %2$s ha · %3$s %%</string>
+    <string name="field_sector_map_expand">Ampliar mapa</string>
+    <string name="sector_viewer_title">Mapa del campo</string>
+    <string name="sector_viewer_layer">Capa: %1$s</string>
+    <string name="sector_viewer_hide_sectors">Ocultar sectores</string>
+    <string name="sector_viewer_show_sectors">Mostrar sectores</string>
+    <string name="sector_viewer_center">Centrar el campo</string>
+    <string name="sector_viewer_edit_boundary">Editar perímetro</string>
+    <string name="sector_viewer_no_boundary">Este campo todavía no tiene perímetro para mostrar en el mapa.</string>
 </resources>
