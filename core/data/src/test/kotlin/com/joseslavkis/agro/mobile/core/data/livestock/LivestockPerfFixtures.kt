@@ -454,6 +454,7 @@ internal class PerfDatabaseHarness(
                 AgroDatabase.MIGRATION_2_3,
                 AgroDatabase.MIGRATION_3_4,
                 AgroDatabase.MIGRATION_4_5,
+                AgroDatabase.MIGRATION_5_6,
             ).build()
             .also(open::add)
     }
