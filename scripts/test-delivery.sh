@@ -55,6 +55,16 @@ mutate_workflow "$ci" 's/actions\/checkout@[^ ]*/actions\/checkout@v7/'
 mutate_workflow "$ci" 's/timeout-minutes: 45/continue-on-error: true/'
 mutate_workflow "$ci" "s/sh scripts\\/check-delivery.sh/echo \"\${{ toJSON(secrets) }}\"/"
 mutate_workflow "$ci" 's/if: always()/if: secrets.DELIVERY_TEST_PLACEHOLDER != null/'
+mutate_workflow "$ci" '/pull_request:/,/push:/{s/      - dev/      - staging/;}'
+mutate_workflow "$ci" '/^  push:/,/workflow_dispatch:/{s/      - dev/      - staging/;}'
+mutate_workflow "$ci" '/pull_request:/,/push:/{s/      - main/      - staging/;}'
+mutate_workflow "$ci" '/^  push:/,/workflow_dispatch:/{s/      - main/      - staging/;}'
+mutate_workflow "$ci" 's/  workflow_dispatch:/  workflow_call:/'
+mutate_workflow "$ci" 's/    runs-on: ubuntu-24.04/    runs-on: ubuntu-24.04\n    environment: release/'
+mutate_workflow "$ci" "s/sh scripts\\/check-delivery.sh/bash scripts\\/publish-release.sh/"
+mutate_workflow "$ci" 's/resolveDependencies ktlintCheck/:app:bundleRelease ktlintCheck/'
+mutate_workflow "$ci" "s/bash scripts\\/test-delivery.sh/apksigner sign app.apk/"
+mutate_workflow "$release" 's/^      - main$/      - main\n      - dev/'
 mutate_workflow "$release" '/^  push:$/,/^      - main$/d'
 mutate_workflow "$release" '/^  workflow_dispatch:$/,/^$/d'
 mutate_workflow "$release" 's/^      - main$/      - feature/'
