@@ -524,4 +524,22 @@ class LivestockHistoryViewModelTest {
                 sequence = index.toLong(),
             )
         }
+
+    @Test
+    fun archivedSectorNamesResolveInLabelsWithoutMixingIntoActiveFilterOptions() =
+        runTest(dispatcher) {
+            val archivedId = sectorIdOf("arch-1")
+            val archivedSector = testSector("arch-1", "f1", "Potrero Viejo").copy(archived = true)
+            val sectorRepo = FakeSectorRepository(sectors + archivedSector)
+            val vm =
+                viewModel(
+                    repository = FakeLivestockRepository(),
+                    sectorRepository = sectorRepo,
+                )
+            start(vm)
+
+            val state = vm.uiState.value
+            assertEquals("Potrero Viejo", state.names.sectorNames[archivedId])
+            assertFalse(archivedId in state.names.sectorsByField[fieldIdOf("f1")].orEmpty())
+        }
 }
