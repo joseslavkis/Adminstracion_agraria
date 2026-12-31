@@ -42,14 +42,19 @@ private fun restoresSource(
     return RelateOp.relate(source, restored).isEquals(source.dimension, restored.dimension)
 }
 
-private fun Geometry.toSectorGeometry(nodes: List<GeoPoint>): SectorGeometry? {
+internal fun Geometry.toSectorGeometry(nodes: List<GeoPoint>): SectorGeometry? =
+    toSectorPolygons(nodes)?.let { parts ->
+        SectorGeometry.create(parts)
+    }
+
+internal fun Geometry.toSectorPolygons(nodes: List<GeoPoint>): List<SectorPolygon>? {
     val known = nodes.toHashSet()
     val parts =
         (0 until numGeometries).mapNotNull { index ->
             (getGeometryN(index) as? Polygon)?.let { it.toSectorPolygon() }
         }
     if (parts.size != numGeometries || parts.vertices().any { it !in known }) return null
-    return SectorGeometry.create(parts.nodeAt(nodes))
+    return parts.nodeAt(nodes)
 }
 
 private fun Polygon.toSectorPolygon(): SectorPolygon =
