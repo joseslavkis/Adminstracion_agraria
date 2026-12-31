@@ -1,5 +1,6 @@
 package com.joseslavkis.agro.mobile.fields
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
@@ -9,7 +10,16 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorName
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPartitionIssue
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorProblem
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -20,12 +30,14 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Clock
 
 enum class SectorEditorLoadStatus { LOADING, READY, NOT_FOUND, NO_PERIMETER, ERROR }
 
 data class SectorEditorUiState(
     val loadStatus: SectorEditorLoadStatus = SectorEditorLoadStatus.LOADING,
     val fieldBoundary: FieldBoundary? = null,
+    val allowedClassifications: List<SectorClassification> = emptyList(),
     val vertices: List<GeoPoint> = emptyList(),
     val drawing: Boolean = true,
     val drag: BoundaryDragPreview? = null,
@@ -39,6 +51,11 @@ data class SectorEditorUiState(
     val estimatedArea: Hectares? = null,
     val canUndo: Boolean = false,
     val notice: BoundaryNotice? = null,
+    val classification: SectorClassification? = null,
+    val sectorName: String = "",
+    val saving: Boolean = false,
+    val saveFailed: Boolean = false,
+    val savedSectorId: SectorId? = null,
 ) {
     val topology: BoundaryTopology
         get() = if (drawing) BoundaryTopology.OPEN else BoundaryTopology.CLOSED
@@ -61,8 +78,13 @@ data class SectorEditorUiState(
 
     val canConfirm: Boolean
         get() =
-            loadStatus == SectorEditorLoadStatus.READY && !drawing && drag == null &&
-                !validating && closedValid && problem == null
+            loadStatus == SectorEditorLoadStatus.READY && !drawing && !saving && drag == null &&
+                !validating && closedValid && problem == null && classification != null
+
+    val isDirty: Boolean
+        get() =
+            savedSectorId == null &&
+                (vertices.isNotEmpty() || classification != null || sectorName.isNotEmpty())
 }
 
 // Cohesive sector draft state machine: geometry, validation, history and drag previews.
@@ -71,6 +93,8 @@ class SectorEditorViewModel(
     private val fieldRepository: FieldRepository,
     private val sectorRepository: SectorRepository,
     private val fieldId: FieldId,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    private val clock: Clock = Clock.systemUTC(),
     private val calculationDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private var field: Field? = null
@@ -82,7 +106,7 @@ class SectorEditorViewModel(
     private var dragSession: DragSession? = null
     private val undoStack = ArrayDeque<SectorDraftSnapshot>()
 
-    private val _uiState = MutableStateFlow(SectorEditorUiState())
+    private val _uiState = MutableStateFlow(restoredState())
     val uiState: StateFlow<SectorEditorUiState> = _uiState.asStateFlow()
 
     init {
@@ -113,6 +137,7 @@ class SectorEditorViewModel(
                 estimatedArea = null,
                 canUndo = true,
                 notice = null,
+                saveFailed = false,
             ),
         )
     }
@@ -133,6 +158,7 @@ class SectorEditorViewModel(
                 estimatedArea = null,
                 canUndo = true,
                 notice = null,
+                saveFailed = false,
             ),
         )
     }
@@ -158,6 +184,7 @@ class SectorEditorViewModel(
                 estimatedArea = null,
                 canUndo = undoStack.isNotEmpty(),
                 notice = null,
+                saveFailed = false,
             ),
         )
     }
@@ -258,6 +285,7 @@ class SectorEditorViewModel(
                 estimatedArea = null,
                 canUndo = true,
                 notice = null,
+                saveFailed = false,
             ),
         )
     }
@@ -269,6 +297,72 @@ class SectorEditorViewModel(
         _uiState.value = current.copy(drag = null, dragProblem = null)
         if (session.original != current.vertices || current.validating) {
             scheduleValidation(current.vertices, current.drawing)
+        }
+    }
+
+    fun selectClassification(classification: SectorClassification) {
+        val current = _uiState.value
+        if (current.loadStatus != SectorEditorLoadStatus.READY || current.saving || current.drag != null) return
+        if (classification !in current.allowedClassifications || current.classification == classification) return
+        updateDraft(current.copy(classification = classification, saveFailed = false))
+    }
+
+    fun updateName(raw: String) {
+        val current = _uiState.value
+        if (current.saving) return
+        val limited = raw.take(MAX_NAME_LENGTH)
+        if (current.sectorName == limited) return
+        updateDraft(current.copy(sectorName = limited, saveFailed = false))
+    }
+
+    fun save() {
+        val current = _uiState.value
+        val classification = current.classification
+        if (!current.canConfirm || classification == null) return
+        val geometry =
+            SectorGeometry.create(listOf(SectorPolygon(current.vertices)))
+                ?: return failSave(SectorDraftProblem.INVALID_GEOMETRY)
+        val name =
+            current.sectorName
+                .trim()
+                .takeIf(String::isNotEmpty)
+                ?.let { SectorName.parse(it) }
+        val now = clock.instant()
+        val sector =
+            FieldSector(
+                id = SectorId.generate(),
+                fieldId = fieldId,
+                classification = classification,
+                name = name,
+                geometry = geometry,
+                createdAt = now,
+                modifiedAt = now,
+            )
+        _uiState.value = current.copy(saving = true, saveFailed = false)
+        viewModelScope.launch {
+            val result =
+                try {
+                    sectorRepository.create(fieldId, sector)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    null
+                }
+            val latest = _uiState.value
+            when (result) {
+                is SectorSaveResult.Saved -> {
+                    _uiState.value = latest.copy(saving = false, saveFailed = false, savedSectorId = sector.id)
+                }
+
+                is SectorSaveResult.Rejected -> {
+                    _uiState.value =
+                        latest.copy(saving = false, saveFailed = true, problem = problemFrom(result.issues))
+                }
+
+                else -> {
+                    _uiState.value = latest.copy(saving = false, saveFailed = true)
+                }
+            }
         }
     }
 
@@ -289,6 +383,7 @@ class SectorEditorViewModel(
         newSectors: List<FieldSector>,
     ) {
         val current = _uiState.value
+        if (current.savedSectorId != null) return
         val boundaryChanged = previousBoundary != newField?.boundary || existingSectors != newSectors
         field = newField
         existingSectors = newSectors
@@ -300,6 +395,7 @@ class SectorEditorViewModel(
                     current.copy(
                         loadStatus = SectorEditorLoadStatus.NOT_FOUND,
                         fieldBoundary = null,
+                        allowedClassifications = emptyList(),
                         validating = false,
                         drag = null,
                         dragProblem = null,
@@ -312,6 +408,7 @@ class SectorEditorViewModel(
                     current.copy(
                         loadStatus = SectorEditorLoadStatus.NO_PERIMETER,
                         fieldBoundary = null,
+                        allowedClassifications = emptyList(),
                         validating = false,
                         drag = null,
                         dragProblem = null,
@@ -319,10 +416,13 @@ class SectorEditorViewModel(
             }
 
             else -> {
+                val allowed = SectorClassification.allowedFor(newField.activities)
                 val ready =
                     current.copy(
                         loadStatus = SectorEditorLoadStatus.READY,
                         fieldBoundary = newField.boundary,
+                        allowedClassifications = allowed,
+                        classification = current.classification?.takeIf { it in allowed },
                         drag = if (boundaryChanged) null else current.drag,
                         dragProblem = if (boundaryChanged) null else current.dragProblem,
                     )
@@ -339,8 +439,61 @@ class SectorEditorViewModel(
 
     private fun applyDraft(state: SectorEditorUiState) {
         _uiState.value = state
+        persistDraft(state)
         scheduleValidation(state.vertices, state.drawing)
     }
+
+    private fun updateDraft(state: SectorEditorUiState) {
+        _uiState.value = state
+        persistDraft(state)
+    }
+
+    private fun failSave(problem: SectorDraftProblem) {
+        _uiState.value = _uiState.value.copy(saveFailed = true, problem = problem)
+    }
+
+    private fun restoredState(): SectorEditorUiState {
+        val vertices =
+            decodePoints(savedStateHandle.get<DoubleArray>(KEY_VERTICES))
+                ?.filter(GeoPoint::isValidCoordinate)
+                .orEmpty()
+        val classification =
+            savedStateHandle
+                .get<String>(KEY_CLASSIFICATION)
+                ?.let { stored -> SectorClassification.entries.firstOrNull { it.name == stored } }
+        return SectorEditorUiState(
+            vertices = vertices,
+            drawing = savedStateHandle.get<Boolean>(KEY_DRAWING) ?: true,
+            classification = classification,
+            sectorName = savedStateHandle.get<String>(KEY_NAME).orEmpty(),
+        )
+    }
+
+    private fun persistDraft(state: SectorEditorUiState) {
+        savedStateHandle[KEY_VERTICES] = encodePoints(state.vertices)
+        savedStateHandle[KEY_DRAWING] = state.drawing
+        savedStateHandle[KEY_CLASSIFICATION] = state.classification?.name
+        savedStateHandle[KEY_NAME] = state.sectorName
+    }
+
+    private fun problemFrom(issues: List<SectorPartitionIssue>): SectorDraftProblem =
+        when {
+            issues.any { it is SectorPartitionIssue.Overlap } -> SectorDraftProblem.OVERLAP
+
+            issues.any {
+                it is SectorPartitionIssue.Invalid && it.problem == SectorProblem.OUTSIDE_PERIMETER
+            } -> SectorDraftProblem.OUTSIDE_PERIMETER
+
+            issues.any {
+                it is SectorPartitionIssue.Invalid && it.problem == SectorProblem.MISSING_PERIMETER
+            } -> SectorDraftProblem.MISSING_PERIMETER
+
+            issues.any {
+                it is SectorPartitionIssue.Invalid && it.problem == SectorProblem.INCOMPATIBLE_CLASSIFICATION
+            } -> SectorDraftProblem.INCOMPATIBLE_CLASSIFICATION
+
+            else -> SectorDraftProblem.INVALID_GEOMETRY
+        }
 
     private fun scheduleValidation(
         vertices: List<GeoPoint>,
@@ -410,6 +563,11 @@ class SectorEditorViewModel(
     )
 
     private companion object {
+        const val KEY_VERTICES = "sectorEditor.vertices"
+        const val KEY_DRAWING = "sectorEditor.drawing"
+        const val KEY_CLASSIFICATION = "sectorEditor.classification"
+        const val KEY_NAME = "sectorEditor.name"
         const val MAX_UNDO_STEPS = 64
+        const val MAX_NAME_LENGTH = 120
     }
 }
