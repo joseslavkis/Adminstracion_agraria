@@ -6,9 +6,15 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -29,6 +35,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@Suppress("LargeClass")
 class FieldBoundaryEditorViewModelTest {
     private val dispatcher = StandardTestDispatcher()
 
@@ -588,6 +595,86 @@ class FieldBoundaryEditorViewModelTest {
             savedStateHandle = savedState,
             initialBoundary = initialBoundary,
             calculationDispatcher = dispatcher,
+        )
+
+    @Test
+    @Suppress("LongMethod")
+    fun incompatibleBoundarySaveListsOutsideSectorsAndAllowsExplicitResolution() =
+        runTest(dispatcher) {
+            val stored = fieldWithBoundary(boundary(squarePoints))
+            val repository =
+                FakeFieldRepository(listOf(stored)).apply {
+                    boundaryRejection = FieldSaveRejection.INCOMPATIBLE_SECTORS
+                }
+            val sector = fieldSector(stored.id, "s1")
+            val sectors = FakeSectorRepository(listOf(sector))
+            val viewModel =
+                FieldBoundaryEditorViewModel(
+                    repository,
+                    SavedStateHandle(),
+                    stored.id,
+                    calculationDispatcher = dispatcher,
+                    sectorRepository = sectors,
+                )
+            runCurrent()
+            viewModel.moveVertex(0, GeoPoint(-37.815, -58.275))
+            runCurrent()
+            assertNotNull(viewModel.uiState.value.boundary)
+            viewModel.saveExisting()
+            runCurrent()
+            val blockedState = viewModel.uiState.value
+            assertFalse(blockedState.saved)
+            assertFalse(blockedState.saveFailed)
+            assertEquals(listOf(sector), blockedState.blockedSectors)
+            viewModel.dismissBlockedSectors()
+            assertTrue(
+                viewModel.uiState.value.blockedSectors
+                    .isEmpty(),
+            )
+            repository.boundaryRejection = null
+            viewModel.saveExisting()
+            runCurrent()
+            assertTrue(viewModel.uiState.value.saved)
+            assertTrue(
+                viewModel.uiState.value.blockedSectors
+                    .isEmpty(),
+            )
+
+            repository.boundaryRejection = FieldSaveRejection.INCOMPATIBLE_SECTORS
+            val clearViewModel =
+                FieldBoundaryEditorViewModel(
+                    repository,
+                    SavedStateHandle(),
+                    stored.id,
+                    calculationDispatcher = dispatcher,
+                    sectorRepository = sectors,
+                )
+            runCurrent()
+            clearViewModel.clearExisting()
+            runCurrent()
+            assertEquals(listOf(sector), clearViewModel.uiState.value.blockedSectors)
+            assertFalse(clearViewModel.uiState.value.saved)
+        }
+
+    private fun fieldSector(
+        fieldId: FieldId,
+        id: String,
+    ): FieldSector =
+        FieldSector(
+            id = requireNotNull(SectorId.parse(id)),
+            fieldId = fieldId,
+            classification = SectorClassification.AGRICULTURAL,
+            name = null,
+            geometry =
+                requireNotNull(
+                    SectorGeometry.create(
+                        listOf(
+                            SectorPolygon(squarePoints),
+                        ),
+                    ),
+                ),
+            createdAt = Instant.parse("2026-12-30T12:00:00Z"),
+            modifiedAt = Instant.parse("2026-12-30T12:00:00Z"),
         )
 
     private fun SavedStateHandle.restoredCopy(): SavedStateHandle {

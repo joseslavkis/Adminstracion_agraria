@@ -687,7 +687,14 @@ private fun NavGraphBuilder.fieldDestinations(
         } else {
             AgroDestinationPage(AgroDestination.EditField) {
                 val viewModel =
-                    viewModel { FieldFormViewModel(repository, createSavedStateHandle(), fieldId) }
+                    viewModel {
+                        FieldFormViewModel(
+                            repository,
+                            createSavedStateHandle(),
+                            fieldId,
+                            sectorRepository,
+                        )
+                    }
                 ApplyBoundaryResult(entry, viewModel)
                 FieldFormScreen(
                     stringResource(R.string.edit_field_title),
@@ -707,11 +714,12 @@ private fun NavGraphBuilder.fieldDestinations(
             }
         }
     }
-    fieldBoundaryDestination(repository, navigator)
+    fieldBoundaryDestination(repository, sectorRepository, navigator)
 }
 
 private fun NavGraphBuilder.fieldBoundaryDestination(
     repository: FieldRepository,
+    sectorRepository: SectorRepository,
     navigator: AgroNavigator,
 ) {
     composable(
@@ -724,7 +732,14 @@ private fun NavGraphBuilder.fieldBoundaryDestination(
         } else {
             AgroDestinationPage(AgroDestination.FieldBoundary) {
                 FieldBoundaryEditorScreen(
-                    viewModel { FieldBoundaryEditorViewModel(repository, createSavedStateHandle(), fieldId) },
+                    viewModel {
+                        FieldBoundaryEditorViewModel(
+                            repository,
+                            createSavedStateHandle(),
+                            fieldId,
+                            sectorRepository = sectorRepository,
+                        )
+                    },
                     onExit = { navigator.back(AgroDestination.FieldBoundary) },
                     onSaved = { navigator.back(AgroDestination.FieldBoundary) },
                 )

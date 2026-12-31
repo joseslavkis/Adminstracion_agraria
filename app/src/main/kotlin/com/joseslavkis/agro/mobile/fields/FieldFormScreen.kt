@@ -299,6 +299,15 @@ fun FieldFormScreen(
             onDismiss = { showDiscardDialog = false },
         )
     }
+    if (state.blockedSectors.isNotEmpty()) {
+        SectorConflictDialog(
+            title = stringResource(R.string.field_sector_conflict_title),
+            body = stringResource(R.string.field_sector_conflict_body),
+            advice = stringResource(R.string.field_sector_conflict_advice),
+            sectors = state.blockedSectors,
+            onDismiss = viewModel::dismissBlockedSectors,
+        )
+    }
     AgroScreen(modifier) {
         AgroScreenHeader(
             title = title,

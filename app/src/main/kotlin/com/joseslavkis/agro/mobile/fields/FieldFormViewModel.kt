@@ -12,8 +12,11 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.displayText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,6 +24,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 enum class FieldSaveStatus { IDLE, SAVING, SAVED, FAILED }
@@ -40,6 +44,7 @@ data class FieldFormUiState(
     val baseValues: FieldValues? = null,
     val boundary: FieldBoundary? = null,
     val baseBoundary: FieldBoundary? = null,
+    val blockedSectors: List<FieldSector> = emptyList(),
 ) {
     val canEdit: Boolean
         get() =
@@ -75,6 +80,7 @@ class FieldFormViewModel(
     private val fieldRepository: FieldRepository,
     private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
     private val editFieldId: FieldId? = null,
+    private val sectorRepository: SectorRepository? = null,
 ) : ViewModel() {
     private val _uiState: MutableStateFlow<FieldFormUiState>
     val uiState: StateFlow<FieldFormUiState>
@@ -182,8 +188,40 @@ class FieldFormViewModel(
         val boundary = validated.boundary
         val createOperation = if (targetId == null) resolveCreateOperation(values, boundary) else null
         viewModelScope.launch {
-            val status = persistField(targetId, values, boundary, validated.baseBoundary, createOperation)
-            finishSave(status, targetId, values, boundary)
+            val outcome = persistField(targetId, values, boundary, validated.baseBoundary, createOperation)
+            val blocked = blockedSectorsFor(outcome, targetId, values, boundary, validated.baseBoundary)
+            finishSave(outcome.status, targetId, values, boundary, blocked)
+        }
+    }
+
+    fun dismissBlockedSectors() {
+        val current = _uiState.value
+        if (current.blockedSectors.isEmpty()) return
+        _uiState.value = current.copy(blockedSectors = emptyList(), saveStatus = FieldSaveStatus.IDLE)
+    }
+
+    private suspend fun blockedSectorsFor(
+        outcome: SaveOutcome,
+        targetId: FieldId?,
+        values: FieldValues,
+        boundary: FieldBoundary?,
+        baseBoundary: FieldBoundary?,
+    ): List<FieldSector> {
+        val repository = sectorRepository
+        val conflicted = outcome.reason == FieldSaveRejection.INCOMPATIBLE_SECTORS
+        if (!conflicted || targetId == null || repository == null) return emptyList()
+        val allowed = SectorClassification.allowedFor(values.activities)
+        return try {
+            repository.sectors(targetId).first().filter { sector ->
+                val classificationConflict = sector.classification !in allowed
+                val boundaryConflict =
+                    boundary != baseBoundary && (boundary == null || !sector.geometry.isWithin(boundary))
+                classificationConflict || boundaryConflict
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -211,7 +249,7 @@ class FieldFormViewModel(
         boundary: FieldBoundary?,
         baseBoundary: FieldBoundary?,
         createOperation: PendingOperation?,
-    ): FieldSaveStatus =
+    ): SaveOutcome =
         try {
             val result =
                 when {
@@ -230,13 +268,13 @@ class FieldFormViewModel(
                     }
                 }
             when (result) {
-                is FieldSaveResult.Saved -> FieldSaveStatus.SAVED
-                is FieldSaveResult.Rejected -> FieldSaveStatus.FAILED
+                is FieldSaveResult.Saved -> SaveOutcome(FieldSaveStatus.SAVED, null)
+                is FieldSaveResult.Rejected -> SaveOutcome(FieldSaveStatus.FAILED, result.reason)
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            FieldSaveStatus.FAILED
+            SaveOutcome(FieldSaveStatus.FAILED, null)
         }
 
     private fun finishSave(
@@ -244,6 +282,7 @@ class FieldFormViewModel(
         targetId: FieldId?,
         values: FieldValues,
         boundary: FieldBoundary?,
+        blockedSectors: List<FieldSector>,
     ) {
         val latest = _uiState.value
         if (latest.saveStatus == FieldSaveStatus.SAVING) {
@@ -253,6 +292,7 @@ class FieldFormViewModel(
                     saveStatus = status,
                     baseValues = if (saved) values else latest.baseValues,
                     baseBoundary = if (saved) boundary else latest.baseBoundary,
+                    blockedSectors = if (status == FieldSaveStatus.FAILED) blockedSectors else emptyList(),
                 ),
             )
         }
@@ -264,9 +304,9 @@ class FieldFormViewModel(
         val transformed = transform(current)
         val next =
             if (transformed.saveStatus == FieldSaveStatus.FAILED) {
-                transformed.copy(saveStatus = FieldSaveStatus.IDLE)
+                transformed.copy(saveStatus = FieldSaveStatus.IDLE, blockedSectors = emptyList())
             } else {
-                transformed
+                transformed.copy(blockedSectors = emptyList())
             }
         setState(if (validationAttempted) validate(next).first else next)
     }
@@ -397,6 +437,11 @@ private fun fieldValuesOf(
         null
     }
 }
+
+private data class SaveOutcome(
+    val status: FieldSaveStatus,
+    val reason: FieldSaveRejection?,
+)
 
 private data class PendingOperation(
     val id: FieldId,

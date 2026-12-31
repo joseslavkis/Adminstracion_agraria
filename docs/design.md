@@ -261,3 +261,9 @@ La vista previa muestra las superficies antes y después de ambos sectores, y al
 `SectorRepository.replace` atómico preservando identificadores, nombres, clasificaciones y fechas de creación; un
 cambio inválido mantiene la geometría anterior y muestra el error sin cerrar el editor. `Restablecer frontera`
 vuelve al trazado original del borrador.
+
+Los cambios de actividad o de perímetro sobre un campo con sectores se validan contra los sectores guardados. Si el
+guardado se rechaza por incompatibilidad (`INCOMPATIBLE_SECTORS`), el formulario del campo o el editor de perímetro
+muestra un diálogo con los sectores afectados (clasificación incompatible o geometría fuera del nuevo límite, o todos
+los sectores al eliminar el perímetro). El cambio no se persiste: no se recortan ni eliminan sectores automáticamente
+y se pide reorganizarlos, reclasificarlos o eliminarlos explícitamente antes de reintentar.
