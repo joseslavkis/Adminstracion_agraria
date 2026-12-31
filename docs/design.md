@@ -204,3 +204,11 @@ Agrícola (ocre), Ganadero (verde) y No productivo (gris azulado), siempre acomp
 superficie sin clasificar usa un neutro tenue. Tocar un sector lo resalta; tocar el exterior vuelve al resumen del campo
 y un toque ambiguo sobre un límite compartido se informa sin elegir al azar. Ninguna interacción de lectura modifica
 geometrías ni datos. Ver [ADR 0017](adr/0017-sector-topology.md).
+
+Debajo del mapa, el detalle muestra la distribución de superficies con una barra segmentada y filas seleccionables por
+categoría compatible y por superficie sin clasificar, más una lista textual de sectores con nombre opcional,
+clasificación, superficie y porcentaje. La selección se mantiene sincronizada entre mapa, filas y lista; seleccionar
+una categoría resalta todos sus sectores sin confundirla con un sector individual. Las superficies se presentan
+redondeadas al metro cuadrado y los porcentajes a un decimal, usando la superficie cartográfica como denominador; no se
+fuerza que los valores redondeados sumen exactamente 100. La superficie sin clasificar sin medición se muestra como
+«Sin medición», nunca como cero. Ver [ADR 0017](adr/0017-sector-topology.md).

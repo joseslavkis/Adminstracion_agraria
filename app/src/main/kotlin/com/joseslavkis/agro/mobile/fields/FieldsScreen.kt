@@ -136,6 +136,10 @@ class FieldDetailViewModel(
         val boundary = value.boundary ?: return
         _selection.value = resolveSectorTap(boundary, value.sectors, point)
     }
+
+    fun select(selection: SectorSelection) {
+        _selection.value = selection
+    }
 }
 
 @Suppress("LongParameterList") // // Explicit screen callbacks plus optional saved-field feedback.
