@@ -17,6 +17,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.joseslavkis.agro.mobile.core.designsystem.AgroMapColors
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
@@ -385,7 +386,7 @@ private const val LAYER_FIELD_LINE = "sector-field-line"
 private const val FIELD_CASE_COLOR = "#17211B"
 private const val FIELD_LINE_COLOR = "#FBF9F3"
 internal const val UNCLASSIFIED_COLOR = "#8A8578"
-private const val SELECTION_COLOR = "#FFC363"
+private const val SELECTION_COLOR = AgroMapColors.SELECTION
 internal const val AGRICULTURAL_FILL = "#B9822E"
 private const val AGRICULTURAL_LINE = "#7A5318"
 internal const val LIVESTOCK_FILL = "#3E7850"

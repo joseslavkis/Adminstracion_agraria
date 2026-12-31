@@ -24,6 +24,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.joseslavkis.agro.mobile.core.designsystem.AgroMapColors
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import org.maplibre.android.MapLibre
@@ -310,7 +311,7 @@ internal fun FieldBoundaryMap(
                 style = loaded
                 configureDraftLayers(loaded, currentFieldContext.value)
                 renderContextLayers(loaded, currentFieldContext.value)
-                renderAll(loaded, activeMap, density, currentState.value)
+                renderAll(loaded, activeMap, density, currentState.value, currentFieldContext.value != null)
             }
         }
     }
@@ -328,8 +329,9 @@ internal fun FieldBoundaryMap(
         renderContextLayers(activeStyle, fieldContext)
     }
 
-    LaunchedEffect(style, state.displayVertices, state.topology, state.invalidShape) {
-        renderDraftGeometry(style ?: return@LaunchedEffect, currentState.value)
+    val sectorDraft = fieldContext != null
+    LaunchedEffect(style, state.displayVertices, state.topology, state.invalidShape, sectorDraft) {
+        renderDraftGeometry(style ?: return@LaunchedEffect, currentState.value, sectorDraft)
     }
 
     LaunchedEffect(style, state.displayVertices, state.topology, state.selectedEdges) {
@@ -479,8 +481,8 @@ private fun configureDraftLayers(
     fieldContext: FieldMapContext?,
 ) {
     if (fieldContext != null) configureContextLayers(style)
-    addShapeLayers(style)
-    addPointLayers(style)
+    addShapeLayers(style, sectorDraft = fieldContext != null)
+    addPointLayers(style, sectorDraft = fieldContext != null)
 }
 
 private fun configureContextLayers(style: Style) {
@@ -549,14 +551,17 @@ private fun contextSectorFill(classification: SectorClassification): String =
         SectorClassification.NON_PRODUCTIVE -> NON_PRODUCTIVE_FILL
     }
 
-private fun addShapeLayers(style: Style) {
+private fun addShapeLayers(
+    style: Style,
+    sectorDraft: Boolean,
+) {
     style.addSource(GeoJsonSource(SOURCE_DRAFT_FILL))
     style.addSource(GeoJsonSource(SOURCE_DRAFT_OUTLINE))
     style.addSource(GeoJsonSource(SOURCE_DRAFT_VERTICES))
     style.addLayer(
         FillLayer(LAYER_DRAFT_FILL, SOURCE_DRAFT_FILL).withProperties(
-            fillColor(INK_COLOR),
-            fillOpacity(DRAFT_FILL_OPACITY),
+            fillColor(if (sectorDraft) AgroMapColors.SECTOR_DRAFT else INK_COLOR),
+            fillOpacity(if (sectorDraft) SECTOR_DRAFT_FILL_OPACITY else DRAFT_FILL_OPACITY),
         ),
     )
     style.addLayer(
@@ -569,7 +574,7 @@ private fun addShapeLayers(style: Style) {
     )
     style.addLayer(
         LineLayer(LAYER_DRAFT_LINE, SOURCE_DRAFT_OUTLINE).withProperties(
-            lineColor(CORE_COLOR),
+            lineColor(draftOutlineColor(sectorDraft, invalid = false)),
             lineWidth(DRAFT_LINE_WIDTH),
             lineJoin(Property.LINE_JOIN_ROUND),
             lineCap(Property.LINE_CAP_ROUND),
@@ -586,11 +591,14 @@ private fun addShapeLayers(style: Style) {
     )
 }
 
-private fun addPointLayers(style: Style) {
+private fun addPointLayers(
+    style: Style,
+    sectorDraft: Boolean,
+) {
     style.addLayer(
         CircleLayer(LAYER_DRAFT_POINTS, SOURCE_DRAFT_VERTICES).withProperties(
             circleRadius(VERTEX_RADIUS),
-            circleColor(VERTEX_FILL_COLOR),
+            circleColor(if (sectorDraft) AgroMapColors.SECTOR_DRAFT else CORE_COLOR),
             circleStrokeColor(INK_COLOR),
             circleStrokeWidth(VERTEX_STROKE_WIDTH),
         ),
@@ -632,8 +640,9 @@ private fun renderAll(
     map: MapLibreMap,
     density: Float,
     state: BoundaryEditorUiState,
+    sectorDraft: Boolean,
 ) {
-    renderDraftGeometry(style, state)
+    renderDraftGeometry(style, state, sectorDraft)
     renderSelectedEdges(style, state)
     renderHandles(style, map, density, state)
     renderSelectedVertex(style, state)
@@ -643,6 +652,7 @@ private fun renderAll(
 private fun renderDraftGeometry(
     style: Style,
     state: BoundaryEditorUiState,
+    sectorDraft: Boolean,
 ) {
     val geometry =
         boundaryRenderGeometry(
@@ -672,8 +682,18 @@ private fun renderDraftGeometry(
         ?.setGeoJson(featureCollection(vertexGeometry))
     style
         .getLayerAs<LineLayer>(LAYER_DRAFT_LINE)
-        ?.setProperties(lineColor(if (state.invalidShape) ERROR_COLOR else CORE_COLOR))
+        ?.setProperties(lineColor(draftOutlineColor(sectorDraft, state.invalidShape)))
 }
+
+internal fun draftOutlineColor(
+    sectorDraft: Boolean,
+    invalid: Boolean,
+): String =
+    when {
+        invalid -> ERROR_COLOR
+        sectorDraft -> AgroMapColors.SECTOR_DRAFT
+        else -> CORE_COLOR
+    }
 
 private fun renderSelectedEdges(
     style: Style,
@@ -923,9 +943,8 @@ private const val LAYER_SELECTED_VERTEX = "boundary-selected-vertex"
 private const val LAYER_DRAG_HALO = "boundary-drag-halo"
 private const val INK_COLOR = "#17211B"
 private const val CORE_COLOR = "#FBF9F3"
-private const val VERTEX_FILL_COLOR = "#FBF9F3"
 private const val ERROR_COLOR = "#FF7A6B"
-private const val AMBER_COLOR = "#FFC363"
+private const val AMBER_COLOR = AgroMapColors.SELECTION
 private const val HANDLE_MIN_SPACING_DP = 48f
 private const val MIN_LINE_VERTICES = 2
 private const val SINGLE_POINT_ZOOM = 15.0
@@ -935,6 +954,7 @@ private const val NANOS_PER_SECOND = 1_000_000_000f
 private const val MAX_FRAME_DELTA_SECONDS = 0.05f
 private const val MIN_PAN_STEP_PX = 0.05f
 private const val DRAFT_FILL_OPACITY = 0.13f
+private const val SECTOR_DRAFT_FILL_OPACITY = 0.24f
 private const val DRAFT_CASE_WIDTH = 7f
 private const val DRAFT_LINE_WIDTH = 3f
 private const val SELECTED_EDGE_WIDTH = 4.4f
