@@ -227,3 +227,9 @@ geometría es inválida o está pendiente y de blanco cuando es válida, acompa�
 compatibles con el campo, un nombre opcional y la superficie estimada; `Guardar sector` permanece deshabilitado hasta
 que la geometría y la clasificación son válidas. El borrador se restaura ante recreación y salir con cambios pide
 confirmación; Atrás y Volver no descartan ni guardan implícitamente.
+
+Con un sector seleccionado en el detalle, el panel contextual ofrece `Editar sector` y `Eliminar sector`. La edición
+permite cambiar solo entre categorías compatibles con el campo y modificar el nombre opcional; conserva identidad,
+geometría y fecha de creación. La eliminación pide confirmación y libera la superficie como sin clasificar, sin
+reasignarla automáticamente a vecinos. Los errores de escritura se informan sin cerrar el diálogo de edición ni
+modificar los datos guardados.

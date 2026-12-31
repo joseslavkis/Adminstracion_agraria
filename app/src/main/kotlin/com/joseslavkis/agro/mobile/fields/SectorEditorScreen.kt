@@ -391,7 +391,7 @@ private fun ClosedActions(
 }
 
 @Composable
-private fun ClassificationOption(
+internal fun ClassificationOption(
     classification: SectorClassification,
     selected: Boolean,
     enabled: Boolean,
