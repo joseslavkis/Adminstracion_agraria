@@ -59,6 +59,7 @@ fun FieldDetailScreen(
     onEditBoundary: () -> Unit = {},
     onOpenRainfall: (() -> Unit)? = null,
     onOpenMap: () -> Unit = {},
+    onAddSector: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
@@ -77,6 +78,7 @@ fun FieldDetailScreen(
             viewModel::onMapTap,
             viewModel::select,
             onOpenMap,
+            onAddSector,
             onBack,
             onEdit,
             onEditBoundary,
@@ -85,7 +87,7 @@ fun FieldDetailScreen(
     }
 }
 
-@Suppress("LongParameterList") // Screen state plus navigation callbacks for the loaded detail.
+@Suppress("LongParameterList", "LongMethod") // Screen state plus navigation callbacks for the loaded detail.
 @Composable
 private fun FieldDetailContent(
     state: LoadState<FieldListItem>,
@@ -93,6 +95,7 @@ private fun FieldDetailContent(
     onMapTap: (GeoPoint) -> Unit,
     onSelect: (SectorSelection) -> Unit,
     onOpenMap: () -> Unit,
+    onAddSector: () -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
@@ -145,7 +148,14 @@ private fun FieldDetailContent(
                 )
             }
             FieldSectorMapSection(item, selection, onMapTap, onOpenMap)
-            if (item.boundary != null) SectorDistributionSection(item, selection, onSelect)
+            if (item.boundary != null) {
+                SectorDistributionSection(item, selection, onSelect)
+                AgroTonalButton(
+                    text = stringResource(R.string.field_sector_add),
+                    onClick = onAddSector,
+                    icon = AgroIcons.Add,
+                )
+            }
             BoundaryDetailCard(item.boundary, onEditBoundary)
             if (onOpenRainfall != null) FieldRainfallLink(onOpenRainfall)
             AgroPrimaryButton(

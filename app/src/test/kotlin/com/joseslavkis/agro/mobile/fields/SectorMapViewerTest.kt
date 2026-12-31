@@ -23,5 +23,7 @@ class SectorMapViewerTest {
         val id = requireNotNull(FieldId.parse("field-1"))
         assertEquals("campos/field-1/mapa", AgroDestination.FieldMap.withFieldId(id))
         assertEquals("campos/{fieldId}/mapa", AgroDestination.FieldMap.route)
+        assertEquals("campos/field-1/sectores/nuevo", AgroDestination.NewFieldSector.withFieldId(id))
+        assertEquals("campos/{fieldId}/sectores/nuevo", AgroDestination.NewFieldSector.route)
     }
 }

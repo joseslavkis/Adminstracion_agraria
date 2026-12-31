@@ -63,6 +63,8 @@ import com.joseslavkis.agro.mobile.fields.FieldFormScreen
 import com.joseslavkis.agro.mobile.fields.FieldFormViewModel
 import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
+import com.joseslavkis.agro.mobile.fields.SectorEditorScreen
+import com.joseslavkis.agro.mobile.fields.SectorEditorViewModel
 import com.joseslavkis.agro.mobile.fields.SectorMapViewerScreen
 import com.joseslavkis.agro.mobile.fields.boundaryFromEncoded
 import com.joseslavkis.agro.mobile.fields.encodedVertices
@@ -96,6 +98,7 @@ enum class AgroDestination(
     EditFieldBoundary("campos/{$FIELD_ID_ARG}/editar/perimetro"),
     FieldBoundary("campos/{$FIELD_ID_ARG}/perimetro"),
     FieldMap("campos/{$FIELD_ID_ARG}/mapa"),
+    NewFieldSector("campos/{$FIELD_ID_ARG}/sectores/nuevo"),
     Rainfall("lluvias"),
     FieldRainfall("campos/{$FIELD_ID_ARG}/lluvias"),
     RainfallForm("lluvias/nuevo?$FIELD_ID_ARG={$FIELD_ID_ARG}"),
@@ -505,6 +508,12 @@ private fun NavGraphBuilder.fieldDestinations(
                     onOpenMap = {
                         navigator.navigate(AgroDestination.FieldDetail, AgroDestination.FieldMap.withFieldId(fieldId))
                     },
+                    onAddSector = {
+                        navigator.navigate(
+                            AgroDestination.FieldDetail,
+                            AgroDestination.NewFieldSector.withFieldId(fieldId),
+                        )
+                    },
                 )
             }
         }
@@ -527,6 +536,30 @@ private fun NavGraphBuilder.fieldDestinations(
                             AgroDestination.FieldBoundary.withFieldId(fieldId),
                         )
                     },
+                )
+            }
+        }
+    }
+    composable(
+        AgroDestination.NewFieldSector.route,
+        arguments = listOf(navArgument(FIELD_ID_ARG) { type = NavType.StringType }),
+    ) { entry ->
+        val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
+        if (fieldId == null) {
+            LaunchedEffect(Unit) { navigator.back(AgroDestination.NewFieldSector) }
+        } else {
+            AgroDestinationPage(AgroDestination.NewFieldSector) {
+                SectorEditorScreen(
+                    viewModel {
+                        SectorEditorViewModel(
+                            repository,
+                            sectorRepository,
+                            fieldId,
+                            savedStateHandle = createSavedStateHandle(),
+                        )
+                    },
+                    onExit = { navigator.back(AgroDestination.NewFieldSector) },
+                    onSaved = { navigator.back(AgroDestination.NewFieldSector) },
                 )
             }
         }
