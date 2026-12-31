@@ -71,6 +71,7 @@ fun FieldDetailScreen(
     onOpenRainfall: (() -> Unit)? = null,
     onOpenMap: () -> Unit = {},
     onAddSector: () -> Unit = {},
+    onEditSectorMap: (FieldSector) -> Unit = {},
     onSplitSector: (FieldSector) -> Unit = {},
     onSplitSurface: () -> Unit = {},
     onEditSharedBoundary: (FieldSector) -> Unit = {},
@@ -145,6 +146,10 @@ fun FieldDetailScreen(
                 },
                 onConfirm = { classification, name ->
                     viewModel.updateSector(sector.id, classification, name)
+                },
+                onEditMap = {
+                    editingSector = null
+                    onEditSectorMap(sector)
                 },
             )
         }
@@ -362,7 +367,7 @@ private fun DetailValue(
     }
 }
 
-@Suppress("LongParameterList") // Dialog edits classification and optional name for one selected sector.
+@Suppress("LongParameterList", "LongMethod") // Quick edits and an entry into geometry editing.
 @Composable
 private fun SectorEditDialog(
     sector: FieldSector,
@@ -371,10 +376,12 @@ private fun SectorEditDialog(
     failed: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (SectorClassification, String) -> Unit,
+    onEditMap: () -> Unit,
 ) {
     val allowed = remember(fieldClassification) { allowedSectorClassifications(fieldClassification) }
     var classification by remember(sector.id) { mutableStateOf(sector.classification) }
     var name by remember(sector.id) { mutableStateOf(sector.name?.value.orEmpty()) }
+    val unchanged = classification == sector.classification && name == sector.name?.value.orEmpty()
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
         title = { Text(stringResource(R.string.sector_edit_title)) },
@@ -383,6 +390,12 @@ private fun SectorEditDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
             ) {
+                AgroTonalButton(
+                    text = stringResource(R.string.sector_edit_map),
+                    onClick = onEditMap,
+                    icon = AgroIcons.Map,
+                    enabled = !saving && unchanged,
+                )
                 allowed.forEach { option ->
                     ClassificationOption(
                         classification = option,

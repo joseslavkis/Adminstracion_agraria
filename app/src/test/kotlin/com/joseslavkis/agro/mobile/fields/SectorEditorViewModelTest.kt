@@ -117,6 +117,107 @@ class SectorEditorViewModelTest {
         }
 
     @Test
+    @Suppress("LongMethod") // One end-to-end draft, reopen and save scenario.
+    fun editsExistingSectorInPlaceAndPreservesOtherRings() =
+        runTest(dispatcher) {
+            val hole =
+                listOf(
+                    GeoPoint(-37.818, -58.279),
+                    GeoPoint(-37.818, -58.278),
+                    GeoPoint(-37.817, -58.278),
+                    GeoPoint(-37.817, -58.279),
+                )
+            val geometry = requireNotNull(SectorGeometry.create(listOf(SectorPolygon(westPoints, listOf(hole)))))
+            val original = sector("existing", geometry)
+            val fields = FakeFieldRepository(listOf(field()))
+            val sectors = FakeSectorRepository(listOf(original))
+            val draft = SavedStateHandle()
+
+            fun open() =
+                SectorEditorViewModel(
+                    fields,
+                    sectors,
+                    fieldId(),
+                    savedStateHandle = draft,
+                    calculationDispatcher = dispatcher,
+                    sectorId = original.id,
+                )
+            val editor = open()
+            runCurrent()
+            assertEquals(westPoints, editor.uiState.value.vertices)
+            assertFalse(editor.uiState.value.drawing)
+            assertFalse(editor.uiState.value.isDirty)
+            assertTrue(editor.uiState.value.closedValid)
+            assertEquals(2, editor.uiState.value.editRingCount)
+            editor.selectRing(1)
+            assertEquals(hole, editor.uiState.value.vertices)
+            val point = GeoPoint(-37.8185, -58.279)
+            editor.startDrag(BoundaryHit.Vertex(0))
+            editor.updateDrag(point)
+            runCurrent()
+            editor.finishDrag(point)
+            runCurrent()
+            editor.selectRing(0)
+            editor.updateName("Lote ajustado")
+            assertTrue(editor.uiState.value.isDirty)
+            assertEquals(listOf(original), sectors.sectors(fieldId()).first())
+            val reopened = editor(fields, sectors, sectorId = original.id)
+            runCurrent()
+            assertFalse(reopened.uiState.value.isDirty)
+            assertEquals("", reopened.uiState.value.sectorName)
+            reopened.selectRing(1)
+            assertEquals(hole, reopened.uiState.value.vertices)
+
+            val restored = open()
+            runCurrent()
+            assertTrue(restored.uiState.value.canConfirm)
+            restored.save()
+            runCurrent()
+            val saved = sectors.sectors(fieldId()).first().single()
+            assertEquals(original.id, restored.uiState.value.savedSectorId)
+            assertEquals(original.id, saved.id)
+            assertEquals(original.fieldId, saved.fieldId)
+            assertEquals(original.createdAt, saved.createdAt)
+            assertEquals("Lote ajustado", saved.name?.value)
+            assertEquals(
+                westPoints,
+                saved.geometry.polygons
+                    .single()
+                    .shell,
+            )
+            assertEquals(
+                listOf(point) + hole.drop(1),
+                saved.geometry.polygons
+                    .single()
+                    .holes
+                    .single(),
+            )
+        }
+
+    @Test
+    fun refusesToRestoreAnEditOverAnExternallyChangedSector() =
+        runTest(dispatcher) {
+            val original = sector("existing", requireNotNull(SectorGeometry.create(listOf(SectorPolygon(westPoints)))))
+            val fields = FakeFieldRepository(listOf(field()))
+            val sectors = FakeSectorRepository(listOf(original))
+            val saved = SavedStateHandle()
+            val opened = editor(fields, sectors, saved, original.id)
+            runCurrent()
+            opened.updateName("Borrador")
+            val newer = original.copy(name = SectorName.parse("Actualización"))
+            sectors.replaceStored(listOf(newer))
+            runCurrent()
+            val restored = editor(fields, sectors, saved, original.id)
+            runCurrent()
+            assertEquals(SectorEditorLoadStatus.STALE, opened.uiState.value.loadStatus)
+            assertEquals(SectorEditorLoadStatus.STALE, restored.uiState.value.loadStatus)
+            assertFalse(restored.uiState.value.canConfirm)
+            restored.save()
+            runCurrent()
+            assertEquals(listOf(newer), sectors.sectors(fieldId()).first())
+        }
+
+    @Test
     fun reportsOutsidePerimeterOverlapAndOpenPathProblems() =
         runTest(dispatcher) {
             val field = field()
@@ -431,6 +532,7 @@ class SectorEditorViewModelTest {
         fields: FakeFieldRepository,
         sectors: FakeSectorRepository,
         saved: SavedStateHandle = SavedStateHandle(),
+        sectorId: SectorId? = null,
     ): SectorEditorViewModel =
         SectorEditorViewModel(
             fields,
@@ -438,6 +540,7 @@ class SectorEditorViewModelTest {
             fieldId(),
             savedStateHandle = saved,
             calculationDispatcher = dispatcher,
+            sectorId = sectorId,
         )
 
     private fun fieldId(): FieldId = requireNotNull(FieldId.parse("field-1"))

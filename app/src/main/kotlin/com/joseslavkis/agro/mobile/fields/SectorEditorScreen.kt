@@ -80,7 +80,7 @@ fun SectorEditorScreen(
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AgroScreenHeader(
-            title = stringResource(R.string.sector_editor_title),
+            title = stringResource(if (state.editing) R.string.sector_edit_title else R.string.sector_editor_title),
             onBack = requestExit,
             backLabel = stringResource(R.string.action_back),
             backEnabled = !state.saving,
@@ -89,9 +89,11 @@ fun SectorEditorScreen(
         EditorContent(state, viewModel)
     }
     if (showDiscard) {
+        val title = if (state.editing) R.string.sector_edit_discard_title else R.string.sector_editor_discard_title
+        val body = if (state.editing) R.string.sector_edit_discard_body else R.string.sector_editor_discard_body
         BoundaryConfirmationDialog(
-            title = stringResource(R.string.sector_editor_discard_title),
-            body = stringResource(R.string.sector_editor_discard_body),
+            title = stringResource(title),
+            body = stringResource(body),
             confirmLabel = stringResource(R.string.action_discard),
             dismissLabel = stringResource(R.string.action_keep_editing),
             onConfirm = {
@@ -140,6 +142,15 @@ private fun EditorContent(
                 AgroErrorState(
                     stringResource(R.string.fields_load_error),
                     stringResource(R.string.load_error_body),
+                )
+            }
+        }
+
+        SectorEditorLoadStatus.STALE -> {
+            EditorMessageBox {
+                AgroErrorState(
+                    stringResource(R.string.sector_edit_stale_title),
+                    stringResource(R.string.sector_edit_stale_body),
                 )
             }
         }
@@ -313,6 +324,13 @@ private fun EditorActions(
                     .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
         ) {
+            if (state.editRingCount > 1) {
+                AgroTonalButton(
+                    text = stringResource(R.string.sector_edit_next_ring, state.editRingIndex + 1, state.editRingCount),
+                    onClick = { viewModel.selectRing((state.editRingIndex + 1) % state.editRingCount) },
+                    enabled = !state.drawing && !state.saving && state.drag == null,
+                )
+            }
             if (state.drawing) DrawingActions(state, viewModel, map) else ClosedActions(state, viewModel)
             Text(
                 stringResource(R.string.boundary_disclaimer),
@@ -386,7 +404,11 @@ private fun ClosedActions(
         AgroPrimaryButton(
             text =
                 stringResource(
-                    if (state.exclusion != null) R.string.sector_exclusion_confirm else R.string.sector_editor_confirm,
+                    when {
+                        state.exclusion != null -> R.string.sector_exclusion_confirm
+                        state.editing -> R.string.sector_edit_save
+                        else -> R.string.sector_editor_confirm
+                    },
                 ),
             onClick = viewModel::save,
             enabled = state.canConfirm,
