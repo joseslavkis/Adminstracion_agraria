@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SectorDivisionTest {
     @Test
@@ -60,6 +61,29 @@ class SectorDivisionTest {
         assertEquals(original, source.polygons.single().shell)
         assertEquals(commonRefinement.areaSquareMeters, parts.sumOf { it.areaSquareMeters }, 1e-5)
         assertFalse(parts.first().overlapsAreaWith(parts.last()))
+    }
+
+    @Test
+    fun snapsNearbyObliqueEndpointsOnlyOnEphemeralRings() {
+        val a = GeoPoint(-34.1234567, -60.7654321)
+        val b = GeoPoint(-34.1111111, -60.1111111)
+        val c = GeoPoint(-34.2, -59.99)
+        val d = GeoPoint(-34.3, -60.7)
+        val ring = listOf(a, b, c, d)
+        val boundary = assertNotNull(FieldBoundary.create(ring))
+        val source = shape(ring)
+        val projected =
+            GeoPoint(
+                a.latitude + 0.5 * (b.latitude - a.latitude),
+                a.longitude + 0.5 * (b.longitude - a.longitude),
+            )
+        assertTrue(source.touchesBoundary(projected))
+        assertFalse(source.touchesBoundary(GeoPoint(projected.latitude + 1e-6, projected.longitude)))
+        val parts = assertNotNull(source.dividedBy(listOf(projected, c)))
+        assertEquals(2, parts.size)
+        assertTrue(parts.all { it.isWithin(boundary) })
+        assertFalse(parts.first().overlapsAreaWith(parts.last()))
+        assertEquals(ring, source.polygons.single().shell)
     }
 
     private fun shape(ring: List<GeoPoint>): SectorGeometry =
