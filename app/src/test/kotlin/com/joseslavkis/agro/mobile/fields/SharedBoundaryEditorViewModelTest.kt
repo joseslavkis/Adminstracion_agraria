@@ -200,7 +200,6 @@ class SharedBoundaryEditorViewModelTest {
                     clock,
                 )
             runCurrent()
-            editor.selectEdges(listOf(0))
             editor.insertMidpointOnSelectedEdge()
             runCurrent()
             val inserted = editor.uiState.value

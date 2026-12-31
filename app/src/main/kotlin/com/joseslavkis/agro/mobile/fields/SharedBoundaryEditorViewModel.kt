@@ -190,7 +190,15 @@ class SharedBoundaryEditorViewModel(
 
     fun insertMidpointOnSelectedEdge() {
         val current = _uiState.value
-        val edge = current.selectedEdges.singleOrNull()?.takeIf { canEdit(current) && !current.saving }
+        val ready = canEdit(current) && !current.saving && current.vertices.size >= 2
+        val edge =
+            if (ready) {
+                current.selectedEdges.singleOrNull()?.takeIf {
+                    current.topology.isValidSegment(it, current.vertices.size)
+                } ?: longestEdge(current.vertices)
+            } else {
+                null
+            }
         val endpoints = edge?.let { current.topology.segmentEndpoints(current.vertices, it) }
         val midpoint =
             endpoints?.let { (start, end) ->
@@ -523,6 +531,17 @@ class SharedBoundaryEditorViewModel(
                     clock.instant(),
                 )
             }
+        }
+    }
+
+    private fun longestEdge(vertices: List<GeoPoint>): Int? {
+        val count = BoundaryTopology.OPEN.segmentCount(vertices.size)
+        if (count == 0) return null
+        return (0 until count).maxByOrNull { edge ->
+            val (start, end) = BoundaryTopology.OPEN.segmentEndpoints(vertices, edge) ?: return@maxByOrNull 0.0
+            val dx = end.longitude - start.longitude
+            val dy = end.latitude - start.latitude
+            dx * dx + dy * dy
         }
     }
 
