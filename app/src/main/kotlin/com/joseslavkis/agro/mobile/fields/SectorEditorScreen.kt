@@ -519,16 +519,18 @@ internal fun ClassificationOption(
 }
 
 @Composable
-private fun draftProblemText(problem: SectorDraftProblem): String =
-    stringResource(
-        when (problem) {
-            SectorDraftProblem.INVALID_GEOMETRY -> R.string.sector_problem_invalid
-            SectorDraftProblem.OUTSIDE_PERIMETER -> R.string.sector_problem_outside
-            SectorDraftProblem.OVERLAP -> R.string.sector_problem_overlap
-            SectorDraftProblem.MISSING_PERIMETER -> R.string.sector_problem_missing_perimeter
-            SectorDraftProblem.INCOMPATIBLE_CLASSIFICATION -> R.string.sector_problem_incompatible
-        },
-    )
+private fun draftProblemText(problem: SectorDraftProblem): String = stringResource(draftProblemRes(problem))
+
+internal fun draftProblemRes(problem: SectorDraftProblem): Int =
+    when (problem) {
+        SectorDraftProblem.INVALID_GEOMETRY -> R.string.sector_problem_invalid
+        SectorDraftProblem.OUTSIDE_PERIMETER -> R.string.sector_problem_outside
+        SectorDraftProblem.OVERLAP -> R.string.sector_problem_overlap
+        SectorDraftProblem.MISSING_PERIMETER -> R.string.sector_problem_missing_perimeter
+        SectorDraftProblem.INCOMPATIBLE_CLASSIFICATION -> R.string.sector_problem_incompatible
+        SectorDraftProblem.LIVESTOCK_HEAD_REMAINING -> R.string.sector_problem_livestock_head_remaining
+        SectorDraftProblem.LIVESTOCK_HISTORY -> R.string.sector_problem_livestock_history
+    }
 
 private fun cameraForBoundary(boundary: FieldBoundary): BoundaryEditorCamera =
     BoundaryEditorCamera(
