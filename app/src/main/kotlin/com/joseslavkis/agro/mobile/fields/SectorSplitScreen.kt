@@ -455,7 +455,7 @@ private fun SectorSplitUiState.mapState(): BoundaryEditorUiState =
         validating = validating,
         validationFailed = problem != null,
         canUndo = false,
-        fitRevision = 0,
+        fitRevision = if (fieldBoundary != null) 1 else 0,
         notice = notice,
     )
 

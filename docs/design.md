@@ -284,3 +284,8 @@ descubrimiento a través de reinicios y releases, sin afectar otros campos. Guar
 inelegible automáticamente aunque la delimitación sea parcial; si luego se eliminan todos los sectores vuelve a ser
 elegible salvo que exista un descarte permanente previo. El aviso pertenece al contenido del campo, no al slot global,
 y la acción permanente `Dibujar sector` sigue disponible tras descartarlo.
+
+Los editores de sectores reencuadran el perímetro del campo después de que el estilo del mapa termina de cargar,
+evitando abrir con un zoom fijo donde el perímetro quede fuera de pantalla. En la edición de frontera compartida,
+con un segmento seleccionado se ofrece `Agregar vértice` para insertar un punto medio incluso cuando el segmento es
+corto y el manejador por espaciado no aparece; el vértice insertado se puede arrastrar para mover la frontera.

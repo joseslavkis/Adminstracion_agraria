@@ -295,6 +295,10 @@ private fun sharedBoundaryStatusMessage(
             stringResource(R.string.boundary_points_max, FieldBoundary.MAX_VERTICES)
         }
 
+        state.notice == BoundaryNotice.AMBIGUOUS_TARGET -> {
+            stringResource(R.string.boundary_notice_ambiguous)
+        }
+
         state.drag != null -> {
             problem?.let { sharedBoundaryProblemText(it) } ?: stringResource(R.string.boundary_hint_dragging)
         }
@@ -351,6 +355,14 @@ private fun SharedBoundaryActions(
                     .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
         ) {
+            if (state.vertices.size >= 2 && state.vertices.size < FieldBoundary.MAX_VERTICES && !state.saving) {
+                AgroTonalButton(
+                    text = stringResource(R.string.shared_boundary_add_vertex),
+                    onClick = viewModel::insertMidpointOnSelectedEdge,
+                    enabled = !state.saving && state.drag == null,
+                    icon = AgroIcons.Add,
+                )
+            }
             if (state.changed) {
                 SharedBoundaryPreview(state, viewModel)
             }
@@ -416,7 +428,7 @@ private fun SharedBoundaryEditorUiState.mapState(): BoundaryEditorUiState =
         validating = validating,
         validationFailed = problem != null,
         canUndo = false,
-        fitRevision = 0,
+        fitRevision = if (fieldBoundary != null) 1 else 0,
         notice = notice,
     )
 

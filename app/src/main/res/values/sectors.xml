@@ -77,7 +77,7 @@
     <string name="sector_split_problem_division">La línea no divide la superficie en partes válidas. Ajustala o corregila.</string>
     <string name="sector_split_preview_title">Superficies resultantes</string>
     <string name="sector_split_piece">Parte %1$d · %2$s ha</string>
-    <string name="sector_split_piece_unmeasured">Parte %1$d</string>
+    <string name="sector_split_piece_unmeasured">Parte %1$d · menos de 0,0001 ha</string>
     <string name="sector_split_confirm">Confirmar división</string>
     <string name="sector_split_save_error">No se pudo guardar la división. Intentá de nuevo.</string>
     <string name="sector_split_discard_title">¿Descartar la división?</string>
@@ -114,4 +114,5 @@
     <string name="boundary_sector_conflict_body">Estos sectores quedarían fuera del nuevo límite:</string>
     <string name="boundary_sector_conflict_advice">Reorganizá, reclasificá o eliminá esos sectores antes de guardar el perímetro.</string>
     <string name="boundary_sector_conflict_notice">No se puede guardar el perímetro: hay sectores incompatibles.</string>
+    <string name="shared_boundary_add_vertex">Agregar vértice</string>
 </resources>

@@ -348,7 +348,8 @@ internal fun FieldBoundaryMap(
         if (style == null) return@LaunchedEffect
         val activeMap = map ?: return@LaunchedEffect
         if (state.fitRevision > lastFitRevision && state.fitRevision > 0) {
-            fitBoundaryCamera(activeMap, state.vertices, reduceMotion)
+            val vertices = currentFieldContext.value?.boundary?.vertices ?: state.vertices
+            fitBoundaryCamera(activeMap, vertices, reduceMotion)
             lastFitRevision = state.fitRevision
         }
     }

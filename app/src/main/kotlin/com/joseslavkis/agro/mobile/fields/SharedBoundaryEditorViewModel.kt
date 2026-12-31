@@ -188,6 +188,44 @@ class SharedBoundaryEditorViewModel(
         _uiState.value = current.copy(drag = null, dragProblem = null)
     }
 
+    fun insertMidpointOnSelectedEdge() {
+        val current = _uiState.value
+        val ready = canEdit(current) && !current.saving && current.vertices.size >= 2
+        val edge =
+            if (ready) {
+                current.selectedEdges.singleOrNull()?.takeIf {
+                    current.topology.isValidSegment(it, current.vertices.size)
+                } ?: longestEdge(current.vertices)
+            } else {
+                null
+            }
+        val endpoints = edge?.let { current.topology.segmentEndpoints(current.vertices, it) }
+        val midpoint =
+            endpoints?.let { (start, end) ->
+                GeoPoint((start.latitude + end.latitude) / 2.0, (start.longitude + end.longitude) / 2.0)
+            }
+        val moved =
+            if (edge == null || midpoint == null) {
+                null
+            } else {
+                moveBoundaryPoint(current.vertices, BoundaryHit.Midpoint(edge), midpoint, current.topology)
+            }
+        if (edge == null || moved == null) return
+        _uiState.value =
+            current.copy(
+                vertices = moved,
+                selectedVertex = edge + 1,
+                selectedEdges = emptyList(),
+                openPathValid = null,
+                validating = false,
+                problem = null,
+                preview = null,
+                notice = null,
+                saveFailed = false,
+            )
+        scheduleValidation(moved)
+    }
+
     fun resetEdit() {
         val current = _uiState.value
         if (!canEdit(current) || !current.changed || current.saving) return
@@ -493,6 +531,17 @@ class SharedBoundaryEditorViewModel(
                     clock.instant(),
                 )
             }
+        }
+    }
+
+    private fun longestEdge(vertices: List<GeoPoint>): Int? {
+        val count = BoundaryTopology.OPEN.segmentCount(vertices.size)
+        if (count == 0) return null
+        return (0 until count).maxByOrNull { edge ->
+            val (start, end) = BoundaryTopology.OPEN.segmentEndpoints(vertices, edge) ?: return@maxByOrNull 0.0
+            val dx = end.longitude - start.longitude
+            val dy = end.latitude - start.latitude
+            dx * dx + dy * dy
         }
     }
 
