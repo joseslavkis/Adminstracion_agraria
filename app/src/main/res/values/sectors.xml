@@ -30,4 +30,26 @@
     <string name="sector_viewer_center">Centrar el campo</string>
     <string name="sector_viewer_edit_boundary">Editar perímetro</string>
     <string name="sector_viewer_no_boundary">Este campo todavía no tiene perímetro para mostrar en el mapa.</string>
+    <string name="field_sector_add">Dibujar sector</string>
+    <string name="sector_editor_title">Dibujar sector</string>
+    <string name="sector_editor_add_point">Agregar punto</string>
+    <string name="sector_editor_close">Cerrar sector</string>
+    <string name="sector_editor_undo">Deshacer</string>
+    <string name="sector_editor_delete_vertex">Eliminar vértice</string>
+    <string name="sector_editor_classification_title">Clasificación</string>
+    <string name="sector_editor_name_label">Nombre (opcional)</string>
+    <string name="sector_editor_area">Superficie: %1$s ha</string>
+    <string name="sector_editor_validating">Validando geometría…</string>
+    <string name="sector_editor_hint_draw">Movés el mapa, agregás puntos con la mira y cerrás cuando el contorno sea válido.</string>
+    <string name="sector_editor_confirm">Guardar sector</string>
+    <string name="sector_editor_save_error">No se pudo guardar el sector. Intentá de nuevo.</string>
+    <string name="sector_editor_discard_title">¿Descartar el sector?</string>
+    <string name="sector_editor_discard_body">Si salís ahora, se perderán los puntos y la clasificación de este borrador.</string>
+    <string name="sector_editor_no_perimeter">Delimitá el campo para poder dibujar sus sectores.</string>
+    <string name="sector_editor_no_perimeter_body">Volvé al detalle y delimitá el campo primero.</string>
+    <string name="sector_problem_invalid">El contorno se cruza o no forma una superficie válida.</string>
+    <string name="sector_problem_outside">El sector debe quedar dentro del perímetro del campo.</string>
+    <string name="sector_problem_overlap">El sector se superpone con uno existente.</string>
+    <string name="sector_problem_missing_perimeter">Falta el perímetro del campo.</string>
+    <string name="sector_problem_incompatible">La clasificación no es compatible con el campo.</string>
 </resources>
