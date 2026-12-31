@@ -57,6 +57,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.displayText
+import com.joseslavkis.agro.mobile.livestock.LivestockFieldNotice
 import com.joseslavkis.agro.mobile.livestock.archive.ArchivedSectorsScreen
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 
@@ -77,10 +78,13 @@ fun FieldDetailScreen(
     onSplitSector: (FieldSector) -> Unit = {},
     onSplitSurface: () -> Unit = {},
     onEditSharedBoundary: (FieldSector) -> Unit = {},
+    onRegisterLivestock: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val sectorNotice by viewModel.sectorNotice.collectAsStateWithLifecycle()
+    val livestockNotice by viewModel.livestockNotice.collectAsStateWithLifecycle()
+    val livestockNoticeDismissError by viewModel.livestockNoticeDismissError.collectAsStateWithLifecycle()
     val adminStatus by viewModel.sectorAdminStatus.collectAsStateWithLifecycle()
     val archivedSectors by viewModel.archivedSectors.collectAsStateWithLifecycle()
     var editingSector by remember { mutableStateOf<FieldSector?>(null) }
@@ -149,6 +153,11 @@ fun FieldDetailScreen(
             sectorNotice = sectorNotice,
             onPostponeSectorNotice = viewModel::postponeSectorNotice,
             onDismissSectorNotice = viewModel::dismissSectorNotice,
+            livestockNotice = livestockNotice,
+            livestockNoticeDismissError = livestockNoticeDismissError,
+            onRegisterLivestock = onRegisterLivestock,
+            onPostponeLivestockNotice = viewModel::postponeLivestockNotice,
+            onDismissLivestockNotice = viewModel::dismissLivestockNotice,
             archivedSectors = archivedSectors,
             onOpenArchivedSectors = { showArchivedSectors = true },
         )
@@ -250,6 +259,11 @@ private fun FieldDetailContent(
     sectorNotice: FieldSectorNoticeState,
     onPostponeSectorNotice: () -> Unit,
     onDismissSectorNotice: () -> Unit,
+    livestockNotice: LivestockFieldNotice?,
+    livestockNoticeDismissError: Boolean,
+    onRegisterLivestock: (() -> Unit)?,
+    onPostponeLivestockNotice: () -> Unit,
+    onDismissLivestockNotice: () -> Unit,
     archivedSectors: List<FieldSector>,
     onOpenArchivedSectors: () -> Unit,
 ) {
@@ -299,19 +313,23 @@ private fun FieldDetailContent(
                     classificationLabel(item.classification),
                 )
             }
-            sectorNotice.notice?.let { notice ->
-                FieldSectorNoticeCard(
-                    notice = notice,
-                    dismissFailed = sectorNotice.dismissFailed,
-                    actions =
-                        FieldSectorNoticeActions(
-                            onDelimitSectors = onAddSector,
-                            onPostpone = onPostponeSectorNotice,
-                            onDismiss = onDismissSectorNotice,
-                            onEditBoundary = onEditBoundary,
-                        ),
-                )
-            }
+            FieldInlineNoticeSlot(
+                sectorNotice = sectorNotice,
+                sectorActions =
+                    FieldSectorNoticeActions(
+                        onDelimitSectors = onAddSector,
+                        onPostpone = onPostponeSectorNotice,
+                        onDismiss = onDismissSectorNotice,
+                        onEditBoundary = onEditBoundary,
+                    ),
+                livestockNotice = livestockNotice,
+                livestockDismissError = livestockNoticeDismissError,
+                onLivestockPrimary = { notice ->
+                    startLivestockRegistration(notice, onRegisterLivestock, onAddSector)
+                },
+                onLivestockLater = onPostponeLivestockNotice,
+                onLivestockDismissForever = onDismissLivestockNotice,
+            )
             FieldSectorMapSection(item, selection, mapViewport, onMapTap, onOpenMap)
             if (item.boundary != null) {
                 SectorDistributionSection(
