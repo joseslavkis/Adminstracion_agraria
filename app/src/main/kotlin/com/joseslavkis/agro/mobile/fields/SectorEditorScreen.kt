@@ -206,6 +206,7 @@ private fun ReadyEditor(
                 onImageryError = { imageryFailed = true },
                 modifier = Modifier.fillMaxSize(),
                 fieldContext = context,
+                sectorDraft = true,
             )
             if (state.drawing) CrosshairOverlay(Modifier.align(Alignment.Center).fillMaxSize())
             Column(
