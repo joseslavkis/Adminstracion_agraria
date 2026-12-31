@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Clock
+import java.time.Instant
 
 enum class SectorEditorLoadStatus { LOADING, READY, NOT_FOUND, NO_PERIMETER, ERROR }
 
@@ -49,6 +50,7 @@ data class SectorEditorUiState(
     val validating: Boolean = false,
     val closedValid: Boolean = false,
     val problem: SectorDraftProblem? = null,
+    val exclusion: SectorExclusionPlan? = null,
     val estimatedArea: Hectares? = null,
     val canUndo: Boolean = false,
     val fitRevision: Int = 0,
@@ -141,6 +143,7 @@ class SectorEditorViewModel(
                 closedValid = false,
                 validating = false,
                 problem = null,
+                exclusion = null,
                 estimatedArea = null,
                 canUndo = true,
                 notice = null,
@@ -162,6 +165,7 @@ class SectorEditorViewModel(
                 closedValid = false,
                 validating = true,
                 problem = null,
+                exclusion = null,
                 estimatedArea = null,
                 canUndo = true,
                 notice = null,
@@ -188,6 +192,7 @@ class SectorEditorViewModel(
                 closedValid = false,
                 validating = false,
                 problem = null,
+                exclusion = null,
                 estimatedArea = null,
                 canUndo = undoStack.isNotEmpty(),
                 notice = null,
@@ -243,6 +248,7 @@ class SectorEditorViewModel(
                 closedValid = false,
                 validating = false,
                 problem = null,
+                exclusion = null,
                 estimatedArea = null,
                 canUndo = true,
                 notice = null,
@@ -313,6 +319,7 @@ class SectorEditorViewModel(
                 closedValid = false,
                 validating = false,
                 problem = null,
+                exclusion = null,
                 estimatedArea = null,
                 canUndo = true,
                 notice = null,
@@ -369,11 +376,16 @@ class SectorEditorViewModel(
                 createdAt = now,
                 modifiedAt = now,
             )
+        val replacement = current.exclusion?.let { exclusionReplacement(it, sector, now) }
         _uiState.value = current.copy(saving = true, saveFailed = false)
         viewModelScope.launch {
             val result =
                 try {
-                    sectorRepository.create(fieldId, sector)
+                    if (replacement != null) {
+                        sectorRepository.replace(fieldId, replacement.first, replacement.second)
+                    } else {
+                        sectorRepository.create(fieldId, sector)
+                    }
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (_: Exception) {
@@ -395,6 +407,17 @@ class SectorEditorViewModel(
                 }
             }
         }
+    }
+
+    private fun exclusionReplacement(
+        exclusion: SectorExclusionPlan,
+        sector: FieldSector,
+        at: Instant,
+    ): Pair<List<FieldSector>, List<FieldSector>> {
+        val affected = exclusion.affected
+        val remainder = affected.edited(affected.classification, affected.name, exclusion.remainder, at)
+        val expected = existingSectors
+        return expected to expected.map { if (it.id == affected.id) remainder else it } + sector
     }
 
     private fun observeRepository() {
@@ -429,6 +452,7 @@ class SectorEditorViewModel(
                         contextSectors = emptyList(),
                         allowedClassifications = emptyList(),
                         validating = false,
+                        exclusion = null,
                         drag = null,
                         dragProblem = null,
                     )
@@ -443,6 +467,7 @@ class SectorEditorViewModel(
                         contextSectors = emptyList(),
                         allowedClassifications = emptyList(),
                         validating = false,
+                        exclusion = null,
                         drag = null,
                         dragProblem = null,
                     )
@@ -546,6 +571,7 @@ class SectorEditorViewModel(
                     openPathValid = null,
                     closedValid = false,
                     problem = null,
+                    exclusion = null,
                     estimatedArea = null,
                     dragProblem = null,
                 )
@@ -572,6 +598,7 @@ class SectorEditorViewModel(
                             openPathValid = if (drawing) result.valid else null,
                             closedValid = if (drawing) false else result.valid,
                             problem = result.problem,
+                            exclusion = if (drawing) null else result.exclusion,
                             estimatedArea = if (drawing) null else result.area,
                         )
                 }

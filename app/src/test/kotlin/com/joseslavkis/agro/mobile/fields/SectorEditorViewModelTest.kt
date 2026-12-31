@@ -13,6 +13,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorName
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -343,6 +344,87 @@ class SectorEditorViewModelTest {
                 listOf(SectorClassification.LIVESTOCK, SectorClassification.NON_PRODUCTIVE),
                 editor.uiState.value.allowedClassifications,
             )
+        }
+
+    @Test
+    fun offersExclusionPreviewInsideExistingSectorAndReassignsAtomically() =
+        runTest(dispatcher) {
+            val field = field()
+            val existing =
+                sector("existing", requireNotNull(SectorGeometry.create(listOf(SectorPolygon(westPoints))))).copy(
+                    name = requireNotNull(SectorName.parse("Potrero Oeste")),
+                )
+            val sectors = FakeSectorRepository(listOf(existing))
+            val editor = editor(FakeFieldRepository(listOf(field)), sectors)
+            runCurrent()
+            val draftPoints =
+                listOf(
+                    GeoPoint(-37.82, -58.28),
+                    GeoPoint(-37.82, -58.2775),
+                    GeoPoint(-37.815, -58.2775),
+                    GeoPoint(-37.815, -58.28),
+                )
+            draftPoints.forEach(editor::addVertex)
+            runCurrent()
+            editor.closeShape()
+            runCurrent()
+            val closed = editor.uiState.value
+            assertNull(closed.problem)
+            assertTrue(closed.closedValid)
+            val plan = assertNotNull(closed.exclusion)
+            assertEquals(existing.id, plan.affected.id)
+            assertTrue(
+                assertNotNull(plan.remainingArea).squareMeters < assertNotNull(plan.affectedArea).squareMeters,
+            )
+            assertEquals(plan.newArea, closed.estimatedArea)
+            assertFalse(closed.canConfirm)
+            editor.selectClassification(SectorClassification.NON_PRODUCTIVE)
+            assertTrue(editor.uiState.value.canConfirm)
+            editor.save()
+            runCurrent()
+            val saved = editor.uiState.value
+            val savedId = assertNotNull(saved.savedSectorId)
+            assertFalse(saved.saveFailed)
+            val stored = sectors.sectors(field.id).first()
+            assertEquals(2, stored.size)
+            val remained = stored.single { it.id == existing.id }
+            assertEquals(existing.createdAt, remained.createdAt)
+            assertEquals(existing.name, remained.name)
+            assertEquals(SectorClassification.AGRICULTURAL, remained.classification)
+            assertEquals(plan.remainder, remained.geometry)
+            val created = stored.single { it.id == savedId }
+            assertEquals(SectorClassification.NON_PRODUCTIVE, created.classification)
+            assertEquals(
+                draftPoints,
+                created.geometry.polygons
+                    .single()
+                    .shell,
+            )
+        }
+
+    @Test
+    fun partialOverlapStaysRejectedWithoutExclusionPlan() =
+        runTest(dispatcher) {
+            val existing = sector("existing", requireNotNull(SectorGeometry.create(listOf(SectorPolygon(westPoints)))))
+            val editor =
+                editor(
+                    FakeFieldRepository(listOf(field())),
+                    FakeSectorRepository(listOf(existing)),
+                )
+            runCurrent()
+            listOf(
+                GeoPoint(-37.82, -58.278),
+                GeoPoint(-37.82, -58.272),
+                GeoPoint(-37.815, -58.272),
+                GeoPoint(-37.815, -58.278),
+            ).forEach(editor::addVertex)
+            runCurrent()
+            editor.closeShape()
+            runCurrent()
+            val state = editor.uiState.value
+            assertEquals(SectorDraftProblem.OVERLAP, state.problem)
+            assertNull(state.exclusion)
+            assertFalse(state.closedValid)
         }
 
     private fun editor(
