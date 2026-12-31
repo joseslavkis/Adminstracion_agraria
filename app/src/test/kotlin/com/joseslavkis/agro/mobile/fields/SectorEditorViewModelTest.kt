@@ -15,6 +15,9 @@ import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorName
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -114,6 +117,107 @@ class SectorEditorViewModelTest {
             assertFalse(closed.canConfirm)
             editor.selectClassification(SectorClassification.AGRICULTURAL)
             assertTrue(editor.uiState.value.canConfirm)
+        }
+
+    @Test
+    @Suppress("LongMethod") // One end-to-end draft, reopen and save scenario.
+    fun editsExistingSectorInPlaceAndPreservesOtherRings() =
+        runTest(dispatcher) {
+            val hole =
+                listOf(
+                    GeoPoint(-37.818, -58.279),
+                    GeoPoint(-37.818, -58.278),
+                    GeoPoint(-37.817, -58.278),
+                    GeoPoint(-37.817, -58.279),
+                )
+            val geometry = requireNotNull(SectorGeometry.create(listOf(SectorPolygon(westPoints, listOf(hole)))))
+            val original = sector("existing", geometry)
+            val fields = FakeFieldRepository(listOf(field()))
+            val sectors = FakeSectorRepository(listOf(original))
+            val draft = SavedStateHandle()
+
+            fun open() =
+                SectorEditorViewModel(
+                    fields,
+                    sectors,
+                    fieldId(),
+                    savedStateHandle = draft,
+                    calculationDispatcher = dispatcher,
+                    sectorId = original.id,
+                )
+            val editor = open()
+            runCurrent()
+            assertEquals(westPoints, editor.uiState.value.vertices)
+            assertFalse(editor.uiState.value.drawing)
+            assertFalse(editor.uiState.value.isDirty)
+            assertTrue(editor.uiState.value.closedValid)
+            assertEquals(2, editor.uiState.value.editRingCount)
+            editor.selectRing(1)
+            assertEquals(hole, editor.uiState.value.vertices)
+            val point = GeoPoint(-37.8185, -58.279)
+            editor.startDrag(BoundaryHit.Vertex(0))
+            editor.updateDrag(point)
+            runCurrent()
+            editor.finishDrag(point)
+            runCurrent()
+            editor.selectRing(0)
+            editor.updateName("Lote ajustado")
+            assertTrue(editor.uiState.value.isDirty)
+            assertEquals(listOf(original), sectors.sectors(fieldId()).first())
+            val reopened = editor(fields, sectors, sectorId = original.id)
+            runCurrent()
+            assertFalse(reopened.uiState.value.isDirty)
+            assertEquals("", reopened.uiState.value.sectorName)
+            reopened.selectRing(1)
+            assertEquals(hole, reopened.uiState.value.vertices)
+
+            val restored = open()
+            runCurrent()
+            assertTrue(restored.uiState.value.canConfirm)
+            restored.save()
+            runCurrent()
+            val saved = sectors.sectors(fieldId()).first().single()
+            assertEquals(original.id, restored.uiState.value.savedSectorId)
+            assertEquals(original.id, saved.id)
+            assertEquals(original.fieldId, saved.fieldId)
+            assertEquals(original.createdAt, saved.createdAt)
+            assertEquals("Lote ajustado", saved.name?.value)
+            assertEquals(
+                westPoints,
+                saved.geometry.polygons
+                    .single()
+                    .shell,
+            )
+            assertEquals(
+                listOf(point) + hole.drop(1),
+                saved.geometry.polygons
+                    .single()
+                    .holes
+                    .single(),
+            )
+        }
+
+    @Test
+    fun refusesToRestoreAnEditOverAnExternallyChangedSector() =
+        runTest(dispatcher) {
+            val original = sector("existing", requireNotNull(SectorGeometry.create(listOf(SectorPolygon(westPoints)))))
+            val fields = FakeFieldRepository(listOf(field()))
+            val sectors = FakeSectorRepository(listOf(original))
+            val saved = SavedStateHandle()
+            val opened = editor(fields, sectors, saved, original.id)
+            runCurrent()
+            opened.updateName("Borrador")
+            val newer = original.copy(name = SectorName.parse("Actualización"))
+            sectors.replaceStored(listOf(newer))
+            runCurrent()
+            val restored = editor(fields, sectors, saved, original.id)
+            runCurrent()
+            assertEquals(SectorEditorLoadStatus.STALE, opened.uiState.value.loadStatus)
+            assertEquals(SectorEditorLoadStatus.STALE, restored.uiState.value.loadStatus)
+            assertFalse(restored.uiState.value.canConfirm)
+            restored.save()
+            runCurrent()
+            assertEquals(listOf(newer), sectors.sectors(fieldId()).first())
         }
 
     @Test
@@ -427,10 +531,59 @@ class SectorEditorViewModelTest {
             assertFalse(state.closedValid)
         }
 
+    @Test
+    fun failedSaveCannotRebaseDraftOntoNewerTarget() =
+        runTest(dispatcher) {
+            val original = sector("existing", requireNotNull(SectorGeometry.create(listOf(SectorPolygon(westPoints)))))
+            val newer = original.copy(name = SectorName.parse("Newer name"))
+            val stored = FakeSectorRepository(listOf(original))
+            val releaseFailure = CompletableDeferred<Unit>()
+            val repository =
+                object : SectorRepository by stored {
+                    var calls = 0
+
+                    override suspend fun replace(
+                        fieldId: FieldId,
+                        expected: List<FieldSector>,
+                        proposed: List<FieldSector>,
+                    ): SectorSaveResult {
+                        if (++calls == 1) {
+                            releaseFailure.await()
+                            throw IOException("First attempt failed")
+                        }
+                        return stored.replace(fieldId, expected, proposed)
+                    }
+                }
+            val vm =
+                SectorEditorViewModel(
+                    FakeFieldRepository(listOf(field())),
+                    repository,
+                    fieldId(),
+                    calculationDispatcher = dispatcher,
+                    sectorId = original.id,
+                )
+            runCurrent()
+            vm.updateName("Old draft")
+            vm.save()
+            runCurrent()
+            assertTrue(vm.uiState.value.saving)
+            stored.replaceStored(listOf(newer))
+            runCurrent()
+            releaseFailure.complete(Unit)
+            runCurrent()
+            assertEquals(listOf(newer), stored.sectors(fieldId()).first())
+            vm.save()
+            runCurrent()
+            assertEquals(listOf(newer), stored.sectors(fieldId()).first())
+            assertEquals(1, repository.calls)
+            assertEquals(SectorEditorLoadStatus.STALE, vm.uiState.value.loadStatus)
+        }
+
     private fun editor(
         fields: FakeFieldRepository,
         sectors: FakeSectorRepository,
         saved: SavedStateHandle = SavedStateHandle(),
+        sectorId: SectorId? = null,
     ): SectorEditorViewModel =
         SectorEditorViewModel(
             fields,
@@ -438,6 +591,7 @@ class SectorEditorViewModelTest {
             fieldId(),
             savedStateHandle = saved,
             calculationDispatcher = dispatcher,
+            sectorId = sectorId,
         )
 
     private fun fieldId(): FieldId = requireNotNull(FieldId.parse("field-1"))

@@ -56,6 +56,12 @@
     <string name="sector_delete_button">Eliminar sector</string>
     <string name="sector_edit_title">Editar sector</string>
     <string name="sector_edit_save">Guardar cambios</string>
+    <string name="sector_edit_map">Editar en el mapa</string>
+    <string name="sector_edit_next_ring">Siguiente contorno (%1$d de %2$d)</string>
+    <string name="sector_edit_discard_title">¿Descartar los cambios?</string>
+    <string name="sector_edit_discard_body">El sector guardado quedará sin cambios.</string>
+    <string name="sector_edit_stale_title">El sector ya no está disponible para esta edición</string>
+    <string name="sector_edit_stale_body">Volvé al detalle y abrí el sector de nuevo si sigue disponible.</string>
     <string name="sector_delete_title">¿Eliminar el sector?</string>
     <string name="sector_delete_body">El sector «%1$s» se quitará del campo. Su superficie quedará sin clasificar.</string>
     <string name="sector_delete_confirm">Eliminar</string>

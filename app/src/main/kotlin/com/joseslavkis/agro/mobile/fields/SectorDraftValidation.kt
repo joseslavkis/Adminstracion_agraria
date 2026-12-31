@@ -45,38 +45,58 @@ internal fun validateSectorDraft(
     sectors: List<FieldSector>,
     vertices: List<GeoPoint>,
     closed: Boolean,
+    polygons: List<SectorPolygon>? = null,
 ): SectorDraftValidation {
     val boundary = field?.boundary
     return when {
-        boundary == null -> invalid(SectorDraftProblem.MISSING_PERIMETER)
-        !closed -> validateOpenPath(boundary, vertices)
-        vertices.size < MIN_SECTOR_VERTICES -> invalid(SectorDraftProblem.INVALID_GEOMETRY)
-        else -> validateClosed(boundary, sectors, vertices)
+        boundary == null -> {
+            invalid(SectorDraftProblem.MISSING_PERIMETER)
+        }
+
+        !closed -> {
+            validateOpenPath(boundary, vertices)
+        }
+
+        vertices.size < MIN_SECTOR_VERTICES -> {
+            invalid(SectorDraftProblem.INVALID_GEOMETRY)
+        }
+
+        else -> {
+            validateClosed(
+                boundary,
+                sectors,
+                polygons ?: listOf(SectorPolygon(vertices)),
+                allowExclusion = polygons == null,
+            )
+        }
     }
 }
 
 private fun validateClosed(
     boundary: FieldBoundary,
     sectors: List<FieldSector>,
-    vertices: List<GeoPoint>,
+    polygons: List<SectorPolygon>,
+    allowExclusion: Boolean,
 ): SectorDraftValidation {
-    val geometry = SectorGeometry.create(listOf(SectorPolygon(vertices)))
+    val geometry = SectorGeometry.create(polygons)
     return when {
         geometry == null -> invalid(SectorDraftProblem.INVALID_GEOMETRY)
         !geometry.isWithin(boundary) -> invalid(SectorDraftProblem.OUTSIDE_PERIMETER)
-        else -> closedValidation(sectors, geometry)
+        else -> closedValidation(sectors, geometry, allowExclusion)
     }
 }
 
 private fun closedValidation(
     sectors: List<FieldSector>,
     geometry: SectorGeometry,
+    allowExclusion: Boolean,
 ): SectorDraftValidation {
     val area = Hectares.fromSquareMeters(geometry.areaSquareMeters.roundToLong())
     val overlapping = sectors.filter { it.geometry.overlapsAreaWith(geometry) }
     return when {
         overlapping.isEmpty() -> SectorDraftValidation(valid = true, problem = null, area = area)
-        else -> exclusionValidation(geometry, overlapping, area) ?: invalid(SectorDraftProblem.OVERLAP)
+        allowExclusion -> exclusionValidation(geometry, overlapping, area) ?: invalid(SectorDraftProblem.OVERLAP)
+        else -> invalid(SectorDraftProblem.OVERLAP)
     }
 }
 

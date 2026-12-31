@@ -51,6 +51,11 @@ Durante el guardado, Atrás y Volver no permiten salir; si falla, el borrador vu
 reutiliza el formulario y conserva la identidad; el borrador y el identificador de la operación de alta se restauran
 ante recreación de la pantalla.
 
+En `Editar sector`, `Editar en el mapa` abre el editor con los contornos guardados y permite cambiar geometría,
+clasificación y nombre en un mismo guardado. En geometrías con varios contornos se puede recorrer y ajustar cada
+uno. Volver permite descartar el borrador sin modificar el sector; si el sector cambió en otra edición, se debe
+reabrir desde el detalle.
+
 `Inicio` presenta el resumen real en una tarjeta tipo libro mayor (establecimientos y superficie total) con acciones
 principales y secundarias con icono. `Mis campos` usa filas en tarjeta con sello iconográfico y chevron, y mantiene
 `Agregar campo` como acción fija inferior. Ante carga local, ambas pantallas muestran el placeholder (skeleton) solo

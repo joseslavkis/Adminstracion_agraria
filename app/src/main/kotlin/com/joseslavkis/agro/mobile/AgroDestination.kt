@@ -1,4 +1,4 @@
-@file:Suppress("ktlint:standard:function-naming") // Composable functions use PascalCase by convention.
+@file:Suppress("ktlint:standard:function-naming", "TooManyFunctions") // Keep route arguments and guards together.
 
 package com.joseslavkis.agro.mobile
 
@@ -109,6 +109,7 @@ enum class AgroDestination(
     FieldBoundary("campos/{$FIELD_ID_ARG}/perimetro"),
     FieldMap("campos/{$FIELD_ID_ARG}/mapa"),
     NewFieldSector("campos/{$FIELD_ID_ARG}/sectores/nuevo"),
+    EditFieldSector("campos/{$FIELD_ID_ARG}/sectores/{$SECTOR_ID_ARG}/editar"),
     SplitSector("campos/{$FIELD_ID_ARG}/sectores/{$SECTOR_ID_ARG}/dividir"),
     SplitSurface("campos/{$FIELD_ID_ARG}/superficie/dividir"),
     SharedBoundary("campos/{$FIELD_ID_ARG}/sectores/{$SECTOR_ID_ARG}/frontera"),
@@ -554,6 +555,12 @@ private fun NavGraphBuilder.fieldDestinations(
                             AgroDestination.NewFieldSector.withFieldId(fieldId),
                         )
                     },
+                    onEditSectorMap = { sector ->
+                        navigator.navigate(
+                            AgroDestination.FieldDetail,
+                            AgroDestination.EditFieldSector.withSectorId(fieldId, sector.id),
+                        )
+                    },
                     onSplitSector = { sector ->
                         navigator.navigate(
                             AgroDestination.FieldDetail,
@@ -598,30 +605,8 @@ private fun NavGraphBuilder.fieldDestinations(
             }
         }
     }
-    composable(
-        AgroDestination.NewFieldSector.route,
-        arguments = listOf(navArgument(FIELD_ID_ARG) { type = NavType.StringType }),
-    ) { entry ->
-        val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
-        if (fieldId == null) {
-            LaunchedEffect(Unit) { navigator.back(AgroDestination.NewFieldSector) }
-        } else {
-            AgroDestinationPage(AgroDestination.NewFieldSector) {
-                SectorEditorScreen(
-                    viewModel {
-                        SectorEditorViewModel(
-                            repository,
-                            sectorRepository,
-                            fieldId,
-                            savedStateHandle = createSavedStateHandle(),
-                        )
-                    },
-                    onExit = { navigator.back(AgroDestination.NewFieldSector) },
-                    onSaved = { navigator.back(AgroDestination.NewFieldSector) },
-                )
-            }
-        }
-    }
+    sectorEditorDestination(AgroDestination.NewFieldSector, navigator, repository, sectorRepository)
+    sectorEditorDestination(AgroDestination.EditFieldSector, navigator, repository, sectorRepository)
     composable(
         AgroDestination.SplitSector.route,
         arguments =
@@ -738,6 +723,42 @@ private fun NavGraphBuilder.fieldDestinations(
         }
     }
     fieldBoundaryDestination(repository, sectorRepository, navigator)
+}
+
+private fun NavGraphBuilder.sectorEditorDestination(
+    destination: AgroDestination,
+    navigator: AgroNavigator,
+    repository: FieldRepository,
+    sectorRepository: SectorRepository,
+) {
+    val editing = destination == AgroDestination.EditFieldSector
+    val arguments = listOf(navArgument(FIELD_ID_ARG) { type = NavType.StringType })
+    composable(
+        destination.route,
+        arguments = if (editing) arguments + navArgument(SECTOR_ID_ARG) { type = NavType.StringType } else arguments,
+    ) { entry ->
+        val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
+        val sectorId = entry.arguments?.getString(SECTOR_ID_ARG)?.let(SectorId::parse)
+        if (fieldId == null || (editing && sectorId == null)) {
+            LaunchedEffect(Unit) { navigator.back(destination) }
+        } else {
+            AgroDestinationPage(destination) {
+                SectorEditorScreen(
+                    viewModel {
+                        SectorEditorViewModel(
+                            repository,
+                            sectorRepository,
+                            fieldId,
+                            savedStateHandle = createSavedStateHandle(),
+                            sectorId = sectorId,
+                        )
+                    },
+                    onExit = { navigator.back(destination) },
+                    onSaved = { navigator.back(destination) },
+                )
+            }
+        }
+    }
 }
 
 private fun NavGraphBuilder.fieldBoundaryDestination(
