@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="livestock_welcome_title">Ganadería bovina</string>
+    <string name="livestock_welcome_body">Ahora podés registrar y seguir el ganado de tus campos.</string>
     <string name="livestock_welcome_capability_stock">Registrar las existencias de cada potrero.</string>
     <string name="livestock_welcome_capability_transfers">Trasladar ganado entre potreros y campos.</string>
     <string name="livestock_welcome_capability_categories">Cambiar categorías y registrar mortandad.</string>
