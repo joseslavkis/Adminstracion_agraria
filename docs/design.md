@@ -32,6 +32,8 @@ raíz `Inicio` nunca se elimina.
 
 ## Accesibilidad
 
+- En el mapa, el perímetro es blanco, la selección ámbar y el borrador de sector cian con un borde oscuro,
+  vértices visibles y relleno translúcido.
 - TalkBack: etiqueta, estado y rol en cada control; orden de foco lógico; ocultar elementos decorativos; anunciar errores de formulario.
 - Objetivos táctiles ≥48×48 dp; acciones primarias ≥56 dp de altura. Contraste WCAG AA: 4,5:1 texto normal y 3:1 texto grande/bordes.
 - Errores explicados con texto accionable, no solo color; validación anunciada; no perder trabajo sin confirmación. Atrás y subir respetan la tarea y el contexto previos.
