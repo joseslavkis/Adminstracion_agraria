@@ -79,6 +79,8 @@ fun FieldDetailScreen(
     onSplitSurface: () -> Unit = {},
     onEditSharedBoundary: (FieldSector) -> Unit = {},
     onRegisterLivestock: (() -> Unit)? = null,
+    onOpenLivestock: (() -> Unit)? = null,
+    onOpenSectorLivestock: ((FieldSector) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
@@ -150,6 +152,8 @@ fun FieldDetailScreen(
             onEdit,
             onEditBoundary,
             onOpenRainfall,
+            onOpenLivestock = onOpenLivestock,
+            onOpenSectorLivestock = onOpenSectorLivestock,
             sectorNotice = sectorNotice,
             onPostponeSectorNotice = viewModel::postponeSectorNotice,
             onDismissSectorNotice = viewModel::dismissSectorNotice,
@@ -256,6 +260,8 @@ private fun FieldDetailContent(
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
     onOpenRainfall: (() -> Unit)?,
+    onOpenLivestock: (() -> Unit)?,
+    onOpenSectorLivestock: ((FieldSector) -> Unit)?,
     sectorNotice: FieldSectorNoticeState,
     onPostponeSectorNotice: () -> Unit,
     onDismissSectorNotice: () -> Unit,
@@ -330,6 +336,14 @@ private fun FieldDetailContent(
                 onLivestockLater = onPostponeLivestockNotice,
                 onLivestockDismissForever = onDismissLivestockNotice,
             )
+            val supportsLivestock = item.classification != FieldClassification.AGRICULTURAL
+            if (supportsLivestock && onOpenLivestock != null) {
+                AgroTonalButton(
+                    text = stringResource(R.string.field_activity_livestock),
+                    onClick = onOpenLivestock,
+                    icon = AgroIcons.Sprout,
+                )
+            }
             FieldSectorMapSection(item, selection, mapViewport, onMapTap, onOpenMap)
             if (item.boundary != null) {
                 SectorDistributionSection(
@@ -342,6 +356,7 @@ private fun FieldDetailContent(
                     onSplitSurface = onSplitSurface,
                     onEditSharedBoundary = onEditSharedBoundary,
                     onArchiveSector = onArchiveSector,
+                    onOpenSectorLivestock = onOpenSectorLivestock.takeIf { supportsLivestock },
                 )
                 AgroTonalButton(
                     text = stringResource(R.string.field_sector_add),

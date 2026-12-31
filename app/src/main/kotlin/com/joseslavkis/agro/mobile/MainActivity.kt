@@ -71,6 +71,7 @@ class MainActivity : ComponentActivity() {
                     repository = container.fieldRepository,
                     sectorRepository = container.sectorRepository,
                     rainfallRepository = container.rainfallRepository,
+                    livestockRepository = container.livestockRepository,
                     createUpdates = container::createUpdatesViewModel,
                     noticeUi = noticeUi,
                     notificationOptIn = notificationOptIn,
