@@ -9,22 +9,36 @@ import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.fields.FakeFieldRepository
 import com.joseslavkis.agro.mobile.fields.FakeSectorRepository
 import com.joseslavkis.agro.mobile.fields.testField
+import com.joseslavkis.agro.mobile.livestock.operation.FakeLivestockRepository
+import com.joseslavkis.agro.mobile.livestock.operation.testFieldId
+import com.joseslavkis.agro.mobile.livestock.operation.testSector
 import com.joseslavkis.agro.mobile.rainfall.EmptyRainfallRepository
 import com.joseslavkis.agro.mobile.updates.UpdateNotice
 import com.joseslavkis.agro.mobile.updates.UpdateNoticeUi
 import com.joseslavkis.agro.mobile.updates.testMetadata
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
@@ -316,12 +330,42 @@ private class PixelRegion(
 private val ContentStrip = PixelRegion(860..1070, 150..2280)
 private val FullScreen = PixelRegion(0 until VIEW_WIDTH, 0 until VIEW_HEIGHT)
 
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h914dp-420dpi")
+class LivestockNavigationTest {
+    @Test
+    fun livestockDrawerOpensTheSharedFormWithAnUnselectedFieldAndBackReturnsToTheSummary() {
+        val sector = testSector("sector-1", testFieldId("field-2"), SectorClassification.LIVESTOCK, "La Loma")
+        AppHarness(sectors = FakeSectorRepository(listOf(sector)), isolatedComposition = true).use { harness ->
+            harness.openDrawer()
+            harness.clickText("Ganadería")
+            harness.awaitNodeText("Registrar movimiento")
+            harness.clickText("Registrar movimiento")
+            harness.awaitNodeText("Incorporación")
+            harness.clickText("Incorporación")
+            harness.awaitNodeText("Elegí un campo")
+            harness.pressBack()
+            harness.awaitNodeText("Registrar movimiento")
+        }
+    }
+}
+
 /** Draws the whole activity content into a bitmap with a magenta backdrop for transparency. */
 private class AppHarness(
     notice: UpdateNotice? = null,
     acknowledgeDiscovery: Boolean = true,
-) {
-    private val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+    sectors: FakeSectorRepository = FakeSectorRepository(),
+    isolatedComposition: Boolean = false,
+) : AutoCloseable {
+    private val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    private val activity = controller.get()
+    private val frameClock = BroadcastFrameClock().takeIf { isolatedComposition }
+    private val recomposer = frameClock?.let { Recomposer(Dispatchers.Main.immediate + it) }
+    private val scope = frameClock?.let { CoroutineScope(Dispatchers.Main.immediate + it + SupervisorJob()) }
+    private var frameTimeNanos = 0L
+    private val animatorScale =
+        Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
     private val fields =
         FakeFieldRepository(
             listOf(
@@ -345,18 +389,31 @@ private class AppHarness(
             .getSharedPreferences("feature_discovery", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("field_boundary_satellite", acknowledgeDiscovery)
+            .putBoolean("livestock_bovine_v1", true)
             .commit()
         val noticeUi = if (notice != null) UpdateNoticeUi(noticeFlow) {} else null
-        activity.setContent {
+        val content: @Composable () -> Unit = {
             AgroTheme {
                 AgroApp(
                     repository = fields,
-                    sectorRepository = FakeSectorRepository(),
+                    sectorRepository = sectors,
                     rainfallRepository = rainfall,
+                    livestockRepository = FakeLivestockRepository(),
                     createUpdates = { error("Actualizaciones is not part of this frame test") },
                     noticeUi = noticeUi,
                 )
             }
+        }
+        if (recomposer == null) {
+            activity.setContent(content = content)
+        } else {
+            scope?.launch { recomposer.runRecomposeAndApplyChanges() }
+            activity.setContentView(
+                ComposeView(activity).apply {
+                    compositionContext = recomposer
+                    setContent(content)
+                },
+            )
         }
         shadowOf(activity.mainLooper).idle()
         view = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
@@ -378,11 +435,22 @@ private class AppHarness(
 
     fun advance(millis: Long) {
         Snapshot.sendApplyNotifications()
+        frameTimeNanos += millis * 1_000_000
+        frameClock?.sendFrame(frameTimeNanos)
         shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(millis))
         layout()
         root.measureAndLayoutForTest()
         Snapshot.sendApplyNotifications()
         shadowOf(activity.mainLooper).idle()
+    }
+
+    override fun close() {
+        (view as? ComposeView)?.disposeComposition()
+        recomposer?.cancel()
+        scope?.cancel()
+        controller.pause().stop().destroy()
+        shadowOf(activity.mainLooper).idle()
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, animatorScale)
     }
 
     private val frameBitmap = Bitmap.createBitmap(VIEW_WIDTH, VIEW_HEIGHT, Bitmap.Config.ARGB_8888)
