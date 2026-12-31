@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -65,6 +67,8 @@ import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallId
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallPeriod
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRange
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallReading
+import com.joseslavkis.agro.mobile.ui.FullscreenChartHost
+import com.joseslavkis.agro.mobile.ui.rememberFullscreenChartState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -104,92 +108,126 @@ internal fun RainfallScreen(
     var deleting by remember { mutableStateOf(false) }
     var accumulated by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
+    val chartFullscreen = rememberFullscreenChartState()
+    val chartSelection = rememberRainfallChartSelection(state.range)
+    val readyState = state.query as? RainfallQueryState.Ready
+    val chartModel = readyState?.let { if (accumulated) it.accumulatedChart else it.periodChart }
+    val chartTitle = stringResource(if (accumulated) R.string.rain_chart_cumulative else R.string.rain_chart_period)
     LaunchedEffect(savedNotice) {
         if (savedNotice) {
             snackbar.showSnackbar(notice)
             onSavedNoticeShown()
         }
     }
-    Scaffold(
-        snackbarHost = { AgroSnackbarHost(snackbar) },
-        containerColor = MaterialTheme.colorScheme.background,
-        contentWindowInsets = WindowInsets(0, 0, 0, 0),
-    ) { padding ->
-        LazyColumn(
-            Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background),
-            state = listState,
-            contentPadding = PaddingValues(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
-        ) {
-            if (onBack != null) {
-                item("header") {
-                    AgroScreenHeader(stringResource(R.string.rain_title), onBack, stringResource(R.string.action_back))
-                    LocalGlobalNotice.current()
+    FullscreenChartHost(
+        state = chartFullscreen,
+        title = chartTitle,
+        expandedContent = {
+            if (chartModel != null) {
+                RainfallChartControls(state.granularity, viewModel::selectGranularity, accumulated) {
+                    accumulated = it
                 }
+                RainfallChart(chartModel, names, accumulated, chartSelection, chartTitle)
+            } else {
+                RainfallChartUnavailable(readyState)
             }
-            if (choices.isNotEmpty()) {
-                item("filters") {
-                    RainfallFilters(state, choices, viewModel)
-                }
-                item("register") {
-                    AgroPrimaryButton(
-                        stringResource(R.string.rain_action_entry),
-                        { onAddReading(state.fieldFilter) },
-                        icon = AgroIcons.Add,
-                    )
-                }
-                item("tabs") {
-                    RainfallTabs(state.tab, viewModel::selectTab)
-                }
-            }
-            when {
-                state.hasNoFields -> {
-                    item {
-                        Text(stringResource(R.string.rain_no_fields))
-                        AgroPrimaryButton(stringResource(R.string.action_add_field), onAddField, icon = AgroIcons.Add)
+        },
+    ) { expandAction ->
+        Scaffold(
+            snackbarHost = { AgroSnackbarHost(snackbar) },
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        ) { padding ->
+            LazyColumn(
+                Modifier.fillMaxSize().padding(padding).background(MaterialTheme.colorScheme.background),
+                state = listState,
+                contentPadding = PaddingValues(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
+            ) {
+                if (onBack != null) {
+                    item("header") {
+                        AgroScreenHeader(
+                            stringResource(R.string.rain_title),
+                            onBack,
+                            stringResource(R.string.action_back),
+                        )
+                        LocalGlobalNotice.current()
                     }
                 }
-
-                state.query is RainfallQueryState.Error -> {
-                    item {
-                        Text(stringResource(R.string.rain_query_error), color = MaterialTheme.colorScheme.error)
-                        AgroTextButton(stringResource(R.string.rain_retry), viewModel::retry)
+                if (choices.isNotEmpty()) {
+                    item("filters") {
+                        RainfallFilters(state, choices, viewModel)
+                    }
+                    item("register") {
+                        AgroPrimaryButton(
+                            stringResource(R.string.rain_action_entry),
+                            { onAddReading(state.fieldFilter) },
+                            icon = AgroIcons.Add,
+                        )
+                    }
+                    item("tabs") {
+                        RainfallTabs(state.tab, viewModel::selectTab)
                     }
                 }
-
-                state.query is RainfallQueryState.Loading -> {
-                    item { Text(stringResource(R.string.loading)) }
-                }
-
-                state.isEmptySelection -> {
-                    item { Text(stringResource(R.string.rain_empty_selection)) }
-                }
-
-                state.tab == RainfallTab.HISTORY -> {
-                    rainfallHistory(history, names, onEdit) { deletion = it.value }
-                }
-
-                else -> {
-                    val ready = state.query as RainfallQueryState.Ready
-                    rainfallStatistics(ready, names)
-                    item("chart-controls") {
-                        RainfallChartControls(state.granularity, viewModel::selectGranularity, accumulated) {
-                            accumulated = it
+                when {
+                    state.hasNoFields -> {
+                        item {
+                            Text(stringResource(R.string.rain_no_fields))
+                            AgroPrimaryButton(
+                                stringResource(R.string.action_add_field),
+                                onAddField,
+                                icon = AgroIcons.Add,
+                            )
                         }
                     }
-                    item("chart") {
-                        val model = if (accumulated) ready.accumulatedChart else ready.periodChart
-                        when {
-                            model != null -> {
-                                RainfallChart(model, names, accumulated)
-                            }
 
-                            ready.fieldSummaries.none { it.totalTenths != null } -> {
-                                Text(stringResource(R.string.rain_chart_no_records))
-                            }
+                    state.query is RainfallQueryState.Error -> {
+                        item {
+                            Text(stringResource(R.string.rain_query_error), color = MaterialTheme.colorScheme.error)
+                            AgroTextButton(stringResource(R.string.rain_retry), viewModel::retry)
+                        }
+                    }
 
-                            else -> {
-                                Text(stringResource(R.string.rain_chart_limit, MAX_TEMPORAL_SERIES))
+                    state.query is RainfallQueryState.Loading -> {
+                        item { Text(stringResource(R.string.loading)) }
+                    }
+
+                    state.isEmptySelection -> {
+                        item { Text(stringResource(R.string.rain_empty_selection)) }
+                    }
+
+                    state.tab == RainfallTab.HISTORY -> {
+                        rainfallHistory(history, names, onEdit) { deletion = it.value }
+                    }
+
+                    else -> {
+                        val ready = state.query as RainfallQueryState.Ready
+                        rainfallStatistics(ready, names)
+                        item("chart-controls") {
+                            RainfallChartControls(state.granularity, viewModel::selectGranularity, accumulated) {
+                                accumulated = it
+                            }
+                        }
+                        item("chart") {
+                            val model = if (accumulated) ready.accumulatedChart else ready.periodChart
+                            if (model != null) {
+                                Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+                                    ) {
+                                        Text(
+                                            chartTitle,
+                                            Modifier.weight(1f).semantics { heading() },
+                                            style = MaterialTheme.typography.titleLarge,
+                                        )
+                                        expandAction()
+                                    }
+                                    RainfallChart(model, names, accumulated, chartSelection, chartTitle)
+                                }
+                            } else {
+                                RainfallChartUnavailable(ready)
                             }
                         }
                     }
@@ -423,6 +461,15 @@ private fun LazyListScope.rainfallStatistics(
         }
     }
     item("statistics-divider") { AgroDivider() }
+}
+
+@Composable
+private fun RainfallChartUnavailable(ready: RainfallQueryState.Ready?) {
+    when {
+        ready == null -> Text(stringResource(R.string.loading))
+        ready.fieldSummaries.none { it.totalTenths != null } -> Text(stringResource(R.string.rain_chart_no_records))
+        else -> Text(stringResource(R.string.rain_chart_limit, MAX_TEMPORAL_SERIES))
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
