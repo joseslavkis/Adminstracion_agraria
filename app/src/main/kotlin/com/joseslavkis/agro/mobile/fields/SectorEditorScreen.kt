@@ -84,15 +84,7 @@ fun SectorEditorScreen(
         }
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (!fullscreen) {
-            AgroScreenHeader(
-                title = stringResource(if (state.editing) R.string.sector_edit_title else R.string.sector_editor_title),
-                onBack = requestExit,
-                backLabel = stringResource(R.string.action_back),
-                backEnabled = !state.saving,
-                modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
-            )
-        }
+        SectorEditorHeader(state, fullscreen, requestExit)
         EditorContent(state, viewModel, fullscreen) { fullscreen = !fullscreen }
     }
     if (showDiscard) {
@@ -108,6 +100,24 @@ fun SectorEditorScreen(
                 onExit()
             },
             onDismiss = { showDiscard = false },
+        )
+    }
+}
+
+@Composable
+internal fun SectorEditorHeader(
+    state: SectorEditorUiState,
+    fullscreen: Boolean,
+    onBack: () -> Unit,
+) {
+    if (!fullscreen || state.loadStatus != SectorEditorLoadStatus.READY) {
+        val backLabel = if (fullscreen) R.string.map_exit_fullscreen else R.string.action_back
+        AgroScreenHeader(
+            title = stringResource(if (state.editing) R.string.sector_edit_title else R.string.sector_editor_title),
+            onBack = onBack,
+            backLabel = stringResource(backLabel),
+            backEnabled = !state.saving,
+            modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
         )
     }
 }
@@ -331,7 +341,7 @@ private fun editorStatusMessage(
     }
 
 @Composable
-private fun EditorActions(
+internal fun EditorActions(
     state: SectorEditorUiState,
     viewModel: SectorEditorViewModel,
     map: MapLibreMap?,
@@ -398,7 +408,16 @@ private fun ClosedActions(
     fullscreen: Boolean,
 ) {
     state.exclusion?.let { ExclusionPreview(it) }
-    if (!fullscreen) SectorMetadataFields(state, viewModel)
+    var showMetadata by rememberSaveable { mutableStateOf(false) }
+    if (fullscreen) {
+        val label = if (showMetadata) R.string.sector_editor_hide_metadata else R.string.sector_editor_show_metadata
+        AgroTextButton(
+            text = stringResource(label),
+            onClick = { showMetadata = !showMetadata },
+            enabled = !state.saving,
+        )
+    }
+    if (!fullscreen || showMetadata) SectorMetadataFields(state, viewModel)
     AgroPrimaryButton(
         text =
             stringResource(

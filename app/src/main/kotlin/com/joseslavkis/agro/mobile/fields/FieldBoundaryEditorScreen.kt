@@ -124,7 +124,8 @@ fun FieldBoundaryEditorScreen(
         }
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        if (!fullscreen) {
+        if (!fullscreen || state.loadStatus != BoundaryEditorLoadStatus.READY) {
+            val backLabel = if (fullscreen) R.string.map_exit_fullscreen else R.string.action_back
             AgroScreenHeader(
                 title =
                     stringResource(
@@ -135,7 +136,7 @@ fun FieldBoundaryEditorScreen(
                         },
                     ),
                 onBack = requestExit,
-                backLabel = stringResource(R.string.action_back),
+                backLabel = stringResource(backLabel),
                 backEnabled = !state.saving,
                 modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
             )

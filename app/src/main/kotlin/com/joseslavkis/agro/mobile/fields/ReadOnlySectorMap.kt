@@ -88,6 +88,11 @@ internal fun ReadOnlySectorMap(
         val lifecycle = lifecycleOwner.lifecycle
         var started = false
         var resumed = false
+        val captureCamera = {
+            if (appliedInitialCamera && style != null) {
+                map?.cameraSnapshot()?.let { viewport.camera = it }
+            }
+        }
         val observer =
             LifecycleEventObserver { _, event ->
                 when (event) {
@@ -107,6 +112,7 @@ internal fun ReadOnlySectorMap(
 
                     Lifecycle.Event.ON_PAUSE -> {
                         if (resumed) {
+                            captureCamera()
                             mapView.onPause()
                             resumed = false
                         }
@@ -133,16 +139,8 @@ internal fun ReadOnlySectorMap(
         }
         mapView.getMapAsync { active ->
             map = active
-            val captureCamera = {
-                if (appliedInitialCamera && lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
-                    val position = active.cameraPosition
-                    position.target?.let {
-                        viewport.camera = BoundaryEditorCamera(it.latitude, it.longitude, position.zoom)
-                    }
-                }
-            }
-            active.addOnCameraMoveListener { captureCamera() }
-            active.addOnCameraIdleListener { captureCamera() }
+            active.addOnCameraMoveListener { if (resumed) captureCamera() }
+            active.addOnCameraIdleListener { if (resumed) captureCamera() }
             active.addOnMapClickListener { location ->
                 currentOnSectorTap.value(GeoPoint(location.latitude, location.longitude))
                 true
@@ -158,7 +156,10 @@ internal fun ReadOnlySectorMap(
         }
         onDispose {
             lifecycle.removeObserver(observer)
-            if (resumed) mapView.onPause()
+            if (resumed) {
+                captureCamera()
+                mapView.onPause()
+            }
             if (started) mapView.onStop()
             mapView.onDestroy()
         }
@@ -342,6 +343,11 @@ private fun moveSectorCamera(
                 .build(),
         ),
     )
+}
+
+private fun MapLibreMap.cameraSnapshot(): BoundaryEditorCamera? {
+    val position = cameraPosition
+    return position.target?.let { BoundaryEditorCamera(it.latitude, it.longitude, position.zoom) }
 }
 
 private data class SectorLayerSpec(
