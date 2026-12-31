@@ -47,7 +47,7 @@ import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockOperation
 import com.joseslavkis.agro.mobile.core.domain.livestock.parseCattleCount
 
-private typealias Mode = LivestockOperationMode
+private typealias ScreenMode = LivestockOperationMode
 
 @Composable
 fun LivestockOperationScreen(
@@ -102,11 +102,11 @@ fun LivestockOperationScreen(
 @Composable
 private fun OperationBottomBar(
     state: LivestockOperationUiState,
-    mode: Mode?,
+    mode: ScreenMode?,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val blocked = mode == Mode.TRANSFER && state.transferOptions?.hasAnyDestination != true
+    val blocked = mode == ScreenMode.TRANSFER && state.transferOptions?.hasAnyDestination != true
     Surface(color = MaterialTheme.colorScheme.background) {
         Row(
             modifier =
@@ -136,7 +136,7 @@ private fun OperationBody(
     onPick: (PickTarget) -> Unit,
 ) {
     val mode = state.activeMode ?: return
-    if (mode != Mode.OPERATION_CORRECTION) OriginSection(state, onAddSector, onPick)
+    if (mode != ScreenMode.OPERATION_CORRECTION) OriginSection(state, onAddSector, onPick)
     if (state.availableModes.size > 1) {
         ChoiceChips(
             labels = state.availableModes.map { stringResource(it.labelRes()) },
@@ -148,27 +148,27 @@ private fun OperationBody(
         AgroBanner(stringResource(message.messageRes()), AgroTone.Error, AgroIcons.Error)
     }
     when (mode) {
-        Mode.INITIAL_LOAD, Mode.ADDITION, Mode.MORTALITY -> {
+        ScreenMode.INITIAL_LOAD, ScreenMode.ADDITION, ScreenMode.MORTALITY -> {
             QuantitiesInput(state, viewModel, mode)
             TotalPreview(state, mode)
         }
 
-        Mode.TRANSFER -> {
+        ScreenMode.TRANSFER -> {
             TransferDestination(state, viewModel, onAddSector, onPick)
             if (state.transferOptions?.hasAnyDestination != true) return
             QuantitiesInput(state, viewModel, mode)
             TotalPreview(state, mode)
         }
 
-        Mode.RECLASSIFICATION -> {
+        ScreenMode.RECLASSIFICATION -> {
             ReclassificationInput(state, viewModel, onPick)
         }
 
-        Mode.RECOUNT_CORRECTION -> {
+        ScreenMode.RECOUNT_CORRECTION -> {
             QuantitiesInput(state, viewModel, mode)
         }
 
-        Mode.OPERATION_CORRECTION -> {
+        ScreenMode.OPERATION_CORRECTION -> {
             CorrectionInfo(state)
         }
     }
@@ -225,23 +225,23 @@ private fun OriginSection(
 private fun QuantitiesInput(
     state: LivestockOperationUiState,
     viewModel: LivestockOperationViewModel,
-    mode: Mode,
+    mode: ScreenMode,
 ) {
-    if (mode == Mode.INITIAL_LOAD) {
+    if (mode == ScreenMode.INITIAL_LOAD) {
         Text(stringResource(R.string.livestock_op_initial_hint), style = MaterialTheme.typography.bodyMedium)
     }
-    if (mode == Mode.ADDITION) {
+    if (mode == ScreenMode.ADDITION) {
         Text(stringResource(R.string.livestock_op_addition_note), style = MaterialTheme.typography.bodyMedium)
     }
     CattleCategory.entries.forEach { category ->
         val current = state.originStock?.totals?.get(category) ?: 0L
         val hint =
             when (mode) {
-                Mode.RECOUNT_CORRECTION -> stringResource(R.string.livestock_op_current, current)
-                Mode.INITIAL_LOAD -> null
+                ScreenMode.RECOUNT_CORRECTION -> stringResource(R.string.livestock_op_current, current)
+                ScreenMode.INITIAL_LOAD -> null
                 else -> stringResource(R.string.livestock_op_available, current)
             }
-        val diff = if (mode == Mode.RECOUNT_CORRECTION) state.countedDifference(category) else null
+        val diff = if (mode == ScreenMode.RECOUNT_CORRECTION) state.countedDifference(category) else null
         val difference = if (diff != null) stringResource(R.string.livestock_op_difference, signed(diff)) else null
         QuantityField(
             label = categoryLabel(category),
@@ -255,16 +255,16 @@ private fun QuantitiesInput(
 @Composable
 private fun TotalPreview(
     state: LivestockOperationUiState,
-    mode: Mode,
+    mode: ScreenMode,
 ) {
     val current = state.currentTotal
     val result = state.resultingTotal
     val text =
         when (mode) {
-            Mode.INITIAL_LOAD -> stringResource(R.string.livestock_op_total_initial, state.enteredTotal)
-            Mode.ADDITION -> stringResource(R.string.livestock_op_total_addition, current, result)
-            Mode.MORTALITY -> stringResource(R.string.livestock_op_total_mortality, current, result)
-            Mode.TRANSFER -> stringResource(R.string.livestock_op_total_transfer, state.enteredTotal)
+            ScreenMode.INITIAL_LOAD -> stringResource(R.string.livestock_op_total_initial, state.enteredTotal)
+            ScreenMode.ADDITION -> stringResource(R.string.livestock_op_total_addition, current, result)
+            ScreenMode.MORTALITY -> stringResource(R.string.livestock_op_total_mortality, current, result)
+            ScreenMode.TRANSFER -> stringResource(R.string.livestock_op_total_transfer, state.enteredTotal)
             else -> null
         }
     if (text != null) Text(text, style = MaterialTheme.typography.titleMedium)
