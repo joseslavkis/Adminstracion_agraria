@@ -63,6 +63,7 @@ import com.joseslavkis.agro.mobile.fields.FieldFormScreen
 import com.joseslavkis.agro.mobile.fields.FieldFormViewModel
 import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
+import com.joseslavkis.agro.mobile.fields.SectorMapViewerScreen
 import com.joseslavkis.agro.mobile.fields.boundaryFromEncoded
 import com.joseslavkis.agro.mobile.fields.encodedVertices
 import com.joseslavkis.agro.mobile.home.HomeScreen
@@ -94,6 +95,7 @@ enum class AgroDestination(
     EditField("campos/{$FIELD_ID_ARG}/editar"),
     EditFieldBoundary("campos/{$FIELD_ID_ARG}/editar/perimetro"),
     FieldBoundary("campos/{$FIELD_ID_ARG}/perimetro"),
+    FieldMap("campos/{$FIELD_ID_ARG}/mapa"),
     Rainfall("lluvias"),
     FieldRainfall("campos/{$FIELD_ID_ARG}/lluvias"),
     RainfallForm("lluvias/nuevo?$FIELD_ID_ARG={$FIELD_ID_ARG}"),
@@ -500,6 +502,31 @@ private fun NavGraphBuilder.fieldDestinations(
                         )
                     },
                     onOpenRainfall = { openFieldRainfall(navigator, fieldId) },
+                    onOpenMap = {
+                        navigator.navigate(AgroDestination.FieldDetail, AgroDestination.FieldMap.withFieldId(fieldId))
+                    },
+                )
+            }
+        }
+    }
+    composable(
+        AgroDestination.FieldMap.route,
+        arguments = listOf(navArgument(FIELD_ID_ARG) { type = NavType.StringType }),
+    ) { entry ->
+        val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
+        if (fieldId == null) {
+            LaunchedEffect(Unit) { navigator.back(AgroDestination.FieldMap) }
+        } else {
+            AgroDestinationPage(AgroDestination.FieldMap) {
+                SectorMapViewerScreen(
+                    viewModel { FieldDetailViewModel(repository, fieldId, sectorRepository) },
+                    onBack = { navigator.back(AgroDestination.FieldMap) },
+                    onEditBoundary = {
+                        navigator.navigate(
+                            AgroDestination.FieldMap,
+                            AgroDestination.FieldBoundary.withFieldId(fieldId),
+                        )
+                    },
                 )
             }
         }

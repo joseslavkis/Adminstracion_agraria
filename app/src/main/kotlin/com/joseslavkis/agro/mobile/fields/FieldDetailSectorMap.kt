@@ -43,6 +43,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroCard
 import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTextButton
+import com.joseslavkis.agro.mobile.core.designsystem.AgroTonalButton
 import com.joseslavkis.agro.mobile.core.designsystem.rememberAgroReduceMotion
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 
@@ -52,6 +53,7 @@ internal fun FieldSectorMapSection(
     item: FieldListItem,
     selection: SectorSelection,
     onSectorTap: (GeoPoint) -> Unit,
+    onOpenMap: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val boundary = item.boundary ?: return
@@ -99,6 +101,7 @@ internal fun FieldSectorMapSection(
                 sectors = item.sectors,
                 distribution = item.distribution,
                 selection = selection,
+                showSectors = true,
                 baseLayer = BoundaryBaseLayer.DEFAULT,
                 online = online,
                 reduceMotion = reduceMotion,
@@ -174,6 +177,11 @@ internal fun FieldSectorMapSection(
                 }
             }
         }
+        AgroTonalButton(
+            text = stringResource(R.string.field_sector_map_expand),
+            onClick = onOpenMap,
+            icon = AgroIcons.Map,
+        )
         if (selection is SectorSelection.Ambiguous) {
             Text(
                 stringResource(R.string.field_sector_selection_ambiguous),

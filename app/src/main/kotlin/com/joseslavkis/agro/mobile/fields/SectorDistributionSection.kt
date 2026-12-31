@@ -113,7 +113,7 @@ private fun MeasuredDistribution(
     onSelect: (SectorSelection) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
-        SectorSelectionContext(item, measured, selection)
+        SectorSelectionPanel(item, measured, selection)
         DistributionBar(measured)
         measured.categories.forEach { category ->
             SelectableSectorRow(
@@ -153,7 +153,7 @@ private fun MeasuredDistribution(
 }
 
 @Composable
-private fun SectorSelectionContext(
+internal fun SectorSelectionPanel(
     item: FieldListItem,
     measured: FieldSectorDistribution.Measured,
     selection: SectorSelection,

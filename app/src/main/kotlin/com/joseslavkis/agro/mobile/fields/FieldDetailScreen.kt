@@ -58,6 +58,7 @@ fun FieldDetailScreen(
     onSavedFieldShown: () -> Unit = {},
     onEditBoundary: () -> Unit = {},
     onOpenRainfall: (() -> Unit)? = null,
+    onOpenMap: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
@@ -75,6 +76,7 @@ fun FieldDetailScreen(
             selection,
             viewModel::onMapTap,
             viewModel::select,
+            onOpenMap,
             onBack,
             onEdit,
             onEditBoundary,
@@ -90,6 +92,7 @@ private fun FieldDetailContent(
     selection: SectorSelection,
     onMapTap: (GeoPoint) -> Unit,
     onSelect: (SectorSelection) -> Unit,
+    onOpenMap: () -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
@@ -141,7 +144,7 @@ private fun FieldDetailContent(
                     classificationLabel(item.classification),
                 )
             }
-            FieldSectorMapSection(item, selection, onMapTap)
+            FieldSectorMapSection(item, selection, onMapTap, onOpenMap)
             if (item.boundary != null) SectorDistributionSection(item, selection, onSelect)
             BoundaryDetailCard(item.boundary, onEditBoundary)
             if (onOpenRainfall != null) FieldRainfallLink(onOpenRainfall)

@@ -212,3 +212,9 @@ una categoría resalta todos sus sectores sin confundirla con un sector individu
 redondeadas al metro cuadrado y los porcentajes a un decimal, usando la superficie cartográfica como denominador; no se
 fuerza que los valores redondeados sumen exactamente 100. La superficie sin clasificar sin medición se muestra como
 «Sin medición», nunca como cero. Ver [ADR 0017](adr/0017-sector-topology.md).
+
+La acción `Ampliar mapa` del detalle abre un visor de solo lectura a pantalla completa con el mismo encuadre lógico:
+permite desplazarse y ampliar, centrar el campo, alternar la capa cartográfica, mostrar u ocultar sectores y consultar
+la selección actual en un panel inferior que reutiliza el resumen contextual. No muestra manejadores, vértices ni
+guardado; la edición del perímetro es una acción explícita separada y, sin conexión, conserva el fondo neutro con un
+aviso. Los avisos generales y la advertencia de medición orientativa siguen las mismas reglas que el detalle.
