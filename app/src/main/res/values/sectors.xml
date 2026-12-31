@@ -124,4 +124,16 @@
     <string name="boundary_sector_conflict_advice">Reorganizá, reclasificá o eliminá esos sectores antes de guardar el perímetro.</string>
     <string name="boundary_sector_conflict_notice">No se puede guardar el perímetro: hay sectores incompatibles.</string>
     <string name="shared_boundary_add_vertex">Agregar vértice</string>
+    <string name="sector_problem_livestock_head_remaining">El sector todavía tiene animales. Trasladá los animales a otro sector o registrá su salida antes de continuar.</string>
+    <string name="sector_problem_livestock_history">Este sector tiene historial ganadero: usá Archivar sector para conservar sus movimientos sin eliminarlo.</string>
+    <string name="sector_archive_button">Archivar sector</string>
+    <string name="sector_archive_title">Archivar sector</string>
+    <string name="sector_archive_body">El sector deja de estar operativo: no ocupa superficie, no entra en Cabezas/ha ni en destinos. Conserva su nombre, clasificación, geometría e historial ganadero.</string>
+    <string name="sector_archive_confirm">Archivar</string>
+    <string name="sector_archived_title">Sectores archivados</string>
+    <string name="sector_archived_view_movements">Ver movimientos</string>
+    <string name="sector_archived_area">Superficie conservada: %1$s ha</string>
+    <string name="sector_archived_note">Sector archivado · conserva su geometría e historial</string>
+    <string name="sector_archived_empty">No hay sectores archivados.</string>
+    <string name="sector_archived_history_unavailable">El historial de movimientos no está disponible en este momento.</string>
 </resources>
