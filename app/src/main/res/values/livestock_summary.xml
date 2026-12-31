@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="livestock_summary_global_note">Consolidado de todos los campos</string>
+    <string name="livestock_summary_empty_title">No hay sectores ganaderos definidos todavía</string>
+    <string name="livestock_summary_empty_body">Podés delimitar sectores ganaderos desde Mis campos.</string>
+    <string name="livestock_summary_no_livestock">Este campo no tiene la actividad Ganadería.</string>
+    <string name="livestock_summary_total_label">Existencias totales</string>
+    <string name="livestock_summary_area_label">Superficie ganadera</string>
+    <string name="livestock_summary_density_label">Cabezas/ha</string>
+    <string name="livestock_summary_density_unavailable">No disponible</string>
+    <string name="livestock_summary_density_how">Cómo se calcula</string>
+    <string name="livestock_summary_how_body">Se divide el total de cabezas por la superficie de los sectores ganaderos. No se incluyen superficies agrícolas, no productivas ni sin clasificar</string>
+    <string name="livestock_summary_register_movement">Registrar movimiento</string>
+    <string name="livestock_summary_initial_load">Cargar ganado inicial</string>
+    <string name="livestock_summary_initial_load_hint">Todavía no cargaste las existencias de este sector.</string>
+    <string name="livestock_summary_view_history">Ver historial</string>
+    <string name="livestock_summary_view_chart">Ver gráfico</string>
+    <string name="livestock_summary_mode_addition">Incorporación</string>
+    <string name="livestock_summary_mode_transfer">Traslado</string>
+    <string name="livestock_summary_mode_reclassification">Cambio de categoría</string>
+    <string name="livestock_summary_mode_mortality">Mortandad</string>
+    <string name="livestock_summary_mode_recount">Corregir por recuento</string>
+    <string name="livestock_summary_fields">Resumen por campo</string>
+    <string name="livestock_summary_no_records">Sin registros</string>
+    <string name="livestock_summary_partial_notice">Las existencias son parciales: falta completar la carga inicial.</string>
+</resources>
