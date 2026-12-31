@@ -188,6 +188,27 @@ class SharedBoundaryEditorViewModel(
         _uiState.value = current.copy(drag = null, dragProblem = null)
     }
 
+    fun resetEdit() {
+        val current = _uiState.value
+        if (!canEdit(current) || !current.changed || current.saving) return
+        dragSession = null
+        _uiState.value =
+            current.copy(
+                vertices = current.selectedBoundary,
+                drag = null,
+                dragProblem = null,
+                selectedVertex = null,
+                selectedEdges = emptyList(),
+                openPathValid = null,
+                validating = false,
+                problem = null,
+                preview = null,
+                notice = null,
+                saveFailed = false,
+            )
+        scheduleValidation(current.selectedBoundary)
+    }
+
     fun save() {
         val current = _uiState.value
         val preview = current.preview

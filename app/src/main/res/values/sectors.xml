@@ -87,4 +87,21 @@
     <string name="sector_split_no_source_body">Volvé al detalle del campo para revisar sus sectores.</string>
     <string name="sector_split_sector_action">Dividir sector</string>
     <string name="sector_split_surface_action">Dividir superficie</string>
+    <string name="shared_boundary_title">Editar frontera compartida</string>
+    <string name="shared_boundary_pick_title">Elegí el sector linderante</string>
+    <string name="shared_boundary_pick_body">Este sector comparte frontera con más de un sector. Elegí con cuál querés ajustarla.</string>
+    <string name="shared_boundary_neighbor_option">%1$s · %2$s</string>
+    <string name="shared_boundary_no_neighbor_title">Sin frontera compartida</string>
+    <string name="shared_boundary_no_neighbor_body">Este sector no comparte una frontera interior con otro sector.</string>
+    <string name="shared_boundary_hint">Tocá la línea para ver sus manejadores y arrastralos para mover la frontera compartida.</string>
+    <string name="shared_boundary_validating">Validando frontera…</string>
+    <string name="shared_boundary_problem">La frontera debe quedar dentro de ambos sectores y no puede tocar el perímetro exterior.</string>
+    <string name="shared_boundary_valid">Frontera ajustada. Revisá las superficies resultantes antes de guardar.</string>
+    <string name="shared_boundary_save_error">No se pudo guardar la frontera. Intentá de nuevo.</string>
+    <string name="shared_boundary_preview_title">Sectores afectados</string>
+    <string name="shared_boundary_affected">%1$s: %2$s ha → %3$s ha</string>
+    <string name="shared_boundary_confirm">Guardar frontera</string>
+    <string name="shared_boundary_reset">Restablecer frontera</string>
+    <string name="shared_boundary_discard_title">¿Descartar el ajuste?</string>
+    <string name="shared_boundary_discard_body">Si salís ahora, se perderá el cambio de la frontera compartida.</string>
 </resources>
