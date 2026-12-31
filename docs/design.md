@@ -63,6 +63,10 @@ reabrir desde el detalle.
 sector amplían el mismo mapa sin reiniciar el borrador ni las herramientas. En esa vista siguen disponibles
 nombre y clasificación, y Atrás sale de pantalla completa antes de salir del editor.
 
+`Archivar sector` requiere confirmación y libera la superficie sin borrar el sector. `Sectores archivados` se abre
+desde el detalle del campo o desde Ganadería. En la misma lista, `Eliminar definitivamente` pide una segunda
+decisión explícita y solo se completa cuando no hay historial que conservar.
+
 `Inicio` presenta el resumen real en una tarjeta tipo libro mayor (establecimientos y superficie total) con acciones
 principales y secundarias con icono. `Mis campos` usa filas en tarjeta con sello iconográfico y chevron, y mantiene
 `Agregar campo` como acción fija inferior. Ante carga local, ambas pantallas muestran el placeholder (skeleton) solo

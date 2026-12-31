@@ -57,7 +57,6 @@ internal fun SectorDistributionSection(
     onSelect: (SectorSelection) -> Unit,
     modifier: Modifier = Modifier,
     onEditSector: (FieldSector) -> Unit = {},
-    onDeleteSector: (FieldSector) -> Unit = {},
     onSplitSector: (FieldSector) -> Unit = {},
     onSplitSurface: () -> Unit = {},
     onEditSharedBoundary: (FieldSector) -> Unit = {},
@@ -120,7 +119,6 @@ internal fun SectorDistributionSection(
                     selection = selection,
                     onSelect = onSelect,
                     onEdit = selectedSector?.let { sector -> { onEditSector(sector) } },
-                    onDelete = selectedSector?.let { sector -> { onDeleteSector(sector) } },
                     onSplitSector = selectedSector?.let { sector -> { onSplitSector(sector) } },
                     onSplitSurface = onSplitSurface,
                     onEditSharedBoundary = selectedSector?.let { sector -> { onEditSharedBoundary(sector) } },
@@ -146,7 +144,6 @@ private fun MeasuredDistribution(
     selection: SectorSelection,
     onSelect: (SectorSelection) -> Unit,
     onEdit: (() -> Unit)?,
-    onDelete: (() -> Unit)?,
     onSplitSector: (() -> Unit)?,
     onSplitSurface: () -> Unit,
     onEditSharedBoundary: (() -> Unit)?,
@@ -159,7 +156,6 @@ private fun MeasuredDistribution(
             measured = measured,
             selection = selection,
             onEditSector = onEdit,
-            onDeleteSector = onDelete,
             onSplitSector = onSplitSector,
             onSplitSurface = onSplitSurface.takeIf { measured.unclassified is UnclassifiedSurface.Remaining },
             onEditSharedBoundary = onEditSharedBoundary,
@@ -212,7 +208,6 @@ internal fun SectorSelectionPanel(
     measured: FieldSectorDistribution.Measured,
     selection: SectorSelection,
     onEditSector: (() -> Unit)? = null,
-    onDeleteSector: (() -> Unit)? = null,
     onSplitSector: (() -> Unit)? = null,
     onSplitSurface: (() -> Unit)? = null,
     onEditSharedBoundary: (() -> Unit)? = null,
@@ -263,13 +258,6 @@ internal fun SectorSelectionPanel(
                         text = stringResource(R.string.sector_archive_button),
                         onClick = onArchive,
                         icon = AgroIcons.Clock,
-                    )
-                }
-                onDeleteSector?.let { onDelete ->
-                    AgroTextButton(
-                        text = stringResource(R.string.sector_delete_button),
-                        onClick = onDelete,
-                        icon = AgroIcons.Trash,
                     )
                 }
                 onSplitSector?.let { onSplit ->

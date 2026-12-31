@@ -90,11 +90,11 @@ fun FieldDetailScreen(
     val adminStatus by viewModel.sectorAdminStatus.collectAsStateWithLifecycle()
     val archivedSectors by viewModel.archivedSectors.collectAsStateWithLifecycle()
     var editingSector by remember { mutableStateOf<FieldSector?>(null) }
-    var deletingSector by remember { mutableStateOf<FieldSector?>(null) }
     var archivingSector by remember { mutableStateOf<FieldSector?>(null) }
     var showArchivedSectors by rememberSaveable { mutableStateOf(false) }
     val snackbarHost = remember { SnackbarHostState() }
     val adminFailure = adminFailureText(adminStatus)
+    val archivedMessage = stringResource(R.string.sector_archive_saved)
     SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
     LaunchedEffect(adminStatus.failed) {
         if (adminStatus.failed && editingSector == null && adminFailure != null) {
@@ -105,7 +105,9 @@ fun FieldDetailScreen(
     LaunchedEffect(adminStatus.completed) {
         if (adminStatus.completed != null) {
             editingSector = null
-            deletingSector = null
+            if (adminStatus.completed == SectorAdminOperation.ARCHIVED) {
+                snackbarHost.showSnackbar(archivedMessage)
+            }
             viewModel.clearSectorAdminStatus()
         }
     }
@@ -115,6 +117,7 @@ fun FieldDetailScreen(
             onBack = { showArchivedSectors = false },
             modifier = modifier,
             historyViewModelFactory = viewModel.sectorHistoryFactory,
+            onDeleteArchived = viewModel::deleteArchived,
         )
         return
     }
@@ -136,10 +139,6 @@ fun FieldDetailScreen(
             onEditSector = { sector ->
                 viewModel.clearSectorAdminStatus()
                 editingSector = sector
-            },
-            onDeleteSector = { sector ->
-                viewModel.clearSectorAdminStatus()
-                deletingSector = sector
             },
             onArchiveSector = { sector ->
                 viewModel.clearSectorAdminStatus()
@@ -188,23 +187,6 @@ fun FieldDetailScreen(
             )
         }
     }
-    deletingSector?.let { sector ->
-        BoundaryConfirmationDialog(
-            title = stringResource(R.string.sector_delete_title),
-            body =
-                stringResource(
-                    R.string.sector_delete_body,
-                    sector.name?.value ?: stringResource(R.string.sector_unnamed),
-                ),
-            confirmLabel = stringResource(R.string.sector_delete_confirm),
-            dismissLabel = stringResource(R.string.boundary_cancel),
-            onConfirm = {
-                deletingSector = null
-                viewModel.deleteSector(sector.id)
-            },
-            onDismiss = { deletingSector = null },
-        )
-    }
     archivingSector?.let { sector ->
         BoundaryConfirmationDialog(
             title = stringResource(R.string.sector_archive_title),
@@ -251,7 +233,6 @@ private fun FieldDetailContent(
     onOpenMap: () -> Unit,
     onAddSector: () -> Unit,
     onEditSector: (FieldSector) -> Unit,
-    onDeleteSector: (FieldSector) -> Unit,
     onArchiveSector: (FieldSector) -> Unit,
     onSplitSector: (FieldSector) -> Unit,
     onSplitSurface: () -> Unit,
@@ -351,7 +332,6 @@ private fun FieldDetailContent(
                     selection,
                     onSelect,
                     onEditSector = onEditSector,
-                    onDeleteSector = onDeleteSector,
                     onSplitSector = onSplitSector,
                     onSplitSurface = onSplitSurface,
                     onEditSharedBoundary = onEditSharedBoundary,

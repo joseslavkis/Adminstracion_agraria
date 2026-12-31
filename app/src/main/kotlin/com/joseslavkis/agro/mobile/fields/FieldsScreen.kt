@@ -118,7 +118,7 @@ class FieldsViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
 }
 
-enum class SectorAdminOperation { UPDATED, DELETED, ARCHIVED }
+enum class SectorAdminOperation { UPDATED, ARCHIVED }
 
 data class SectorAdminStatus(
     val saving: Boolean = false,
@@ -385,21 +385,7 @@ class FieldDetailViewModel(
         }
     }
 
-    fun deleteSector(sectorId: SectorId) {
-        if (_sectorAdminStatus.value.saving) return
-        _sectorAdminStatus.value = SectorAdminStatus(saving = true)
-        viewModelScope.launch {
-            val result = runWrite { sectorRepository.delete(fieldId, sectorId) }
-            if (result is SectorSaveResult.Saved) {
-                if (_selection.value == SectorSelection.Sector(sectorId)) {
-                    _selection.value = SectorSelection.Field
-                }
-                _sectorAdminStatus.value = SectorAdminStatus(completed = SectorAdminOperation.DELETED)
-            } else {
-                _sectorAdminStatus.value = rejectionStatus(result)
-            }
-        }
-    }
+    internal suspend fun deleteArchived(id: SectorId): SectorSaveResult = sectorRepository.deleteArchived(fieldId, id)
 
     fun archiveSector(sectorId: SectorId) {
         if (_sectorAdminStatus.value.saving) return

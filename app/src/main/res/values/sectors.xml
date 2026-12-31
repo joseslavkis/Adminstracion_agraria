@@ -56,7 +56,6 @@
     <string name="sector_problem_missing_perimeter">Falta el perímetro del campo.</string>
     <string name="sector_problem_incompatible">La clasificación no es compatible con el campo.</string>
     <string name="sector_edit_button">Editar sector</string>
-    <string name="sector_delete_button">Eliminar sector</string>
     <string name="sector_edit_title">Editar sector</string>
     <string name="sector_edit_save">Guardar cambios</string>
     <string name="sector_edit_map">Editar en el mapa</string>
@@ -65,9 +64,6 @@
     <string name="sector_edit_discard_body">El sector guardado quedará sin cambios.</string>
     <string name="sector_edit_stale_title">El sector ya no está disponible para esta edición</string>
     <string name="sector_edit_stale_body">Volvé al detalle y abrí el sector de nuevo si sigue disponible.</string>
-    <string name="sector_delete_title">¿Eliminar el sector?</string>
-    <string name="sector_delete_body">El sector «%1$s» se quitará del campo. Su superficie quedará sin clasificar.</string>
-    <string name="sector_delete_confirm">Eliminar</string>
     <string name="sector_admin_error">No se pudo guardar el cambio. Intentá de nuevo.</string>
     <string name="sector_exclusion_title">Reasignar superficie</string>
     <string name="sector_exclusion_body">El nuevo sector queda dentro de «%1$s». Al confirmar se quita esa superficie del sector existente.</string>
@@ -130,8 +126,15 @@
     <string name="sector_archive_title">Archivar sector</string>
     <string name="sector_archive_body">El sector deja de estar operativo: no ocupa superficie, no entra en Cabezas/ha ni en destinos. Conserva su nombre, clasificación, geometría e historial ganadero.</string>
     <string name="sector_archive_confirm">Archivar</string>
+    <string name="sector_archive_saved">Sector guardado en archivados</string>
     <string name="sector_archived_title">Sectores archivados</string>
     <string name="sector_archived_view_movements">Ver movimientos</string>
+    <string name="sector_archived_delete_label">Eliminar definitivamente «%1$s»</string>
+    <string name="sector_archived_delete">Eliminar definitivamente</string>
+    <string name="sector_archived_delete_title">¿Eliminar definitivamente?</string>
+    <string name="sector_archived_delete_body">Se eliminará «%1$s» de Sectores archivados. No se puede deshacer.</string>
+    <string name="sector_archived_delete_protected">El sector tiene historial ganadero y debe permanecer archivado.</string>
+    <string name="sector_archived_delete_failed">No se pudo eliminar el sector archivado. Volvé a intentarlo.</string>
     <string name="sector_archived_area">Superficie conservada: %1$s ha</string>
     <string name="sector_archived_note">Sector archivado · conserva su geometría e historial</string>
     <string name="sector_archived_empty">No hay sectores archivados.</string>

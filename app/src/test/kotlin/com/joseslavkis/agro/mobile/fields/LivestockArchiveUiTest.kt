@@ -151,7 +151,7 @@ class LivestockArchiveViewModelTest {
         }
 
     @Test
-    fun deleteAndReclassifyWithLivestockHistoryReportArchiveMessageFlags() =
+    fun archivedDeletionAndActiveReclassificationPreserveLivestockHistory() =
         runTest(dispatcher) {
             val field = testField("f1", "La Esperanza", "90", agriculture = true, livestock = true)
             val sector = testSector("s-1", "f1", "Potrero Viejo")
@@ -160,16 +160,15 @@ class LivestockArchiveViewModelTest {
                 FieldDetailViewModel(FakeFieldRepository(listOf(field)), field.id, sectors, dispatcher)
             viewModel.uiState.first { it is LoadState.Content }
 
-            viewModel.deleteSector(sector.id)
+            assertIs<SectorSaveResult.Saved>(sectors.archive(field.id, sector.id))
+            val deleted = assertIs<SectorSaveResult.Rejected>(viewModel.deleteArchived(sector.id))
+            assertEquals(
+                listOf(SectorPartitionIssue.Invalid(sector.id, SectorProblem.LIVESTOCK_HISTORY)),
+                deleted.issues,
+            )
+            assertEquals(listOf(sector.copy(archived = true)), sectors.archivedSectors(field.id).first())
+            sectors.replaceStored(listOf(sector))
             runCurrent()
-            val deleted = viewModel.sectorAdminStatus.value
-            assertTrue(deleted.failed)
-            assertTrue(deleted.livestockHistory)
-            assertFalse(deleted.livestockHeadRemaining)
-            assertNull(deleted.completed)
-            assertEquals(listOf(sector), sectors.sectors(field.id).first())
-
-            viewModel.clearSectorAdminStatus()
             assertFalse(viewModel.sectorAdminStatus.value.failed)
             assertFalse(viewModel.sectorAdminStatus.value.livestockHistory)
 
