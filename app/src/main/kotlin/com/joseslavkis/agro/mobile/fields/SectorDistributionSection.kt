@@ -61,6 +61,7 @@ internal fun SectorDistributionSection(
     onSplitSector: (FieldSector) -> Unit = {},
     onSplitSurface: () -> Unit = {},
     onEditSharedBoundary: (FieldSector) -> Unit = {},
+    onArchiveSector: ((FieldSector) -> Unit)? = null,
 ) {
     val selectedSector =
         (selection as? SectorSelection.Sector)?.let { selected ->
@@ -122,6 +123,10 @@ internal fun SectorDistributionSection(
                     onSplitSector = selectedSector?.let { sector -> { onSplitSector(sector) } },
                     onSplitSurface = onSplitSurface,
                     onEditSharedBoundary = selectedSector?.let { sector -> { onEditSharedBoundary(sector) } },
+                    onArchive =
+                        onArchiveSector?.let { archive ->
+                            selectedSector?.let { sector -> { archive(sector) } }
+                        },
                 )
             }
         }
@@ -140,6 +145,7 @@ private fun MeasuredDistribution(
     onSplitSector: (() -> Unit)?,
     onSplitSurface: () -> Unit,
     onEditSharedBoundary: (() -> Unit)?,
+    onArchive: (() -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
         SectorSelectionPanel(
@@ -151,6 +157,7 @@ private fun MeasuredDistribution(
             onSplitSector = onSplitSector,
             onSplitSurface = onSplitSurface.takeIf { measured.unclassified is UnclassifiedSurface.Remaining },
             onEditSharedBoundary = onEditSharedBoundary,
+            onArchiveSector = onArchive,
         )
         DistributionBar(measured)
         measured.categories.forEach { category ->
@@ -202,6 +209,7 @@ internal fun SectorSelectionPanel(
     onSplitSector: (() -> Unit)? = null,
     onSplitSurface: (() -> Unit)? = null,
     onEditSharedBoundary: (() -> Unit)? = null,
+    onArchiveSector: (() -> Unit)? = null,
 ) {
     val context = selectionContext(item, measured, selection) ?: return
     Column(
@@ -233,6 +241,13 @@ internal fun SectorSelectionPanel(
                         text = stringResource(R.string.sector_edit_button),
                         onClick = onEdit,
                         icon = AgroIcons.Edit,
+                    )
+                }
+                onArchiveSector?.let { onArchive ->
+                    AgroTextButton(
+                        text = stringResource(R.string.sector_archive_button),
+                        onClick = onArchive,
+                        icon = AgroIcons.Clock,
                     )
                 }
                 onDeleteSector?.let { onDelete ->
