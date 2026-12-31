@@ -10,6 +10,8 @@ data class FieldSector(
     val geometry: SectorGeometry,
     val createdAt: Instant,
     val modifiedAt: Instant,
+    /** Archived sectors are closed historical records excluded from active operations and geometry checks. */
+    val archived: Boolean = false,
 ) {
     init {
         require(!modifiedAt.isBefore(createdAt)) {
@@ -39,6 +41,8 @@ enum class SectorProblem {
     INCOMPATIBLE_CLASSIFICATION,
     MISSING_PERIMETER,
     OUTSIDE_PERIMETER,
+    LIVESTOCK_HEAD_REMAINING,
+    LIVESTOCK_HISTORY,
 }
 
 sealed interface SectorPartitionIssue {
@@ -53,17 +57,23 @@ sealed interface SectorPartitionIssue {
     ) : SectorPartitionIssue
 }
 
-/** Validates the whole proposed sector set against the proposed field, without changing either. */
+/**
+ * Validates the whole proposed active sector set against the proposed field, without changing either.
+ *
+ * Archived sectors are historical records: they keep their original geometry and classification and never take
+ * part in perimeter, classification, duplicate or overlap checks.
+ */
 fun validateFieldSectors(
     field: Field,
     sectors: List<FieldSector>,
 ): List<SectorPartitionIssue> {
-    val problems = sectorProblems(field, sectors)
+    val active = sectors.filterNot { it.archived }
+    val problems = sectorProblems(field, active)
     if (problems.isNotEmpty()) return problems
     return buildList {
-        for ((index, first) in sectors.withIndex()) {
-            for (secondIndex in index + 1 until sectors.size) {
-                val second = sectors[secondIndex]
+        for ((index, first) in active.withIndex()) {
+            for (secondIndex in index + 1 until active.size) {
+                val second = active[secondIndex]
                 if (first.geometry.overlapsAreaWith(second.geometry)) {
                     add(SectorPartitionIssue.Overlap(first.id, second.id))
                 }

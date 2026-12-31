@@ -65,12 +65,15 @@ fun livestockDensity(
     return if (density.isFinite()) LivestockDensity.Available(density) else LivestockDensity.Unavailable
 }
 
-/** Only livestock sector classifications enter the head/ha denominator; current geometry areas only. */
+/**
+ * Only active `LIVESTOCK` sectors enter the head/ha denominator and totals; current geometry areas only.
+ * Archived sectors are historical records and contribute no heads, area, density or pending-record flags.
+ */
 fun summarizeLivestockScope(
     livestockSectors: Collection<FieldSector>,
     stockBySector: Map<SectorId, SectorLivestockStock>,
 ): LivestockScopeSummary {
-    val sectors = livestockSectors.filter { it.classification == SectorClassification.LIVESTOCK }
+    val sectors = livestockSectors.filter { it.classification == SectorClassification.LIVESTOCK && !it.archived }
     var totalHead = 0L
     val byCategory = mutableMapOf<CattleCategory, Long>()
     var anyBaselineMissing = false

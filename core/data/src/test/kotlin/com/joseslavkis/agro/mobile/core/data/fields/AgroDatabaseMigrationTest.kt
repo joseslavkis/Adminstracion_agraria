@@ -45,7 +45,7 @@ class AgroDatabaseMigrationTest {
             createDistributedDatabase(file, 2, geoJson)
             val database = openDatabase(context, name)
             try {
-                assertVersionFive(database)
+                assertVersionSix(database)
                 val existing = requireNotNull(RoomFieldRepository(database).field(fieldId("legacy")).first())
                 assertEquals(fieldId("legacy"), existing.id)
                 assertEquals("Campo legado", existing.name.value)
@@ -93,6 +93,7 @@ class AgroDatabaseMigrationTest {
                 AgroDatabase.MIGRATION_2_3,
                 AgroDatabase.MIGRATION_3_4,
                 AgroDatabase.MIGRATION_4_5,
+                AgroDatabase.MIGRATION_5_6,
             ).build()
 
     private fun createDistributedDatabase(
@@ -133,7 +134,7 @@ class AgroDatabaseMigrationTest {
         assertEquals(90, legacy.area.squareMeters / 10_000)
         assertNull(legacy.boundary)
         val sqlite = database.openHelper.readableDatabase
-        assertVersionFive(database)
+        assertVersionSix(database)
         sqlite.query("PRAGMA table_info(`fields`)").use { cursor ->
             val names = mutableListOf<String>()
             while (cursor.moveToNext()) names.add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
@@ -170,7 +171,7 @@ class AgroDatabaseMigrationTest {
             createVersionThreeDatabase(file, geoJson)
             val database = openDatabase(context, name)
             try {
-                assertVersionFive(database)
+                assertVersionSix(database)
                 val existing = requireNotNull(RoomFieldRepository(database).field(fieldId("legacy")).first())
                 assertEquals("Campo legado", existing.name.value)
                 assertEquals(hectares("90"), existing.area)
@@ -260,10 +261,10 @@ class AgroDatabaseMigrationTest {
         }
     }
 
-    private fun assertVersionFive(database: AgroDatabase) {
+    private fun assertVersionSix(database: AgroDatabase) {
         database.openHelper.readableDatabase.query("PRAGMA user_version").use { cursor ->
             check(cursor.moveToFirst())
-            assertEquals(5, cursor.getInt(0))
+            assertEquals(6, cursor.getInt(0))
         }
     }
 
