@@ -363,6 +363,11 @@ cp "$work/original.json" "$artifact_dir/update.json"
 AUTHORIZED_COMMIT=invalid reject 'explicitly authorized main commit' publish
 GITHUB_REF=refs/heads/feature reject 'authorized main commit' publish
 GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/feature AUTHORIZED_COMMIT='' reject 'authorized main commit' publish
+GITHUB_REF=refs/heads/dev reject 'authorized main commit' publish
+GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/dev AUTHORIZED_COMMIT='' reject 'authorized main commit' publish
+GITHUB_REF=refs/heads/dev reject 'authorized main commit' gate "$GITHUB_SHA"
+GITHUB_EVENT_NAME=push GITHUB_REF=refs/heads/dev reject 'authorized main commit' gate "$GITHUB_SHA"
+GITHUB_REF=refs/heads/pull/123/merge reject 'authorized main commit' publish
 PUBLICATION_ENABLED=false reject 'Publication is disabled' publish
 printf 'wrong' > "$state_dir/main"
 reject 'main no longer points' publish

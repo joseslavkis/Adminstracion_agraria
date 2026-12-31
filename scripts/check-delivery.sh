@@ -57,6 +57,11 @@ def inspect_fields(value, path, release)
     if value.match?(/--write-verification-metadata|--dependency-verification[=\s]+(?:off|lenient)\b/)
       raise 'unsafe verification override'
     end
+    unless release
+      if value.match?(/publish-release\.sh|\bapksigner\s+sign\b|\bjarsigner\b|\bgh\s+release\s+(?:create|edit)\b/)
+        raise 'signing or publication command outside release workflow'
+      end
+    end
     if value.match?(/\$\{\{.*\bsecrets\b/im) || (path.last == 'if' && value.match?(/\bsecrets\b/i))
       raise 'secret reference outside a release environment job' unless release && %w[release publish].include?(job)
     end
@@ -144,6 +149,22 @@ def check_workflow(file)
     unless gate_step.dig('env', 'PUBLICATION_ENABLED') == PUBLICATION_VAR &&
            gate_step.dig('env', 'AUTHORIZED_COMMIT') == '${{ inputs.authorized_commit }}'
       raise 'publication must use the environment toggle and authorized commit'
+    end
+  end
+
+  unless release
+    raise 'ci must trigger on main/dev PRs, main/dev pushes and manual runs' unless
+      events.sort == %w[pull_request push workflow_dispatch] &&
+      triggers['pull_request'] == {'branches' => %w[main dev]} &&
+      triggers['push'] == {'branches' => %w[main dev]}
+    verify_job = jobs.fetch('verify')
+    raise 'ci verify must not be filtered by branch condition' if verify_job.key?('if')
+    jobs.each do |name, job|
+      raise "unexpected environment for ci job #{name}" if job.key?('environment')
+    end
+    verify_steps = verify_job.fetch('steps').map { |step| step['run'].to_s }.join("\n")
+    %w[scripts/check-delivery.sh scripts/test-delivery.sh scripts/test-release-management.sh scripts/test-release-publication.py].each do |script|
+      raise "ci missing required guard #{script}" unless verify_steps.include?(script)
     end
   end
 
