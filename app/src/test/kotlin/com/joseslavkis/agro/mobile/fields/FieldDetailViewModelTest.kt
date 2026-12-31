@@ -217,5 +217,9 @@ class FieldDetailViewModelTest {
                 ).value
             assertEquals(listOf(sector), item.sectors)
             assertEquals(field.sectorDistribution(listOf(sector)), item.distribution)
+            viewModel.onMapTap(GeoPoint(-37.815, -58.2775))
+            assertEquals(SectorSelection.Sector(sector.id), viewModel.selection.value)
+            viewModel.onMapTap(GeoPoint(-37.7, -58.2))
+            assertEquals(SectorSelection.Field, viewModel.selection.value)
         }
 }

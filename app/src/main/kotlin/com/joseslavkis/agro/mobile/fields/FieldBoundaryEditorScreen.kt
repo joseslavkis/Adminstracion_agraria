@@ -685,7 +685,7 @@ private fun CrosshairOverlay(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun MapAttribution(
+internal fun MapAttribution(
     layer: BoundaryBaseLayer,
     modifier: Modifier = Modifier,
 ) {
@@ -1207,7 +1207,7 @@ private fun BoundaryMenuToggle(
 }
 
 @Composable
-private fun rememberNetworkAvailable(): Boolean {
+internal fun rememberNetworkAvailable(): Boolean {
     val context = LocalContext.current
     val manager = remember(context) { context.getSystemService(ConnectivityManager::class.java) }
 

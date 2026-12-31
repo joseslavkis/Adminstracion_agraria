@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="field_sector_map_title">Mapa del campo</string>
+    <string name="field_sector_map_explore">Explorar mapa</string>
+    <string name="field_sector_map_hint">Tocá para mover, ampliar o elegir sectores</string>
+    <string name="field_sector_map_done">Listo</string>
+    <string name="field_sector_map_center">Centrar el perímetro</string>
+    <string name="field_sector_selection_ambiguous">Hay más de un sector en ese punto. Acercá el mapa para elegir uno.</string>
+</resources>

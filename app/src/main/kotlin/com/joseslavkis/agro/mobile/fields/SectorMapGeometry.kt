@@ -2,6 +2,7 @@ package com.joseslavkis.agro.mobile.fields
 
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
@@ -39,6 +40,38 @@ internal fun unclassifiedFeatures(remaining: UnclassifiedSurface.Remaining?): Fe
     FeatureCollection.fromFeatures(
         listOfNotNull(remaining?.polygons?.let { Feature.fromGeometry(it.toMapLibreMultiPolygon()) }),
     )
+
+internal fun selectedFeatures(
+    sectors: List<FieldSector>,
+    distribution: FieldSectorDistribution?,
+    selection: SectorSelection,
+): FeatureCollection {
+    val polygons =
+        when (selection) {
+            SectorSelection.Field, SectorSelection.Ambiguous -> {
+                emptyList()
+            }
+
+            is SectorSelection.Sector -> {
+                sectors.filter { it.id == selection.id }.flatMap { it.geometry.polygons }
+            }
+
+            is SectorSelection.Category -> {
+                sectors.filter { it.classification == selection.classification }.flatMap { it.geometry.polygons }
+            }
+
+            SectorSelection.Unclassified -> {
+                ((distribution as? FieldSectorDistribution.Measured)?.unclassified as? UnclassifiedSurface.Remaining)
+                    ?.polygons
+                    .orEmpty()
+            }
+        }
+    return FeatureCollection.fromFeatures(
+        listOfNotNull(
+            polygons.takeIf { it.isNotEmpty() }?.let { Feature.fromGeometry(it.toMapLibreMultiPolygon()) },
+        ),
+    )
+}
 
 private fun List<SectorPolygon>.toMapLibreMultiPolygon(): MultiPolygon =
     MultiPolygon.fromPolygons(
