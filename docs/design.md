@@ -218,3 +218,12 @@ permite desplazarse y ampliar, centrar el campo, alternar la capa cartográfica,
 la selección actual en un panel inferior que reutiliza el resumen contextual. No muestra manejadores, vértices ni
 guardado; la edición del perímetro es una acción explícita separada y, sin conexión, conserva el fondo neutro con un
 aviso. Los avisos generales y la advertencia de medición orientativa siguen las mismas reglas que el detalle.
+
+`Dibujar sector` abre un editor dedicado con el perímetro y los sectores existentes como contexto de solo lectura. La
+mira central agrega vértices a la polilínea abierta; tocar un vértice o lado permite arrastrarlo y `Eliminar vértice`
+aparece solo con un vértice seleccionado. La validación en segundo plano colorea el contorno de rojo mientras la
+geometría es inválida o está pendiente y de blanco cuando es válida, acompañada de un mensaje textual con el problema
+(autointersección, fuera del perímetro o superposición). Al cerrar, el panel inferior muestra únicamente las categorías
+compatibles con el campo, un nombre opcional y la superficie estimada; `Guardar sector` permanece deshabilitado hasta
+que la geometría y la clasificación son válidas. El borrador se restaura ante recreación y salir con cambios pide
+confirmación; Atrás y Volver no descartan ni guardan implícitamente.

@@ -397,14 +397,14 @@ private fun SelectableSectorRow(
 @Composable
 private fun sectorTitle(sector: FieldSector): String = sector.name?.value ?: stringResource(R.string.sector_unnamed)
 
-private fun categoryLabelRes(classification: SectorClassification): Int =
+internal fun categoryLabelRes(classification: SectorClassification): Int =
     when (classification) {
         SectorClassification.AGRICULTURAL -> R.string.sector_category_agricultural
         SectorClassification.LIVESTOCK -> R.string.sector_category_livestock
         SectorClassification.NON_PRODUCTIVE -> R.string.sector_category_non_productive
     }
 
-private fun sectorFillColor(classification: SectorClassification?): Color =
+internal fun sectorFillColor(classification: SectorClassification?): Color =
     Color(
         android.graphics.Color.parseColor(
             when (classification) {

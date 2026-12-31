@@ -615,7 +615,7 @@ private fun BoundaryMetricText(state: BoundaryEditorUiState) {
 }
 
 @Composable
-private fun MapControlButton(
+internal fun MapControlButton(
     icon: Int,
     label: String,
     onClick: () -> Unit,
@@ -647,7 +647,7 @@ private fun MapControlButton(
 }
 
 @Composable
-private fun MapStatusNotice(
+internal fun MapStatusNotice(
     text: String,
     modifier: Modifier = Modifier,
     error: Boolean = false,
@@ -672,7 +672,7 @@ private fun MapStatusNotice(
 }
 
 @Composable
-private fun CrosshairOverlay(modifier: Modifier = Modifier) {
+internal fun CrosshairOverlay(modifier: Modifier = Modifier) {
     val ink = MaterialTheme.colorScheme.primary
     val paper = MaterialTheme.colorScheme.background
     Canvas(modifier.clearAndSetSemantics {}) {
