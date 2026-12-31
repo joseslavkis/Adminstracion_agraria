@@ -197,6 +197,12 @@ Cambiar la granularidad reutiliza las mediciones del mismo filtro, conserva la p
 la escala, las estadísticas y el gráfico resultantes. El modo del gráfico se conserva y, si se había elegido una
 fecha, se muestra el período que la contiene en la nueva escala.
 
+La acción `Ampliar gráfico` de la sección del gráfico lo muestra a pantalla completa sobre un fondo opaco, con título,
+`Contraer gráfico`, los mismos controles de granularidad y modo y el gráfico; Atrás contrae primero y nunca sale de la
+pantalla. Al ampliar, contraer o volver se conservan la granularidad, el modo `Por período`/`Acumulada`, el filtro de
+período y el período seleccionado. La vista no se abre automáticamente, no bloquea la orientación y su contenido se
+desplaza en vertical para mantener el texto legible al 200 %, aprovechando el ancho disponible en horizontal.
+
 La delimitación sin perímetro continúa anunciándose como `Descubrimiento` con `Ver mis campos` y `Más tarde` en la
 misma región general de avisos, con preferencia para la actualización disponible más reciente.
 

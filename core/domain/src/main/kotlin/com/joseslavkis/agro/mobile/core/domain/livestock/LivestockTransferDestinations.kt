@@ -4,11 +4,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 
-/**
- * A field paired with its livestock sectors that are valid bovine transfer destinations.
- *
- * The current [FieldSector] model has no archived flag, so no archived-sector filter applies.
- */
+/** A field paired with its active livestock sectors that are valid bovine transfer destinations. */
 data class TransferFieldOption(
     val field: Field,
     val sectors: List<FieldSector>,
@@ -18,10 +14,12 @@ data class TransferFieldOption(
         require(sectors.isNotEmpty()) { "Transfer destinations require at least one livestock sector" }
         require(
             sectors.all { sector ->
-                sector.fieldId == field.id && sector.classification == SectorClassification.LIVESTOCK
+                sector.fieldId == field.id &&
+                    sector.classification == SectorClassification.LIVESTOCK &&
+                    !sector.archived
             },
         ) {
-            "Transfer sectors must be livestock sectors of their option field"
+            "Transfer sectors must be active livestock sectors of their option field"
         }
     }
 }
@@ -42,9 +40,10 @@ data class TransferDestinationOptions(
 }
 
 /**
- * Livestock sectors of [field] eligible as destinations, preserving input order.
+ * Active livestock sectors of [field] eligible as destinations, preserving input order.
  *
- * Returns an empty list when the field does not allow livestock activity.
+ * Archived sectors are historical records and are never offered as destinations. Returns an empty list when the
+ * field does not allow livestock activity.
  */
 fun eligibleLivestockSectors(
     field: Field,
@@ -52,7 +51,9 @@ fun eligibleLivestockSectors(
 ): List<FieldSector> =
     if (field.activities.livestock) {
         sectors.filter { sector ->
-            sector.fieldId == field.id && sector.classification == SectorClassification.LIVESTOCK
+            sector.fieldId == field.id &&
+                sector.classification == SectorClassification.LIVESTOCK &&
+                !sector.archived
         }
     } else {
         emptyList()
@@ -61,11 +62,10 @@ fun eligibleLivestockSectors(
 /**
  * Computes bovine transfer destinations for [originSector].
  *
- * Only livestock-capable fields and `LIVESTOCK` sectors are eligible; [originSector] is always
- * excluded from `sameFieldSectors`. If the origin field is missing from [fields] or does not allow
- * livestock activity, no destination is offered. Archived sectors do not exist in the current
- * `FieldSector` model, so none are filtered. Input order of [fields] and [allSectors] is preserved,
- * keeping UI ordering aligned with existing field and sector queries.
+ * Only livestock-capable fields and active `LIVESTOCK` sectors are eligible; [originSector] is always excluded from
+ * `sameFieldSectors` and an archived origin cannot transfer, so it receives no destination. If the origin field is
+ * missing from [fields] or does not allow livestock activity, no destination is offered. Input order of [fields] and
+ * [allSectors] is preserved, keeping UI ordering aligned with existing field and sector queries.
  */
 fun transferDestinationOptions(
     originSector: FieldSector,
@@ -73,7 +73,7 @@ fun transferDestinationOptions(
     allSectors: List<FieldSector>,
 ): TransferDestinationOptions {
     val originField = fields.firstOrNull { it.id == originSector.fieldId }
-    if (originField == null || !originField.activities.livestock) {
+    if (originField == null || !originField.activities.livestock || originSector.archived) {
         return TransferDestinationOptions(emptyList(), emptyList())
     }
     val sameFieldSectors =
