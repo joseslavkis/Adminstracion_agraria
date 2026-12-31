@@ -4,11 +4,14 @@ import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
+import androidx.compose.runtime.BroadcastFrameClock
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.node.RootForTest
+import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.compositionContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
@@ -35,13 +38,18 @@ import com.joseslavkis.agro.mobile.livestock.operation.LivestockOperationMode.MO
 import com.joseslavkis.agro.mobile.livestock.operation.LivestockOperationMode.RECLASSIFICATION
 import com.joseslavkis.agro.mobile.livestock.operation.LivestockOperationMode.RECOUNT_CORRECTION
 import com.joseslavkis.agro.mobile.livestock.operation.LivestockOperationMode.TRANSFER
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import java.time.Duration
+import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -51,6 +59,37 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LivestockSummaryScreenTest {
+    private val harnesses = mutableListOf<SummaryHarness>()
+
+    @AfterTest
+    fun closeHarnesses() {
+        harnesses.asReversed().forEach { it.close() }
+    }
+
+    @Suppress("LongParameterList")
+    private fun summaryHarness(
+        state: LivestockSummaryUiState,
+        fontScale: Float = 1f,
+        onRegisterMovement: (LivestockOperationMode?) -> Unit = {},
+        onOpenHistory: () -> Unit = {},
+        onOpenChart: (() -> Unit)? = null,
+        onAddSector: ((FieldId) -> Unit)? = null,
+        onOpenSector: ((SectorId) -> Unit)? = null,
+        onOpenField: ((FieldId) -> Unit)? = null,
+        onBack: (() -> Unit)? = null,
+    ): SummaryHarness =
+        SummaryHarness(
+            state,
+            fontScale,
+            onRegisterMovement,
+            onOpenHistory,
+            onOpenChart,
+            onAddSector,
+            onOpenSector,
+            onOpenField,
+            onBack,
+        ).also(harnesses::add)
+
     private val fieldA = testField("field-a", "La Esperanza", "90", agriculture = true, livestock = true)
     private val fieldB = testField("field-b", "El Monte", "40", agriculture = false, livestock = true)
     private val fieldCrops = testField("field-crops", "Cultivos", "120", agriculture = true, livestock = false)
@@ -75,7 +114,7 @@ class LivestockSummaryScreenTest {
         var historyClicks = 0
         var chartClicks = 0
         val harness =
-            SummaryHarness(
+            summaryHarness(
                 state = state,
                 onRegisterMovement = { modes += it },
                 onOpenHistory = { historyClicks++ },
@@ -109,7 +148,7 @@ class LivestockSummaryScreenTest {
         val state =
             stateFor(LivestockSummaryScope.Sector(pastureA1.id), mapOf(pastureA1.id to stock(pastureA1, COW to 100L)))
         val modes = mutableListOf<LivestockOperationMode?>()
-        val harness = SummaryHarness(state, onRegisterMovement = { modes += it })
+        val harness = summaryHarness(state, onRegisterMovement = { modes += it })
         val options =
             listOf(
                 "Incorporación" to ADDITION,
@@ -133,7 +172,7 @@ class LivestockSummaryScreenTest {
         val modes = mutableListOf<LivestockOperationMode?>()
         var historyClicks = 0
         val harness =
-            SummaryHarness(
+            summaryHarness(
                 state = state,
                 onRegisterMovement = { modes += it },
                 onOpenHistory = { historyClicks++ },
@@ -158,7 +197,7 @@ class LivestockSummaryScreenTest {
     fun sectorKnownZeroBaselineIsNotTreatedAsUnrecorded() {
         val state =
             stateFor(LivestockSummaryScope.Sector(pastureA1.id), mapOf(pastureA1.id to stock(pastureA1, COW to 0L)))
-        val harness = SummaryHarness(state)
+        val harness = summaryHarness(state)
         assertTrue(harness.hasText("Existencias totales"))
         assertTrue(harness.hasText("0"))
         assertTrue(harness.hasText("0,00"))
@@ -172,7 +211,7 @@ class LivestockSummaryScreenTest {
     fun howItWorksStartsCollapsedRevealsExactFormulaAndIsAccessible() {
         val state =
             stateFor(LivestockSummaryScope.Sector(pastureA1.id), mapOf(pastureA1.id to stock(pastureA1, COW to 100L)))
-        val harness = SummaryHarness(state)
+        val harness = summaryHarness(state)
         assertFalse(harness.hasText(howItWorks))
         assertTrue(harness.hasText("Cómo se calcula"))
         val howButton = harness.clickableNode("Cómo se calcula")
@@ -194,7 +233,7 @@ class LivestockSummaryScreenTest {
         val completeSectorStock = mapOf(pastureA1.id to stock(pastureA1, COW to 100L))
         val base = stateFor(LivestockSummaryScope.Field(fieldA.id), completeSectorStock)
         val unavailable = base.copy(summary = base.summary.copy(density = LivestockDensity.Unavailable))
-        val harness = SummaryHarness(unavailable)
+        val harness = summaryHarness(unavailable)
         assertTrue(harness.hasText("No disponible"))
         assertFalse(harness.hasText("NaN"))
         assertFalse(harness.hasText("∞"))
@@ -202,7 +241,7 @@ class LivestockSummaryScreenTest {
         assertFalse(harness.allTexts().any { it.contains("NaN") || it.contains("∞") || it.contains("Infinity") })
 
         val invalidDouble = base.copy(summary = base.summary.copy(density = LivestockDensity.Available(Double.NaN)))
-        val invalidHarness = SummaryHarness(invalidDouble)
+        val invalidHarness = summaryHarness(invalidDouble)
         assertTrue(invalidHarness.hasText("No disponible"))
         assertFalse(
             invalidHarness.allTexts().any { it.contains("NaN") || it.contains("∞") || it.contains("Infinity") },
@@ -220,7 +259,7 @@ class LivestockSummaryScreenTest {
         val modes = mutableListOf<LivestockOperationMode?>()
         val openedSectors = mutableListOf<SectorId>()
         val harness =
-            SummaryHarness(
+            summaryHarness(
                 state = state,
                 onRegisterMovement = { modes += it },
                 onOpenSector = { openedSectors += it },
@@ -264,7 +303,7 @@ class LivestockSummaryScreenTest {
         var historyClicks = 0
         var chartClicks = 0
         val harness =
-            SummaryHarness(
+            summaryHarness(
                 state = state,
                 onOpenHistory = { historyClicks++ },
                 onOpenChart = { chartClicks++ },
@@ -302,14 +341,14 @@ class LivestockSummaryScreenTest {
                 sectors = listOf(cropA),
             )
         val addedFields = mutableListOf<FieldId>()
-        val withCallback = SummaryHarness(emptyFieldState, onAddSector = { addedFields += it })
+        val withCallback = summaryHarness(emptyFieldState, onAddSector = { addedFields += it })
         assertTrue(withCallback.hasText("No hay sectores ganaderos definidos todavía"))
         assertTrue(withCallback.hasText("Podés delimitar sectores ganaderos desde Mis campos."))
         assertTrue(withCallback.hasText("Dibujar sector"))
         withCallback.click("Dibujar sector")
         assertEquals(listOf(fieldA.id), addedFields)
 
-        val withoutCallback = SummaryHarness(emptyFieldState)
+        val withoutCallback = summaryHarness(emptyFieldState)
         assertTrue(withoutCallback.hasText("Podés delimitar sectores ganaderos desde Mis campos."))
         assertFalse(withoutCallback.hasText("Dibujar sector"))
 
@@ -320,7 +359,7 @@ class LivestockSummaryScreenTest {
                 fields = listOf(fieldA),
                 sectors = listOf(cropA),
             )
-        val globalHarness = SummaryHarness(globalEmpty, onAddSector = { addedFields += it })
+        val globalHarness = summaryHarness(globalEmpty, onAddSector = { addedFields += it })
         assertTrue(globalHarness.hasText("No hay sectores ganaderos definidos todavía"))
         assertTrue(globalHarness.hasText("Podés delimitar sectores ganaderos desde Mis campos."))
         assertFalse(globalHarness.hasText("Dibujar sector"))
@@ -333,7 +372,7 @@ class LivestockSummaryScreenTest {
                 fields = listOf(fieldA, fieldB, fieldCrops),
                 sectors = listOf(pastureA1, pastureB1, pastureInCropField),
             )
-        val nonLivestockHarness = SummaryHarness(nonLivestockField, onAddSector = { addedFields += it })
+        val nonLivestockHarness = summaryHarness(nonLivestockField, onAddSector = { addedFields += it })
         assertTrue(nonLivestockHarness.hasText("No hay sectores ganaderos definidos todavía"))
         assertTrue(nonLivestockHarness.hasText("Este campo no tiene la actividad Ganadería."))
         assertFalse(nonLivestockHarness.hasText("Dibujar sector"))
@@ -348,7 +387,7 @@ class LivestockSummaryScreenTest {
                 listOf(fieldA),
                 listOf(pastureA1),
             )
-        val missingSector = SummaryHarness(missingSectorState)
+        val missingSector = summaryHarness(missingSectorState)
         assertTrue(missingSector.hasText("El sector ya no está disponible."))
         assertTrue(missingSector.hasText("Volvé al detalle y abrí el sector de nuevo si sigue disponible."))
 
@@ -359,7 +398,7 @@ class LivestockSummaryScreenTest {
                 listOf(fieldA),
                 listOf(pastureA1),
             )
-        val missingField = SummaryHarness(missingFieldState)
+        val missingField = summaryHarness(missingFieldState)
         assertTrue(missingField.hasText("Este campo ya no está disponible."))
         assertTrue(
             missingField.hasText(
@@ -368,7 +407,7 @@ class LivestockSummaryScreenTest {
         )
 
         val loading =
-            SummaryHarness(
+            summaryHarness(
                 LivestockSummaryUiState.loading(LivestockSummaryScope.Sector(pastureA1.id)),
             )
         assertTrue(loading.hasText("Cargando…"))
@@ -387,7 +426,7 @@ class LivestockSummaryScreenTest {
         val modes = mutableListOf<LivestockOperationMode?>()
         var backs = 0
         val harness =
-            SummaryHarness(
+            summaryHarness(
                 state = state,
                 fontScale = 2f,
                 onRegisterMovement = { modes += it },
@@ -438,13 +477,22 @@ private class SummaryHarness(
     onOpenField: ((FieldId) -> Unit)? = null,
     onBack: (() -> Unit)? = null,
 ) {
-    private val activity: ComponentActivity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
-    private val view: View
+    private val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
+    private val activity = controller.get()
+    private val frameClock = BroadcastFrameClock()
+    private val recomposer = Recomposer(Dispatchers.Main.immediate + frameClock)
+    private val scope = CoroutineScope(Dispatchers.Main.immediate + frameClock + SupervisorJob())
+    private val animatorScale =
+        Settings.Global.getFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
+    private val view = ComposeView(activity)
+    private var frameTime = 0L
     val root: RootForTest
 
     init {
         Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
-        activity.setContent {
+        scope.launch { recomposer.runRecomposeAndApplyChanges() }
+        view.compositionContext = recomposer
+        view.setContent {
             AgroTheme {
                 val density = LocalDensity.current
                 CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
@@ -461,8 +509,8 @@ private class SummaryHarness(
                 }
             }
         }
+        activity.setContentView(view)
         shadowOf(activity.mainLooper).idle()
-        view = activity.findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
         layout()
         root = assertNotNull(findSummaryRoot(view))
         pump()
@@ -561,12 +609,34 @@ private class SummaryHarness(
     }
 
     private fun pump() {
-        Snapshot.sendApplyNotifications()
-        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(32))
+        drainFrames()
         layout()
         root.measureAndLayoutForTest()
+        drainFrames()
+    }
+
+    private fun drainFrames() {
         Snapshot.sendApplyNotifications()
-        shadowOf(activity.mainLooper).idleFor(Duration.ofMillis(32))
+        shadowOf(activity.mainLooper).idle()
+        var passes = 0
+        while (frameClock.hasAwaiters || recomposer.currentState.value == Recomposer.State.PendingWork) {
+            check(passes++ < MAX_FRAME_PASSES) { "Summary composition did not settle" }
+            if (frameClock.hasAwaiters) {
+                frameTime += FRAME_NANOS
+                frameClock.sendFrame(frameTime)
+            }
+            Snapshot.sendApplyNotifications()
+            shadowOf(activity.mainLooper).idle()
+        }
+    }
+
+    fun close() {
+        view.disposeComposition()
+        recomposer.cancel()
+        scope.cancel()
+        controller.pause().stop().destroy()
+        shadowOf(activity.mainLooper).idle()
+        Settings.Global.putFloat(activity.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, animatorScale)
     }
 
     private fun nodes(): List<SemanticsNode> {
@@ -583,6 +653,8 @@ private class SummaryHarness(
     companion object {
         private const val VIEWPORT_WIDTH = 1080
         private const val VIEWPORT_HEIGHT = 2400
+        private const val FRAME_NANOS = 16_000_000L
+        private const val MAX_FRAME_PASSES = 50
     }
 }
 
