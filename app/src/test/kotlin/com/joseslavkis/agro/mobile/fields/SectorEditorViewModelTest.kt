@@ -1,5 +1,6 @@
 package com.joseslavkis.agro.mobile.fields
 
+import androidx.lifecycle.SavedStateHandle
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
@@ -15,6 +16,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
@@ -108,6 +110,9 @@ class SectorEditorViewModelTest {
             assertTrue(closed.closedValid)
             assertNull(closed.problem)
             assertNotNull(closed.estimatedArea)
+            assertFalse(closed.canConfirm)
+            editor.selectClassification(SectorClassification.AGRICULTURAL)
+            assertTrue(editor.uiState.value.canConfirm)
         }
 
     @Test
@@ -237,27 +242,117 @@ class SectorEditorViewModelTest {
             assertFalse(state.closedValid)
         }
 
+    @Test
+    fun allowsOnlyCompatibleClassifications() =
+        runTest(dispatcher) {
+            val editor = editor(FakeFieldRepository(listOf(field())), FakeSectorRepository())
+            runCurrent()
+            assertEquals(
+                listOf(SectorClassification.AGRICULTURAL, SectorClassification.NON_PRODUCTIVE),
+                editor.uiState.value.allowedClassifications,
+            )
+            editor.selectClassification(SectorClassification.LIVESTOCK)
+            assertNull(editor.uiState.value.classification)
+            editor.selectClassification(SectorClassification.NON_PRODUCTIVE)
+            assertEquals(SectorClassification.NON_PRODUCTIVE, editor.uiState.value.classification)
+        }
+
+    @Test
+    fun savesSectorWithClassificationAndOptionalName() =
+        runTest(dispatcher) {
+            val field = field()
+            val fields = FakeFieldRepository(listOf(field))
+            val sectors = FakeSectorRepository()
+            val editor = editor(fields, sectors)
+            runCurrent()
+            westPoints.forEach(editor::addVertex)
+            runCurrent()
+            editor.closeShape()
+            runCurrent()
+            editor.selectClassification(SectorClassification.AGRICULTURAL)
+            editor.updateName("  Lote Norte  ")
+            assertTrue(editor.uiState.value.canConfirm)
+            editor.save()
+            runCurrent()
+            val saved = editor.uiState.value
+            assertNotNull(saved.savedSectorId)
+            assertFalse(saved.saving)
+            assertFalse(saved.saveFailed)
+            val stored = sectors.sectors(field.id).first().single()
+            assertEquals(saved.savedSectorId, stored.id)
+            assertEquals(SectorClassification.AGRICULTURAL, stored.classification)
+            assertEquals("Lote Norte", stored.name?.value)
+            assertEquals(
+                westPoints,
+                stored.geometry.polygons
+                    .single()
+                    .shell,
+            )
+        }
+
+    @Test
+    fun restoresPersistedDraftAndRevalidatesIt() =
+        runTest(dispatcher) {
+            val saved = SavedStateHandle()
+            saved["sectorEditor.vertices"] = encodePoints(westPoints)
+            saved["sectorEditor.drawing"] = false
+            saved["sectorEditor.classification"] = "AGRICULTURAL"
+            saved["sectorEditor.name"] = "Borrador"
+            val editor = editor(FakeFieldRepository(listOf(field())), FakeSectorRepository(), saved)
+            runCurrent()
+            val restored = editor.uiState.value
+            assertEquals(westPoints, restored.vertices)
+            assertFalse(restored.drawing)
+            assertEquals(SectorClassification.AGRICULTURAL, restored.classification)
+            assertEquals("Borrador", restored.sectorName)
+            assertTrue(restored.closedValid)
+            assertTrue(restored.canConfirm)
+            assertTrue(restored.isDirty)
+        }
+
+    @Test
+    fun incompatibleSelectedClassificationIsClearedWhenFieldChanges() =
+        runTest(dispatcher) {
+            val fields = FakeFieldRepository(listOf(field()))
+            val editor = editor(fields, FakeSectorRepository())
+            runCurrent()
+            editor.selectClassification(SectorClassification.AGRICULTURAL)
+            fields.replaceStored(field(agriculture = false, livestock = true))
+            runCurrent()
+            assertNull(editor.uiState.value.classification)
+            assertEquals(
+                listOf(SectorClassification.LIVESTOCK, SectorClassification.NON_PRODUCTIVE),
+                editor.uiState.value.allowedClassifications,
+            )
+        }
+
     private fun editor(
         fields: FakeFieldRepository,
         sectors: FakeSectorRepository,
+        saved: SavedStateHandle = SavedStateHandle(),
     ): SectorEditorViewModel =
         SectorEditorViewModel(
             fields,
             sectors,
             fieldId(),
+            savedStateHandle = saved,
             calculationDispatcher = dispatcher,
         )
 
     private fun fieldId(): FieldId = requireNotNull(FieldId.parse("field-1"))
 
-    private fun field(boundaryValue: FieldBoundary? = boundary): Field =
+    private fun field(
+        agriculture: Boolean = true,
+        livestock: Boolean = false,
+        boundaryValue: FieldBoundary? = boundary,
+    ): Field =
         Field.create(
             id = fieldId(),
             values =
                 FieldValues(
                     name = requireNotNull(FieldName.parse("La Esperanza")),
                     area = requireNotNull(Hectares.parse("90")),
-                    activities = requireNotNull(FieldActivities.of(true, false)),
+                    activities = requireNotNull(FieldActivities.of(agriculture, livestock)),
                 ),
             at = at,
             boundary = boundaryValue,
