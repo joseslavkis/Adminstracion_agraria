@@ -37,6 +37,13 @@ NOTE_MAP = (
     (re.compile(r"(^|/)(AgroApplication|MainActivity)\.kt$"), "Inicio y experiencia de uso"),
 )
 RELEASE_NOTES_BY_VERSION = {
+    "0.10.0": (
+        "Mapa en pantalla completa para el detalle, la edición de sectores y el perímetro, conservando encuadre, selección y borrador",
+        "Edición de datos y contorno de sectores existentes sin volver a delimitar todo el sector y conservando su identidad y vínculos",
+        "Guardado atómico de los cambios del sector y descarte seguro al cancelar sin modificar los datos guardados",
+        "Borrador de sector en cian, claramente distinguible del perímetro blanco y de la selección ámbar",
+        "Todos los datos existentes se conservan al actualizar, sin cambios de esquema",
+    ),
     "0.7.1": (
         "Registro de lluvias más estable al cambiar la escala, sin saltos de lectura ni parpadeos",
         "Gráficos con referencias en milímetros y acumulados alineados de todos los establecimientos",
