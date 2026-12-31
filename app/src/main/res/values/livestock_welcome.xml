@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="livestock_welcome_title">Ganadería bovina</string>
+    <string name="livestock_welcome_capability_stock">Registrar las existencias de cada potrero.</string>
+    <string name="livestock_welcome_capability_transfers">Trasladar ganado entre potreros y campos.</string>
+    <string name="livestock_welcome_capability_categories">Cambiar categorías y registrar mortandad.</string>
+    <string name="livestock_welcome_capability_history">Consultar historiales, gráficos e indicadores.</string>
+    <string name="livestock_welcome_primary">Explorar Ganadería</string>
+    <string name="livestock_welcome_secondary">Continuar</string>
+    <string name="livestock_welcome_error">No pudimos guardar tu elección. Volvé a intentar.</string>
+</resources>
