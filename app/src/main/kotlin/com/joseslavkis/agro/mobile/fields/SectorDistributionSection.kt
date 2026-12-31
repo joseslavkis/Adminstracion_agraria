@@ -60,6 +60,7 @@ internal fun SectorDistributionSection(
     onDeleteSector: (FieldSector) -> Unit = {},
     onSplitSector: (FieldSector) -> Unit = {},
     onSplitSurface: () -> Unit = {},
+    onEditSharedBoundary: (FieldSector) -> Unit = {},
 ) {
     val selectedSector =
         (selection as? SectorSelection.Sector)?.let { selected ->
@@ -120,6 +121,7 @@ internal fun SectorDistributionSection(
                     onDelete = selectedSector?.let { sector -> { onDeleteSector(sector) } },
                     onSplitSector = selectedSector?.let { sector -> { onSplitSector(sector) } },
                     onSplitSurface = onSplitSurface,
+                    onEditSharedBoundary = selectedSector?.let { sector -> { onEditSharedBoundary(sector) } },
                 )
             }
         }
@@ -137,6 +139,7 @@ private fun MeasuredDistribution(
     onDelete: (() -> Unit)?,
     onSplitSector: (() -> Unit)?,
     onSplitSurface: () -> Unit,
+    onEditSharedBoundary: (() -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
         SectorSelectionPanel(
@@ -147,6 +150,7 @@ private fun MeasuredDistribution(
             onDeleteSector = onDelete,
             onSplitSector = onSplitSector,
             onSplitSurface = onSplitSurface.takeIf { measured.unclassified is UnclassifiedSurface.Remaining },
+            onEditSharedBoundary = onEditSharedBoundary,
         )
         DistributionBar(measured)
         measured.categories.forEach { category ->
@@ -197,6 +201,7 @@ internal fun SectorSelectionPanel(
     onDeleteSector: (() -> Unit)? = null,
     onSplitSector: (() -> Unit)? = null,
     onSplitSurface: (() -> Unit)? = null,
+    onEditSharedBoundary: (() -> Unit)? = null,
 ) {
     val context = selectionContext(item, measured, selection) ?: return
     Column(
@@ -241,6 +246,13 @@ internal fun SectorSelectionPanel(
                     AgroTextButton(
                         text = stringResource(R.string.sector_split_sector_action),
                         onClick = onSplit,
+                        icon = AgroIcons.Split,
+                    )
+                }
+                onEditSharedBoundary?.let { onShared ->
+                    AgroTextButton(
+                        text = stringResource(R.string.shared_boundary_action),
+                        onClick = onShared,
                         icon = AgroIcons.Split,
                     )
                 }

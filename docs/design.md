@@ -251,3 +251,13 @@ superficie sin clasificar). Al confirmar se persiste con `SectorRepository.repla
 identificador original se retira y todas las partes reciben identificadores nuevos; dividir una superficie sin
 clasificar agrega sectores nuevos sin alterar los existentes. La línea puede ajustarse arrastrando vértices y
 manejadores antes de confirmar, y también queda restaurable como borrador.
+
+Un sector seleccionado también ofrece `Editar frontera compartida`. La frontera se deriva topológicamente de la
+intersección de los bordes de dos sectores contiguos; si el sector tiene varios linderantes, se elige cuál ajustar.
+En el editor, los extremos de la frontera quedan fijos y la línea se modifica arrastrando vértices interiores o
+insertando manejadores en los segmentos; la validación en vivo con `previewSharedBoundaryEdit` exige que la nueva
+frontera permanezca dentro de la unión de ambos sectores, conserve los extremos y no toque el perímetro exterior.
+La vista previa muestra las superficies antes y después de ambos sectores, y al guardar se persiste con
+`SectorRepository.replace` atómico preservando identificadores, nombres, clasificaciones y fechas de creación; un
+cambio inválido mantiene la geometría anterior y muestra el error sin cerrar el editor. `Restablecer frontera`
+vuelve al trazado original del borrador.
