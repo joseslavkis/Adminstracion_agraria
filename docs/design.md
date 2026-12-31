@@ -233,3 +233,9 @@ permite cambiar solo entre categorías compatibles con el campo y modificar el n
 geometría y fecha de creación. La eliminación pide confirmación y libera la superficie como sin clasificar, sin
 reasignarla automáticamente a vecinos. Los errores de escritura se informan sin cerrar el diálogo de edición ni
 modificar los datos guardados.
+
+Si un borrador de sector queda completamente dentro de un único sector existente y deja un remanente válido,
+el editor ofrece una reasignación explícita: muestra el sector afectado, su superficie antes y después, y la del
+sector nuevo. Al confirmar, el sector existente conserva identidad y nombre pero pierde la superficie cedida, y el
+sector nuevo se crea en la misma transacción (`replace`). Un solapamiento parcial, total o con varios sectores
+sigue rechazándose como solapamiento accidental; nunca se recorta un sector guardado sin confirmación.

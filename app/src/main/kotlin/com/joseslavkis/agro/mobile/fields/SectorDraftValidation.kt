@@ -8,6 +8,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 import com.joseslavkis.agro.mobile.core.domain.fields.contains
+import com.joseslavkis.agro.mobile.core.domain.fields.excluding
 import kotlin.math.roundToLong
 
 enum class SectorDraftProblem {
@@ -18,10 +19,24 @@ enum class SectorDraftProblem {
     INCOMPATIBLE_CLASSIFICATION,
 }
 
+/** Explicit reassignment preview: the draft is carved out of one existing sector. */
+data class SectorExclusionPlan(
+    val affected: FieldSector,
+    val remainder: SectorGeometry,
+    val newArea: Hectares?,
+) {
+    val remainingArea: Hectares?
+        get() = Hectares.fromSquareMeters(remainder.areaSquareMeters.roundToLong())
+
+    val affectedArea: Hectares?
+        get() = Hectares.fromSquareMeters(affected.areaSquareMeters.roundToLong())
+}
+
 internal data class SectorDraftValidation(
     val valid: Boolean,
     val problem: SectorDraftProblem?,
     val area: Hectares?,
+    val exclusion: SectorExclusionPlan? = null,
 )
 
 /** Pure draft validation for the sector editor; never modifies the field or stored sectors. */
@@ -45,24 +60,41 @@ private fun validateClosed(
     sectors: List<FieldSector>,
     vertices: List<GeoPoint>,
 ): SectorDraftValidation {
-    val geometry =
-        SectorGeometry.create(listOf(SectorPolygon(vertices)))
-            ?: return invalid(SectorDraftProblem.INVALID_GEOMETRY)
+    val geometry = SectorGeometry.create(listOf(SectorPolygon(vertices)))
     return when {
-        !geometry.isWithin(boundary) -> {
-            invalid(SectorDraftProblem.OUTSIDE_PERIMETER)
-        }
-
-        sectors.any { it.geometry.overlapsAreaWith(geometry) } -> {
-            invalid(SectorDraftProblem.OVERLAP)
-        }
-
-        else -> {
-            val area = Hectares.fromSquareMeters(geometry.areaSquareMeters.roundToLong())
-            SectorDraftValidation(valid = true, problem = null, area = area)
-        }
+        geometry == null -> invalid(SectorDraftProblem.INVALID_GEOMETRY)
+        !geometry.isWithin(boundary) -> invalid(SectorDraftProblem.OUTSIDE_PERIMETER)
+        else -> closedValidation(sectors, geometry)
     }
 }
+
+private fun closedValidation(
+    sectors: List<FieldSector>,
+    geometry: SectorGeometry,
+): SectorDraftValidation {
+    val area = Hectares.fromSquareMeters(geometry.areaSquareMeters.roundToLong())
+    val overlapping = sectors.filter { it.geometry.overlapsAreaWith(geometry) }
+    return when {
+        overlapping.isEmpty() -> SectorDraftValidation(valid = true, problem = null, area = area)
+        else -> exclusionValidation(geometry, overlapping, area) ?: invalid(SectorDraftProblem.OVERLAP)
+    }
+}
+
+/**
+ * A draft qualifies as an explicit exclusion only when it lies entirely inside a single existing
+ * sector and leaves a positive valid remainder. Partial or multi-sector overlaps stay rejected.
+ */
+private fun exclusionValidation(
+    geometry: SectorGeometry,
+    overlapping: List<FieldSector>,
+    area: Hectares?,
+): SectorDraftValidation? =
+    overlapping.singleOrNull()?.let { affected ->
+        affected.geometry.excluding(geometry)?.let { remainder ->
+            val plan = SectorExclusionPlan(affected, remainder, area)
+            SectorDraftValidation(valid = true, problem = null, area = area, exclusion = plan)
+        }
+    }
 
 private fun validateOpenPath(
     boundary: FieldBoundary,

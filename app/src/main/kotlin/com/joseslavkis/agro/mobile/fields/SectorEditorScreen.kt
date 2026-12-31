@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.joseslavkis.agro.mobile.R
@@ -354,6 +355,7 @@ private fun ClosedActions(
     state: SectorEditorUiState,
     viewModel: SectorEditorViewModel,
 ) {
+    state.exclusion?.let { ExclusionPreview(it) }
     Text(
         stringResource(R.string.sector_editor_classification_title),
         color = MaterialTheme.colorScheme.onBackground,
@@ -382,10 +384,51 @@ private fun ClosedActions(
         verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
     ) {
         AgroPrimaryButton(
-            text = stringResource(R.string.sector_editor_confirm),
+            text =
+                stringResource(
+                    if (state.exclusion != null) R.string.sector_exclusion_confirm else R.string.sector_editor_confirm,
+                ),
             onClick = viewModel::save,
             enabled = state.canConfirm,
             loading = state.saving,
+        )
+    }
+}
+
+@Composable
+private fun ExclusionPreview(plan: SectorExclusionPlan) {
+    val name = plan.affected.name?.value ?: stringResource(R.string.sector_unnamed)
+    Column(
+        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs),
+    ) {
+        Text(
+            stringResource(R.string.sector_exclusion_title),
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Text(
+            stringResource(R.string.sector_exclusion_body, name),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            stringResource(
+                R.string.sector_exclusion_affected,
+                name,
+                plan.affectedArea?.displayText() ?: stringResource(R.string.sector_unclassified_unavailable),
+                plan.remainingArea?.displayText() ?: stringResource(R.string.sector_unclassified_unavailable),
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
+        )
+        Text(
+            stringResource(
+                R.string.sector_exclusion_new,
+                plan.newArea?.displayText() ?: stringResource(R.string.sector_unclassified_unavailable),
+            ),
+            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
 }

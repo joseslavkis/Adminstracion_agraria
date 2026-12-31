@@ -60,4 +60,9 @@
     <string name="sector_delete_body">El sector «%1$s» se quitará del campo. Su superficie quedará sin clasificar.</string>
     <string name="sector_delete_confirm">Eliminar</string>
     <string name="sector_admin_error">No se pudo guardar el cambio. Intentá de nuevo.</string>
+    <string name="sector_exclusion_title">Reasignar superficie</string>
+    <string name="sector_exclusion_body">El nuevo sector queda dentro de «%1$s». Al confirmar se quita esa superficie del sector existente.</string>
+    <string name="sector_exclusion_affected">%1$s: %2$s ha → %3$s ha</string>
+    <string name="sector_exclusion_new">Sector nuevo: %1$s ha</string>
+    <string name="sector_exclusion_confirm">Confirmar reasignación</string>
 </resources>
