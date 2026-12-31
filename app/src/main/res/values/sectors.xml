@@ -65,4 +65,24 @@
     <string name="sector_exclusion_affected">%1$s: %2$s ha → %3$s ha</string>
     <string name="sector_exclusion_new">Sector nuevo: %1$s ha</string>
     <string name="sector_exclusion_confirm">Confirmar reasignación</string>
+    <string name="sector_split_sector_title">Dividir sector</string>
+    <string name="sector_split_surface_title">Dividir superficie</string>
+    <string name="sector_split_add_point">Agregar punto</string>
+    <string name="sector_split_validating">Validando la línea divisoria…</string>
+    <string name="sector_split_hint">Con la mira agregá dos puntos sobre el borde de la superficie para trazar la línea divisoria.</string>
+    <string name="sector_split_start_connected">Primer extremo conectado al borde. Agregá el resto de la línea.</string>
+    <string name="sector_split_valid">La línea divide la superficie en %1$d partes.</string>
+    <string name="sector_split_problem_line">La línea se cruza o no es válida.</string>
+    <string name="sector_split_problem_endpoints">Conectá ambos extremos al borde de la superficie.</string>
+    <string name="sector_split_problem_division">La línea no divide la superficie en partes válidas. Ajustala o corregila.</string>
+    <string name="sector_split_preview_title">Superficies resultantes</string>
+    <string name="sector_split_piece">Parte %1$d · %2$s ha</string>
+    <string name="sector_split_piece_unmeasured">Parte %1$d</string>
+    <string name="sector_split_confirm">Confirmar división</string>
+    <string name="sector_split_save_error">No se pudo guardar la división. Intentá de nuevo.</string>
+    <string name="sector_split_discard_title">¿Descartar la división?</string>
+    <string name="sector_split_discard_body">Si salís ahora, se perderá la línea y la asignación de partes de este borrador.</string>
+    <string name="sector_split_no_sector_title">El sector ya no está disponible.</string>
+    <string name="sector_split_no_source_title">No hay superficie sin clasificar para dividir.</string>
+    <string name="sector_split_no_source_body">Volvé al detalle del campo para revisar sus sectores.</string>
 </resources>
