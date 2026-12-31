@@ -126,6 +126,7 @@ class SectorEditorViewModelTest {
                 )
             val overlapEditor = editor(FakeFieldRepository(listOf(field)), FakeSectorRepository(listOf(overlapping)))
             runCurrent()
+            assertEquals(listOf(overlapping), overlapEditor.uiState.value.contextSectors)
             westPoints.forEach(overlapEditor::addVertex)
             runCurrent()
             overlapEditor.closeShape()
@@ -209,6 +210,24 @@ class SectorEditorViewModelTest {
             assertNull(state.dragProblem)
             assertTrue(state.closedValid)
             assertEquals(westPoints, state.vertices)
+        }
+
+    @Test
+    fun deleteSelectedVertexRemovesPointAndUndoRestoresIt() =
+        runTest(dispatcher) {
+            val editor = editor(FakeFieldRepository(listOf(field())), FakeSectorRepository())
+            runCurrent()
+            westPoints.forEach(editor::addVertex)
+            runCurrent()
+            editor.selectVertex(1)
+            editor.deleteSelectedVertex()
+            runCurrent()
+            assertEquals(3, editor.uiState.value.vertices.size)
+            assertEquals(westPoints - westPoints[1], editor.uiState.value.vertices)
+            assertTrue(editor.uiState.value.openPathValid == true)
+            editor.undo()
+            runCurrent()
+            assertEquals(westPoints, editor.uiState.value.vertices)
         }
 
     @Test
