@@ -77,6 +77,7 @@ fun FieldDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val sectorNotice by viewModel.sectorNotice.collectAsStateWithLifecycle()
     val adminStatus by viewModel.sectorAdminStatus.collectAsStateWithLifecycle()
     var editingSector by remember { mutableStateOf<FieldSector?>(null) }
     var deletingSector by remember { mutableStateOf<FieldSector?>(null) }
@@ -125,6 +126,9 @@ fun FieldDetailScreen(
             onEdit,
             onEditBoundary,
             onOpenRainfall,
+            sectorNotice = sectorNotice,
+            onPostponeSectorNotice = viewModel::postponeSectorNotice,
+            onDismissSectorNotice = viewModel::dismissSectorNotice,
         )
     }
     val currentItem = (state as? LoadState.Content)?.value
@@ -182,6 +186,9 @@ private fun FieldDetailContent(
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
     onOpenRainfall: (() -> Unit)?,
+    sectorNotice: FieldSectorNoticeState,
+    onPostponeSectorNotice: () -> Unit,
+    onDismissSectorNotice: () -> Unit,
 ) {
     when (val current = state) {
         LoadState.Loading -> {
@@ -227,6 +234,19 @@ private fun FieldDetailContent(
                 DetailValue(
                     stringResource(R.string.field_detail_classification_label),
                     classificationLabel(item.classification),
+                )
+            }
+            sectorNotice.notice?.let { notice ->
+                FieldSectorNoticeCard(
+                    notice = notice,
+                    dismissFailed = sectorNotice.dismissFailed,
+                    actions =
+                        FieldSectorNoticeActions(
+                            onDelimitSectors = onAddSector,
+                            onPostpone = onPostponeSectorNotice,
+                            onDismiss = onDismissSectorNotice,
+                            onEditBoundary = onEditBoundary,
+                        ),
                 )
             }
             FieldSectorMapSection(item, selection, onMapTap, onOpenMap)
