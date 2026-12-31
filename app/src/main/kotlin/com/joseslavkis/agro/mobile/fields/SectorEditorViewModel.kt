@@ -1,0 +1,415 @@
+package com.joseslavkis.agro.mobile.fields
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.joseslavkis.agro.mobile.core.domain.fields.Field
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+enum class SectorEditorLoadStatus { LOADING, READY, NOT_FOUND, NO_PERIMETER, ERROR }
+
+data class SectorEditorUiState(
+    val loadStatus: SectorEditorLoadStatus = SectorEditorLoadStatus.LOADING,
+    val fieldBoundary: FieldBoundary? = null,
+    val vertices: List<GeoPoint> = emptyList(),
+    val drawing: Boolean = true,
+    val drag: BoundaryDragPreview? = null,
+    val dragProblem: SectorDraftProblem? = null,
+    val selectedVertex: Int? = null,
+    val selectedEdges: List<Int> = emptyList(),
+    val openPathValid: Boolean? = null,
+    val validating: Boolean = false,
+    val closedValid: Boolean = false,
+    val problem: SectorDraftProblem? = null,
+    val estimatedArea: Hectares? = null,
+    val canUndo: Boolean = false,
+    val notice: BoundaryNotice? = null,
+) {
+    val topology: BoundaryTopology
+        get() = if (drawing) BoundaryTopology.OPEN else BoundaryTopology.CLOSED
+
+    val displayVertices: List<GeoPoint>
+        get() = drag?.vertices ?: vertices
+
+    val invalidShape: Boolean
+        get() =
+            when {
+                drag != null -> !drag.valid
+                topology == BoundaryTopology.OPEN -> openPathValid == false
+                else -> vertices.size >= MIN_SECTOR_VERTICES && !closedValid
+            }
+
+    val canClose: Boolean
+        get() =
+            loadStatus == SectorEditorLoadStatus.READY && drawing && drag == null &&
+                !validating && openPathValid == true && vertices.size >= MIN_SECTOR_VERTICES
+
+    val canConfirm: Boolean
+        get() =
+            loadStatus == SectorEditorLoadStatus.READY && !drawing && drag == null &&
+                !validating && closedValid && problem == null
+}
+
+// Cohesive sector draft state machine: geometry, validation, history and drag previews.
+@Suppress("TooManyFunctions", "LargeClass")
+class SectorEditorViewModel(
+    private val fieldRepository: FieldRepository,
+    private val sectorRepository: SectorRepository,
+    private val fieldId: FieldId,
+    private val calculationDispatcher: CoroutineDispatcher = Dispatchers.Default,
+) : ViewModel() {
+    private var field: Field? = null
+    private var existingSectors: List<FieldSector> = emptyList()
+    private var previousBoundary: FieldBoundary? = null
+    private var validationJob: Job? = null
+    private var validationVersion = 0L
+    private var dragSequence = 0L
+    private var dragSession: DragSession? = null
+    private val undoStack = ArrayDeque<SectorDraftSnapshot>()
+
+    private val _uiState = MutableStateFlow(SectorEditorUiState())
+    val uiState: StateFlow<SectorEditorUiState> = _uiState.asStateFlow()
+
+    init {
+        observeRepository()
+    }
+
+    fun addVertex(point: GeoPoint) {
+        val current = _uiState.value
+        val ready =
+            current.loadStatus == SectorEditorLoadStatus.READY && current.drawing && current.drag == null
+        if (!ready || !point.isValidCoordinate() || current.vertices.lastOrNull() == point) return
+        if (current.vertices.size >= FieldBoundary.MAX_VERTICES) {
+            _uiState.value = current.copy(notice = BoundaryNotice.MAX_VERTICES)
+            return
+        }
+        pushUndo(current)
+        applyDraft(
+            current.copy(
+                vertices = current.vertices + point,
+                drag = null,
+                dragProblem = null,
+                selectedVertex = null,
+                selectedEdges = emptyList(),
+                openPathValid = null,
+                closedValid = false,
+                validating = false,
+                problem = null,
+                estimatedArea = null,
+                canUndo = true,
+                notice = null,
+            ),
+        )
+    }
+
+    fun closeShape() {
+        val current = _uiState.value
+        if (!current.canClose) return
+        pushUndo(current)
+        applyDraft(
+            current.copy(
+                drawing = false,
+                selectedVertex = null,
+                selectedEdges = emptyList(),
+                openPathValid = null,
+                closedValid = false,
+                validating = true,
+                problem = null,
+                estimatedArea = null,
+                canUndo = true,
+                notice = null,
+            ),
+        )
+    }
+
+    fun undo() {
+        val current = _uiState.value
+        if (!canEdit(current)) return
+        val previous = undoStack.removeLastOrNull() ?: return
+        validationJob?.cancel()
+        validationVersion++
+        applyDraft(
+            current.copy(
+                vertices = previous.vertices,
+                drawing = previous.drawing,
+                drag = null,
+                dragProblem = null,
+                selectedVertex = null,
+                selectedEdges = emptyList(),
+                openPathValid = null,
+                closedValid = false,
+                validating = false,
+                problem = null,
+                estimatedArea = null,
+                canUndo = undoStack.isNotEmpty(),
+                notice = null,
+            ),
+        )
+    }
+
+    fun selectVertex(index: Int?) {
+        val current = _uiState.value
+        if (!canEdit(current)) return
+        val selected = index?.takeIf { it in current.vertices.indices }
+        val edges = if (selected == null) current.selectedEdges else emptyList()
+        if (selected == current.selectedVertex && edges == current.selectedEdges && current.notice == null) return
+        _uiState.value = current.copy(selectedVertex = selected, selectedEdges = edges, notice = null)
+    }
+
+    fun selectEdges(edges: List<Int>) {
+        val current = _uiState.value
+        if (!canEdit(current)) return
+        val selected =
+            edges.distinct().filter { current.topology.isValidSegment(it, current.vertices.size) }
+        if (selected == current.selectedEdges && current.selectedVertex == null && current.notice == null) return
+        _uiState.value = current.copy(selectedVertex = null, selectedEdges = selected, notice = null)
+    }
+
+    fun clearSelection() {
+        val current = _uiState.value
+        if (!canEdit(current)) return
+        if (current.selectedVertex == null && current.selectedEdges.isEmpty() && current.notice == null) return
+        _uiState.value = current.copy(selectedVertex = null, selectedEdges = emptyList(), notice = null)
+    }
+
+    fun reportNotice(notice: BoundaryNotice?) {
+        val current = _uiState.value
+        if (!canEdit(current) || current.notice == notice) return
+        _uiState.value = current.copy(notice = notice)
+    }
+
+    fun startDrag(target: BoundaryHit.DragTarget) {
+        val current = _uiState.value
+        if (!canEdit(current) || dragSession != null) return
+        val valid =
+            when (target) {
+                is BoundaryHit.Vertex -> {
+                    target.index in current.vertices.indices
+                }
+
+                is BoundaryHit.Midpoint -> {
+                    current.topology.isValidSegment(target.edge, current.vertices.size) &&
+                        current.vertices.size < FieldBoundary.MAX_VERTICES
+                }
+            }
+        if (!valid) return
+        dragSession = DragSession(current.vertices, target, current.topology)
+        if (current.notice != null) _uiState.value = current.copy(notice = null)
+    }
+
+    fun updateDrag(point: GeoPoint) {
+        val session = dragSession ?: return
+        val moved =
+            point.takeIf(GeoPoint::isValidCoordinate)?.let {
+                moveBoundaryPoint(session.original, session.target, it, session.topology)
+            } ?: return
+        val current = _uiState.value
+        if (moved != current.drag?.vertices) {
+            val version = ++dragSequence
+            _uiState.value =
+                current.copy(
+                    drag = BoundaryDragPreview(session.target, moved, area = null, valid = false, version = version),
+                    dragProblem = null,
+                    notice = null,
+                )
+            scheduleValidation(moved, current.drawing, isDrag = true, dragVersion = version)
+        }
+    }
+
+    fun finishDrag(point: GeoPoint) {
+        val session = dragSession ?: return
+        dragSession = null
+        val current = _uiState.value
+        val moved =
+            point.takeIf(GeoPoint::isValidCoordinate)?.let {
+                moveBoundaryPoint(session.original, session.target, it, session.topology)
+            }
+        if (moved == null || moved == session.original) {
+            _uiState.value = current.copy(drag = null, dragProblem = null)
+            return
+        }
+        pushUndo(current)
+        applyDraft(
+            current.copy(
+                vertices = moved,
+                drag = null,
+                dragProblem = null,
+                selectedVertex = session.target.vertexIndex,
+                selectedEdges = session.target.resultingEdges(),
+                openPathValid = null,
+                closedValid = false,
+                validating = false,
+                problem = null,
+                estimatedArea = null,
+                canUndo = true,
+                notice = null,
+            ),
+        )
+    }
+
+    fun cancelDrag() {
+        val session = dragSession ?: return
+        dragSession = null
+        val current = _uiState.value
+        _uiState.value = current.copy(drag = null, dragProblem = null)
+        if (session.original != current.vertices || current.validating) {
+            scheduleValidation(current.vertices, current.drawing)
+        }
+    }
+
+    private fun observeRepository() {
+        viewModelScope.launch {
+            combine(
+                fieldRepository.field(fieldId),
+                sectorRepository.sectors(fieldId),
+            ) { field, sectors -> field to sectors }
+                .catch {
+                    _uiState.value = _uiState.value.copy(loadStatus = SectorEditorLoadStatus.ERROR)
+                }.collect { (field, sectors) -> onRepositoryData(field, sectors) }
+        }
+    }
+
+    private fun onRepositoryData(
+        newField: Field?,
+        newSectors: List<FieldSector>,
+    ) {
+        val current = _uiState.value
+        val boundaryChanged = previousBoundary != newField?.boundary || existingSectors != newSectors
+        field = newField
+        existingSectors = newSectors
+        previousBoundary = newField?.boundary
+        when {
+            newField == null -> {
+                validationJob?.cancel()
+                _uiState.value =
+                    current.copy(
+                        loadStatus = SectorEditorLoadStatus.NOT_FOUND,
+                        fieldBoundary = null,
+                        validating = false,
+                        drag = null,
+                        dragProblem = null,
+                    )
+            }
+
+            newField.boundary == null -> {
+                validationJob?.cancel()
+                _uiState.value =
+                    current.copy(
+                        loadStatus = SectorEditorLoadStatus.NO_PERIMETER,
+                        fieldBoundary = null,
+                        validating = false,
+                        drag = null,
+                        dragProblem = null,
+                    )
+            }
+
+            else -> {
+                val ready =
+                    current.copy(
+                        loadStatus = SectorEditorLoadStatus.READY,
+                        fieldBoundary = newField.boundary,
+                        drag = if (boundaryChanged) null else current.drag,
+                        dragProblem = if (boundaryChanged) null else current.dragProblem,
+                    )
+                if (boundaryChanged && current.drag != null) {
+                    dragSession = null
+                    validationJob?.cancel()
+                    validationVersion++
+                }
+                _uiState.value = ready
+                if (boundaryChanged) scheduleValidation(ready.vertices, ready.drawing)
+            }
+        }
+    }
+
+    private fun applyDraft(state: SectorEditorUiState) {
+        _uiState.value = state
+        scheduleValidation(state.vertices, state.drawing)
+    }
+
+    private fun scheduleValidation(
+        vertices: List<GeoPoint>,
+        drawing: Boolean,
+        isDrag: Boolean = false,
+        dragVersion: Long = 0L,
+    ) {
+        validationJob?.cancel()
+        val version = ++validationVersion
+        val snapshotField = field
+        val snapshotSectors = existingSectors
+        if (!isDrag) {
+            _uiState.value =
+                _uiState.value.copy(
+                    validating = true,
+                    openPathValid = null,
+                    closedValid = false,
+                    problem = null,
+                    estimatedArea = null,
+                    dragProblem = null,
+                )
+        }
+        validationJob =
+            viewModelScope.launch {
+                val result =
+                    withContext(calculationDispatcher) {
+                        validateSectorDraft(snapshotField, snapshotSectors, vertices, closed = !drawing)
+                    }
+                if (version != validationVersion) return@launch
+                val latest = _uiState.value
+                if (isDrag) {
+                    val drag = latest.drag?.takeIf { it.version == dragVersion } ?: return@launch
+                    _uiState.value =
+                        latest.copy(
+                            drag = drag.copy(valid = result.valid, area = result.area),
+                            dragProblem = result.problem,
+                        )
+                } else {
+                    _uiState.value =
+                        latest.copy(
+                            validating = false,
+                            openPathValid = if (drawing) result.valid else null,
+                            closedValid = if (drawing) false else result.valid,
+                            problem = result.problem,
+                            estimatedArea = if (drawing) null else result.area,
+                        )
+                }
+            }
+    }
+
+    private fun pushUndo(state: SectorEditorUiState) {
+        undoStack.addLast(SectorDraftSnapshot(state.vertices, state.drawing))
+        while (undoStack.size > MAX_UNDO_STEPS) undoStack.removeFirst()
+    }
+
+    private fun canEdit(s: SectorEditorUiState) = s.loadStatus == SectorEditorLoadStatus.READY && s.drag == null
+
+    private data class DragSession(
+        val original: List<GeoPoint>,
+        val target: BoundaryHit.DragTarget,
+        val topology: BoundaryTopology,
+    )
+
+    private data class SectorDraftSnapshot(
+        val vertices: List<GeoPoint>,
+        val drawing: Boolean,
+    )
+
+    private companion object {
+        const val MAX_UNDO_STEPS = 64
+    }
+}
