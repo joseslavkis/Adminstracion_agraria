@@ -239,3 +239,15 @@ el editor ofrece una reasignación explícita: muestra el sector afectado, su su
 sector nuevo. Al confirmar, el sector existente conserva identidad y nombre pero pierde la superficie cedida, y el
 sector nuevo se crea en la misma transacción (`replace`). Un solapamiento parcial, total o con varios sectores
 sigue rechazándose como solapamiento accidental; nunca se recorta un sector guardado sin confirmación.
+
+En el detalle, un sector seleccionado ofrece `Dividir sector` y una superficie sin clasificar seleccionada ofrece
+`Dividir superficie`. El divisor traza una línea abierta con la mira sobre el mapa; los extremos se ajustan al borde de
+la superficie con una tolerancia táctil dependiente del zoom (24 dp), y el dominio solo nodea la copia efímera para
+aceptar el extremo ya ajustado sin mover las coordenadas guardadas. Mientras la línea es inválida o le falta conectar
+un extremo, el contorno se muestra en rojo con un mensaje; cuando la división es válida se muestra en blanco, la
+cantidad de partes y sus superficies. Las superficies resultantes se previsualizan como lista accesible y cada parte
+requiere una clasificación compatible (por defecto la del sector original al dividir un sector; sin valor inicial en
+superficie sin clasificar). Al confirmar se persiste con `SectorRepository.replace` atómico: al dividir un sector su
+identificador original se retira y todas las partes reciben identificadores nuevos; dividir una superficie sin
+clasificar agrega sectores nuevos sin alterar los existentes. La línea puede ajustarse arrastrando vértices y
+manejadores antes de confirmar, y también queda restaurable como borrador.

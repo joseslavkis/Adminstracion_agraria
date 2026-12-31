@@ -52,6 +52,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRepository
 import com.joseslavkis.agro.mobile.fields.FIELD_FORM_BOUNDARY_KEY
@@ -66,6 +67,8 @@ import com.joseslavkis.agro.mobile.fields.FieldsViewModel
 import com.joseslavkis.agro.mobile.fields.SectorEditorScreen
 import com.joseslavkis.agro.mobile.fields.SectorEditorViewModel
 import com.joseslavkis.agro.mobile.fields.SectorMapViewerScreen
+import com.joseslavkis.agro.mobile.fields.SectorSplitScreen
+import com.joseslavkis.agro.mobile.fields.SectorSplitViewModel
 import com.joseslavkis.agro.mobile.fields.boundaryFromEncoded
 import com.joseslavkis.agro.mobile.fields.encodedVertices
 import com.joseslavkis.agro.mobile.home.HomeScreen
@@ -80,6 +83,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
 internal const val FIELD_ID_ARG = "fieldId"
+internal const val SECTOR_ID_ARG = "sectorId"
 internal const val RAINFALL_ID_ARG = "rainfallId"
 internal const val SELECTION_ARG = "selection"
 private const val SAVED_FIELD_KEY = "savedFieldName"
@@ -99,6 +103,8 @@ enum class AgroDestination(
     FieldBoundary("campos/{$FIELD_ID_ARG}/perimetro"),
     FieldMap("campos/{$FIELD_ID_ARG}/mapa"),
     NewFieldSector("campos/{$FIELD_ID_ARG}/sectores/nuevo"),
+    SplitSector("campos/{$FIELD_ID_ARG}/sectores/{$SECTOR_ID_ARG}/dividir"),
+    SplitSurface("campos/{$FIELD_ID_ARG}/superficie/dividir"),
     Rainfall("lluvias"),
     FieldRainfall("campos/{$FIELD_ID_ARG}/lluvias"),
     RainfallForm("lluvias/nuevo?$FIELD_ID_ARG={$FIELD_ID_ARG}"),
@@ -109,6 +115,14 @@ enum class AgroDestination(
     ;
 
     fun withFieldId(id: FieldId): String = route.replace("{$FIELD_ID_ARG}", Uri.encode(id.value))
+
+    fun withSectorId(
+        fieldId: FieldId,
+        sectorId: SectorId,
+    ): String =
+        route
+            .replace("{$FIELD_ID_ARG}", Uri.encode(fieldId.value))
+            .replace("{$SECTOR_ID_ARG}", Uri.encode(sectorId.value))
 }
 
 internal data class PrimaryDestination(
@@ -514,6 +528,18 @@ private fun NavGraphBuilder.fieldDestinations(
                             AgroDestination.NewFieldSector.withFieldId(fieldId),
                         )
                     },
+                    onSplitSector = { sector ->
+                        navigator.navigate(
+                            AgroDestination.FieldDetail,
+                            AgroDestination.SplitSector.withSectorId(fieldId, sector.id),
+                        )
+                    },
+                    onSplitSurface = {
+                        navigator.navigate(
+                            AgroDestination.FieldDetail,
+                            AgroDestination.SplitSurface.withFieldId(fieldId),
+                        )
+                    },
                 )
             }
         }
@@ -560,6 +586,62 @@ private fun NavGraphBuilder.fieldDestinations(
                     },
                     onExit = { navigator.back(AgroDestination.NewFieldSector) },
                     onSaved = { navigator.back(AgroDestination.NewFieldSector) },
+                )
+            }
+        }
+    }
+    composable(
+        AgroDestination.SplitSector.route,
+        arguments =
+            listOf(
+                navArgument(FIELD_ID_ARG) { type = NavType.StringType },
+                navArgument(SECTOR_ID_ARG) { type = NavType.StringType },
+            ),
+    ) { entry ->
+        val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
+        val sectorId = entry.arguments?.getString(SECTOR_ID_ARG)?.let(SectorId::parse)
+        if (fieldId == null || sectorId == null) {
+            LaunchedEffect(Unit) { navigator.back(AgroDestination.SplitSector) }
+        } else {
+            AgroDestinationPage(AgroDestination.SplitSector) {
+                SectorSplitScreen(
+                    viewModel {
+                        SectorSplitViewModel(
+                            repository,
+                            sectorRepository,
+                            fieldId,
+                            sectorId,
+                            savedStateHandle = createSavedStateHandle(),
+                        )
+                    },
+                    splitsSector = true,
+                    onExit = { navigator.back(AgroDestination.SplitSector) },
+                    onSaved = { navigator.back(AgroDestination.SplitSector) },
+                )
+            }
+        }
+    }
+    composable(
+        AgroDestination.SplitSurface.route,
+        arguments = listOf(navArgument(FIELD_ID_ARG) { type = NavType.StringType }),
+    ) { entry ->
+        val fieldId = entry.arguments?.getString(FIELD_ID_ARG)?.let(FieldId::parse)
+        if (fieldId == null) {
+            LaunchedEffect(Unit) { navigator.back(AgroDestination.SplitSurface) }
+        } else {
+            AgroDestinationPage(AgroDestination.SplitSurface) {
+                SectorSplitScreen(
+                    viewModel {
+                        SectorSplitViewModel(
+                            repository,
+                            sectorRepository,
+                            fieldId,
+                            savedStateHandle = createSavedStateHandle(),
+                        )
+                    },
+                    splitsSector = false,
+                    onExit = { navigator.back(AgroDestination.SplitSurface) },
+                    onSaved = { navigator.back(AgroDestination.SplitSurface) },
                 )
             }
         }
