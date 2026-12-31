@@ -50,10 +50,15 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorName
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.sectorDistribution
 import com.joseslavkis.agro.mobile.displayText
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,6 +71,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class FieldListItem(
@@ -102,14 +108,24 @@ class FieldsViewModel(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
 }
 
+enum class SectorAdminOperation { UPDATED, DELETED }
+
+data class SectorAdminStatus(
+    val saving: Boolean = false,
+    val failed: Boolean = false,
+    val completed: SectorAdminOperation? = null,
+)
+
 class FieldDetailViewModel(
     fieldRepository: FieldRepository,
-    fieldId: FieldId,
-    sectorRepository: SectorRepository,
+    private val fieldId: FieldId,
+    private val sectorRepository: SectorRepository,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
     private val _selection = MutableStateFlow<SectorSelection>(SectorSelection.Field)
     val selection: StateFlow<SectorSelection> = _selection.asStateFlow()
+    private val _sectorAdminStatus = MutableStateFlow(SectorAdminStatus())
+    val sectorAdminStatus: StateFlow<SectorAdminStatus> = _sectorAdminStatus.asStateFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<LoadState<FieldListItem>> =
@@ -140,6 +156,62 @@ class FieldDetailViewModel(
     fun select(selection: SectorSelection) {
         _selection.value = selection
     }
+
+    fun clearSectorAdminStatus() {
+        _sectorAdminStatus.value = SectorAdminStatus()
+    }
+
+    fun updateSector(
+        sectorId: SectorId,
+        classification: SectorClassification,
+        rawName: String,
+    ) {
+        val current = _sectorAdminStatus.value
+        val item = (uiState.value as? LoadState.Content)?.value
+        val allowed =
+            item != null &&
+                !current.saving &&
+                classification in allowedSectorClassifications(item.classification)
+        if (!allowed || item == null) return
+        val sector = item.sectors.firstOrNull { it.id == sectorId } ?: return
+        val name = rawName.trim().takeIf(String::isNotEmpty)?.let(SectorName::parse)
+        val edited = sector.copy(classification = classification, name = name)
+        _sectorAdminStatus.value = SectorAdminStatus(saving = true)
+        viewModelScope.launch {
+            val result = runWrite { sectorRepository.edit(fieldId, edited) }
+            _sectorAdminStatus.value =
+                if (result is SectorSaveResult.Saved) {
+                    SectorAdminStatus(completed = SectorAdminOperation.UPDATED)
+                } else {
+                    SectorAdminStatus(failed = true)
+                }
+        }
+    }
+
+    fun deleteSector(sectorId: SectorId) {
+        if (_sectorAdminStatus.value.saving) return
+        _sectorAdminStatus.value = SectorAdminStatus(saving = true)
+        viewModelScope.launch {
+            val result = runWrite { sectorRepository.delete(fieldId, sectorId) }
+            if (result is SectorSaveResult.Saved) {
+                if (_selection.value == SectorSelection.Sector(sectorId)) {
+                    _selection.value = SectorSelection.Field
+                }
+                _sectorAdminStatus.value = SectorAdminStatus(completed = SectorAdminOperation.DELETED)
+            } else {
+                _sectorAdminStatus.value = SectorAdminStatus(failed = true)
+            }
+        }
+    }
+
+    private suspend fun runWrite(block: suspend () -> SectorSaveResult): SectorSaveResult? =
+        try {
+            block()
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (_: Exception) {
+            null
+        }
 }
 
 @Suppress("LongParameterList") // // Explicit screen callbacks plus optional saved-field feedback.

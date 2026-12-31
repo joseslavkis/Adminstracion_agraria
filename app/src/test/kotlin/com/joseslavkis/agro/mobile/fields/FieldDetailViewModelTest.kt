@@ -154,6 +154,83 @@ class FieldDetailViewModelTest {
 
     @Test
     @Suppress("LongMethod")
+    fun editsAndDeletesSectorUpdatingSelectionAndStatus() =
+        runTest(dispatcher) {
+            val at = Instant.parse("2026-12-26T12:00:00Z")
+            val boundary =
+                requireNotNull(
+                    FieldBoundary.create(
+                        listOf(
+                            GeoPoint(-37.82, -58.28),
+                            GeoPoint(-37.82, -58.27),
+                            GeoPoint(-37.81, -58.27),
+                            GeoPoint(-37.81, -58.28),
+                        ),
+                    ),
+                )
+            val field =
+                Field.create(
+                    id = requireNotNull(FieldId.parse("field-1")),
+                    values =
+                        FieldValues(
+                            name = requireNotNull(FieldName.parse("La Esperanza")),
+                            area = requireNotNull(Hectares.parse("90")),
+                            activities = requireNotNull(FieldActivities.of(true, true)),
+                        ),
+                    at = at,
+                    boundary = boundary,
+                )
+            val sector =
+                FieldSector(
+                    id = requireNotNull(SectorId.parse("s-1")),
+                    fieldId = field.id,
+                    classification = SectorClassification.AGRICULTURAL,
+                    name = null,
+                    geometry =
+                        requireNotNull(
+                            SectorGeometry.create(
+                                listOf(
+                                    SectorPolygon(
+                                        listOf(
+                                            GeoPoint(-37.82, -58.28),
+                                            GeoPoint(-37.82, -58.275),
+                                            GeoPoint(-37.81, -58.275),
+                                            GeoPoint(-37.81, -58.28),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    createdAt = at,
+                    modifiedAt = at,
+                )
+            val sectors = FakeSectorRepository(listOf(sector))
+            val viewModel =
+                FieldDetailViewModel(
+                    FakeFieldRepository(listOf(field)),
+                    field.id,
+                    sectors,
+                    dispatcher,
+                )
+            assertIs<LoadState.Content<FieldListItem>>(
+                viewModel.uiState.first { it is LoadState.Content },
+            )
+            viewModel.select(SectorSelection.Sector(sector.id))
+            viewModel.updateSector(sector.id, SectorClassification.LIVESTOCK, "  Potrero  ")
+            runCurrent()
+            assertEquals(SectorAdminOperation.UPDATED, viewModel.sectorAdminStatus.value.completed)
+            val edited = sectors.sectors(field.id).first().single()
+            assertEquals(SectorClassification.LIVESTOCK, edited.classification)
+            assertEquals("Potrero", edited.name?.value)
+            viewModel.deleteSector(sector.id)
+            runCurrent()
+            assertEquals(SectorAdminOperation.DELETED, viewModel.sectorAdminStatus.value.completed)
+            assertEquals(SectorSelection.Field, viewModel.selection.value)
+            assertEquals(emptyList(), sectors.sectors(field.id).first())
+        }
+
+    @Test
+    @Suppress("LongMethod")
     fun detailComputesDistributionAndKeepsSectorsInStableOrder() =
         runTest(dispatcher) {
             val at = Instant.parse("2026-12-26T12:00:00Z")

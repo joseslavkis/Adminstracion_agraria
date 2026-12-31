@@ -6,6 +6,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -36,6 +38,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroCard
 import com.joseslavkis.agro.mobile.core.designsystem.AgroDivider
 import com.joseslavkis.agro.mobile.core.designsystem.AgroIcons
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
+import com.joseslavkis.agro.mobile.core.designsystem.AgroTextButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
@@ -46,13 +49,20 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
+@Suppress("LongParameterList", "LongMethod") // Summary exposes selection and sector actions together.
 @Composable
 internal fun SectorDistributionSection(
     item: FieldListItem,
     selection: SectorSelection,
     onSelect: (SectorSelection) -> Unit,
     modifier: Modifier = Modifier,
+    onEditSector: (FieldSector) -> Unit = {},
+    onDeleteSector: (FieldSector) -> Unit = {},
 ) {
+    val selectedSector =
+        (selection as? SectorSelection.Sector)?.let { selected ->
+            item.sectors.firstOrNull { it.id == selected.id }
+        }
     AgroCard(modifier = modifier) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -99,21 +109,31 @@ internal fun SectorDistributionSection(
             }
 
             is FieldSectorDistribution.Measured -> {
-                MeasuredDistribution(item, distribution, selection, onSelect)
+                MeasuredDistribution(
+                    item = item,
+                    measured = distribution,
+                    selection = selection,
+                    onSelect = onSelect,
+                    onEdit = selectedSector?.let { sector -> { onEditSector(sector) } },
+                    onDelete = selectedSector?.let { sector -> { onDeleteSector(sector) } },
+                )
             }
         }
     }
 }
 
+@Suppress("LongParameterList") // Summary forwards selection and selected-sector actions.
 @Composable
 private fun MeasuredDistribution(
     item: FieldListItem,
     measured: FieldSectorDistribution.Measured,
     selection: SectorSelection,
     onSelect: (SectorSelection) -> Unit,
+    onEdit: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
-        SectorSelectionPanel(item, measured, selection)
+        SectorSelectionPanel(item, measured, selection, onEditSector = onEdit, onDeleteSector = onDelete)
         DistributionBar(measured)
         measured.categories.forEach { category ->
             SelectableSectorRow(
@@ -152,27 +172,56 @@ private fun MeasuredDistribution(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun SectorSelectionPanel(
     item: FieldListItem,
     measured: FieldSectorDistribution.Measured,
     selection: SectorSelection,
+    onEditSector: (() -> Unit)? = null,
+    onDeleteSector: (() -> Unit)? = null,
 ) {
     val context = selectionContext(item, measured, selection) ?: return
     Column(
-        modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-        verticalArrangement = Arrangement.spacedBy(2.dp),
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
     ) {
-        Text(
-            context.first,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyMedium,
-        )
-        Text(
-            context.second,
-            color = MaterialTheme.colorScheme.onBackground,
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                context.first,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                context.second,
+                color = MaterialTheme.colorScheme.onBackground,
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+        if (selection is SectorSelection.Sector) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+                verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+            ) {
+                onEditSector?.let { onEdit ->
+                    AgroTextButton(
+                        text = stringResource(R.string.sector_edit_button),
+                        onClick = onEdit,
+                        icon = AgroIcons.Edit,
+                    )
+                }
+                onDeleteSector?.let { onDelete ->
+                    AgroTextButton(
+                        text = stringResource(R.string.sector_delete_button),
+                        onClick = onDelete,
+                        icon = AgroIcons.Trash,
+                    )
+                }
+            }
+        }
     }
 }
 

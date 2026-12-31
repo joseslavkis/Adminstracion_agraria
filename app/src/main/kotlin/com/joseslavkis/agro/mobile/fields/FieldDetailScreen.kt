@@ -10,13 +10,20 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -41,13 +48,17 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroScreen
 import com.joseslavkis.agro.mobile.core.designsystem.AgroScreenHeader
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSecondaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
+import com.joseslavkis.agro.mobile.core.designsystem.AgroTextButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTonalButton
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.displayText
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 
-@Suppress("LongParameterList") // // Explicit screen callbacks plus optional saved-field feedback.
+@Suppress("LongParameterList", "LongMethod") // Explicit screen callbacks, dialogs and saved-field feedback.
 @Composable
 fun FieldDetailScreen(
     viewModel: FieldDetailViewModel,
@@ -63,8 +74,25 @@ fun FieldDetailScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val adminStatus by viewModel.sectorAdminStatus.collectAsStateWithLifecycle()
+    var editingSector by remember { mutableStateOf<FieldSector?>(null) }
+    var deletingSector by remember { mutableStateOf<FieldSector?>(null) }
     val snackbarHost = remember { SnackbarHostState() }
+    val adminError = stringResource(R.string.sector_admin_error)
     SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
+    LaunchedEffect(adminStatus.failed) {
+        if (adminStatus.failed && editingSector == null) {
+            snackbarHost.showSnackbar(adminError)
+            viewModel.clearSectorAdminStatus()
+        }
+    }
+    LaunchedEffect(adminStatus.completed) {
+        if (adminStatus.completed != null) {
+            editingSector = null
+            deletingSector = null
+            viewModel.clearSectorAdminStatus()
+        }
+    }
     AgroScreen(modifier, snackbarHostState = snackbarHost) {
         AgroScreenHeader(
             title = stringResource(R.string.field_detail_title),
@@ -79,10 +107,53 @@ fun FieldDetailScreen(
             viewModel::select,
             onOpenMap,
             onAddSector,
+            onEditSector = { sector ->
+                viewModel.clearSectorAdminStatus()
+                editingSector = sector
+            },
+            onDeleteSector = { sector ->
+                viewModel.clearSectorAdminStatus()
+                deletingSector = sector
+            },
             onBack,
             onEdit,
             onEditBoundary,
             onOpenRainfall,
+        )
+    }
+    val currentItem = (state as? LoadState.Content)?.value
+    editingSector?.let { sector ->
+        currentItem?.let { item ->
+            SectorEditDialog(
+                sector = sector,
+                fieldClassification = item.classification,
+                saving = adminStatus.saving,
+                failed = adminStatus.failed,
+                onDismiss = {
+                    editingSector = null
+                    viewModel.clearSectorAdminStatus()
+                },
+                onConfirm = { classification, name ->
+                    viewModel.updateSector(sector.id, classification, name)
+                },
+            )
+        }
+    }
+    deletingSector?.let { sector ->
+        BoundaryConfirmationDialog(
+            title = stringResource(R.string.sector_delete_title),
+            body =
+                stringResource(
+                    R.string.sector_delete_body,
+                    sector.name?.value ?: stringResource(R.string.sector_unnamed),
+                ),
+            confirmLabel = stringResource(R.string.sector_delete_confirm),
+            dismissLabel = stringResource(R.string.boundary_cancel),
+            onConfirm = {
+                deletingSector = null
+                viewModel.deleteSector(sector.id)
+            },
+            onDismiss = { deletingSector = null },
         )
     }
 }
@@ -96,6 +167,8 @@ private fun FieldDetailContent(
     onSelect: (SectorSelection) -> Unit,
     onOpenMap: () -> Unit,
     onAddSector: () -> Unit,
+    onEditSector: (FieldSector) -> Unit,
+    onDeleteSector: (FieldSector) -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
@@ -149,7 +222,13 @@ private fun FieldDetailContent(
             }
             FieldSectorMapSection(item, selection, onMapTap, onOpenMap)
             if (item.boundary != null) {
-                SectorDistributionSection(item, selection, onSelect)
+                SectorDistributionSection(
+                    item,
+                    selection,
+                    onSelect,
+                    onEditSector = onEditSector,
+                    onDeleteSector = onDeleteSector,
+                )
                 AgroTonalButton(
                     text = stringResource(R.string.field_sector_add),
                     onClick = onAddSector,
@@ -249,4 +328,68 @@ private fun DetailValue(
         )
         Text(value, color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge)
     }
+}
+
+@Suppress("LongParameterList") // Dialog edits classification and optional name for one selected sector.
+@Composable
+private fun SectorEditDialog(
+    sector: FieldSector,
+    fieldClassification: FieldClassification,
+    saving: Boolean,
+    failed: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (SectorClassification, String) -> Unit,
+) {
+    val allowed = remember(fieldClassification) { allowedSectorClassifications(fieldClassification) }
+    var classification by remember(sector.id) { mutableStateOf(sector.classification) }
+    var name by remember(sector.id) { mutableStateOf(sector.name?.value.orEmpty()) }
+    AlertDialog(
+        onDismissRequest = { if (!saving) onDismiss() },
+        title = { Text(stringResource(R.string.sector_edit_title)) },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+            ) {
+                allowed.forEach { option ->
+                    ClassificationOption(
+                        classification = option,
+                        selected = classification == option,
+                        enabled = !saving,
+                        onSelect = { classification = option },
+                    )
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { if (!saving) name = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !saving,
+                    singleLine = true,
+                    label = { Text(stringResource(R.string.sector_editor_name_label)) },
+                )
+                if (failed) {
+                    Text(
+                        stringResource(R.string.sector_admin_error),
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            AgroPrimaryButton(
+                text = stringResource(R.string.sector_edit_save),
+                onClick = { onConfirm(classification, name) },
+                enabled = !saving && classification in allowed,
+                loading = saving,
+            )
+        },
+        dismissButton = {
+            AgroTextButton(
+                text = stringResource(R.string.boundary_cancel),
+                onClick = onDismiss,
+                enabled = !saving,
+            )
+        },
+    )
 }

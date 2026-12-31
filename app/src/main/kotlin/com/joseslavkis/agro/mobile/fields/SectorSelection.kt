@@ -1,6 +1,7 @@
 package com.joseslavkis.agro.mobile.fields
 
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
@@ -23,6 +24,21 @@ sealed interface SectorSelection {
 
     data object Ambiguous : SectorSelection
 }
+
+internal fun allowedSectorClassifications(classification: FieldClassification): List<SectorClassification> =
+    when (classification) {
+        FieldClassification.AGRICULTURAL -> {
+            listOf(SectorClassification.AGRICULTURAL, SectorClassification.NON_PRODUCTIVE)
+        }
+
+        FieldClassification.LIVESTOCK -> {
+            listOf(SectorClassification.LIVESTOCK, SectorClassification.NON_PRODUCTIVE)
+        }
+
+        FieldClassification.MIXED -> {
+            SectorClassification.entries
+        }
+    }
 
 internal fun resolveSectorTap(
     boundary: FieldBoundary,

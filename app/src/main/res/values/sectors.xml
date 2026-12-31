@@ -52,4 +52,12 @@
     <string name="sector_problem_overlap">El sector se superpone con uno existente.</string>
     <string name="sector_problem_missing_perimeter">Falta el perímetro del campo.</string>
     <string name="sector_problem_incompatible">La clasificación no es compatible con el campo.</string>
+    <string name="sector_edit_button">Editar sector</string>
+    <string name="sector_delete_button">Eliminar sector</string>
+    <string name="sector_edit_title">Editar sector</string>
+    <string name="sector_edit_save">Guardar cambios</string>
+    <string name="sector_delete_title">¿Eliminar el sector?</string>
+    <string name="sector_delete_body">El sector «%1$s» se quitará del campo. Su superficie quedará sin clasificar.</string>
+    <string name="sector_delete_confirm">Eliminar</string>
+    <string name="sector_admin_error">No se pudo guardar el cambio. Intentá de nuevo.</string>
 </resources>

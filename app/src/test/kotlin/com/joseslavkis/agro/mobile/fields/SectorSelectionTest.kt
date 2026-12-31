@@ -1,6 +1,7 @@
 package com.joseslavkis.agro.mobile.fields
 
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
@@ -62,6 +63,19 @@ class SectorSelectionTest {
                 ),
             ),
         )
+
+    @Test
+    fun allowedClassificationsFollowFieldClassification() {
+        assertEquals(
+            listOf(SectorClassification.AGRICULTURAL, SectorClassification.NON_PRODUCTIVE),
+            allowedSectorClassifications(FieldClassification.AGRICULTURAL),
+        )
+        assertEquals(
+            listOf(SectorClassification.LIVESTOCK, SectorClassification.NON_PRODUCTIVE),
+            allowedSectorClassifications(FieldClassification.LIVESTOCK),
+        )
+        assertEquals(SectorClassification.entries, allowedSectorClassifications(FieldClassification.MIXED))
+    }
 
     @Test
     fun resolvesExteriorInteriorAndUnclassifiedPoints() {
