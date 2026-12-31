@@ -43,6 +43,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroSecondaryButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTonalButton
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.displayText
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 
@@ -59,6 +60,7 @@ fun FieldDetailScreen(
     onOpenRainfall: (() -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val selection by viewModel.selection.collectAsStateWithLifecycle()
     val snackbarHost = remember { SnackbarHostState() }
     SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
     AgroScreen(modifier, snackbarHostState = snackbarHost) {
@@ -68,13 +70,16 @@ fun FieldDetailScreen(
             backLabel = stringResource(R.string.action_back),
         )
         LocalGlobalNotice.current()
-        FieldDetailContent(state, onBack, onEdit, onEditBoundary, onOpenRainfall)
+        FieldDetailContent(state, selection, viewModel::onMapTap, onBack, onEdit, onEditBoundary, onOpenRainfall)
     }
 }
 
+@Suppress("LongParameterList") // Screen state plus navigation callbacks for the loaded detail.
 @Composable
 private fun FieldDetailContent(
     state: LoadState<FieldListItem>,
+    selection: SectorSelection,
+    onMapTap: (GeoPoint) -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
@@ -126,6 +131,7 @@ private fun FieldDetailContent(
                     classificationLabel(item.classification),
                 )
             }
+            FieldSectorMapSection(item, selection, onMapTap)
             BoundaryDetailCard(item.boundary, onEditBoundary)
             if (onOpenRainfall != null) FieldRainfallLink(onOpenRainfall)
             AgroPrimaryButton(

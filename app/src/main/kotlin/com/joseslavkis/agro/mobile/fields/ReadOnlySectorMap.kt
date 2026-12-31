@@ -20,6 +20,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
+import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.UnclassifiedSurface
 import org.maplibre.android.MapLibre
@@ -51,10 +52,12 @@ internal fun ReadOnlySectorMap(
     boundary: FieldBoundary,
     sectors: List<FieldSector>,
     distribution: FieldSectorDistribution?,
+    selection: SectorSelection,
     baseLayer: BoundaryBaseLayer,
     online: Boolean,
     reduceMotion: Boolean,
     fitRevision: Int,
+    onSectorTap: (GeoPoint) -> Unit,
     modifier: Modifier = Modifier,
     onImageryError: () -> Unit = {},
 ) {
@@ -64,7 +67,9 @@ internal fun ReadOnlySectorMap(
     val currentBoundary = rememberUpdatedState(boundary)
     val currentSectors = rememberUpdatedState(sectors)
     val currentDistribution = rememberUpdatedState(distribution)
+    val currentSelection = rememberUpdatedState(selection)
     val currentEffectiveLayer = rememberUpdatedState(effectiveLayer)
+    val currentOnSectorTap = rememberUpdatedState(onSectorTap)
     val currentOnImageryError = rememberUpdatedState(onImageryError)
     val mapView =
         remember {
@@ -125,6 +130,10 @@ internal fun ReadOnlySectorMap(
         }
         mapView.getMapAsync { active ->
             map = active
+            active.addOnMapClickListener { location ->
+                currentOnSectorTap.value(GeoPoint(location.latitude, location.longitude))
+                true
+            }
             mapView.addOnTileActionListener { operation, _, _, _, _, _, sourceId ->
                 if (operation == TileOperation.Error && sourceId == currentEffectiveLayer.value.tile?.id) {
                     currentOnImageryError.value()
@@ -151,7 +160,13 @@ internal fun ReadOnlySectorMap(
             if (currentEffectiveLayer.value == requestedLayer) {
                 style = loaded
                 configureSectorLayers(loaded)
-                renderSectorLayers(loaded, currentBoundary.value, currentSectors.value, currentDistribution.value)
+                renderSectorLayers(
+                    loaded,
+                    currentBoundary.value,
+                    currentSectors.value,
+                    currentDistribution.value,
+                    currentSelection.value,
+                )
                 if (appliedInitialCamera) {
                     cameraBeforeStyle.target?.let { target ->
                         moveSectorCamera(activeMap, target, cameraBeforeStyle.zoom)
@@ -164,9 +179,9 @@ internal fun ReadOnlySectorMap(
         }
     }
 
-    LaunchedEffect(style, boundary, sectors, distribution) {
+    LaunchedEffect(style, boundary, sectors, distribution, selection) {
         val activeStyle = style ?: return@LaunchedEffect
-        renderSectorLayers(activeStyle, boundary, sectors, distribution)
+        renderSectorLayers(activeStyle, boundary, sectors, distribution, selection)
     }
 
     LaunchedEffect(style, map, fitRevision) {
@@ -183,6 +198,7 @@ internal fun ReadOnlySectorMap(
 
 private fun configureSectorLayers(style: Style) {
     style.addSource(GeoJsonSource(SOURCE_UNCLASSIFIED))
+    style.addSource(GeoJsonSource(SOURCE_SELECTION))
     style.addSource(GeoJsonSource(SOURCE_FIELD_OUTLINE))
     SECTOR_LAYER_SPECS.forEach { spec -> style.addSource(GeoJsonSource(spec.sourceId)) }
     style.addLayer(
@@ -208,6 +224,20 @@ private fun configureSectorLayers(style: Style) {
         )
     }
     style.addLayer(
+        FillLayer(LAYER_SELECTION_FILL, SOURCE_SELECTION).withProperties(
+            fillColor(SELECTION_COLOR),
+            fillOpacity(SELECTION_FILL_OPACITY),
+        ),
+    )
+    style.addLayer(
+        LineLayer(LAYER_SELECTION_LINE, SOURCE_SELECTION).withProperties(
+            lineColor(SELECTION_COLOR),
+            lineWidth(SELECTION_LINE_WIDTH),
+            lineJoin(Property.LINE_JOIN_ROUND),
+            lineCap(Property.LINE_CAP_ROUND),
+        ),
+    )
+    style.addLayer(
         LineLayer(LAYER_FIELD_CASE, SOURCE_FIELD_OUTLINE).withProperties(
             lineColor(FIELD_CASE_COLOR),
             lineWidth(FIELD_CASE_WIDTH),
@@ -230,6 +260,7 @@ private fun renderSectorLayers(
     boundary: FieldBoundary,
     sectors: List<FieldSector>,
     distribution: FieldSectorDistribution?,
+    selection: SectorSelection,
 ) {
     val remaining =
         ((distribution as? FieldSectorDistribution.Measured)?.unclassified as? UnclassifiedSurface.Remaining)
@@ -244,6 +275,9 @@ private fun renderSectorLayers(
             .getSourceAs<GeoJsonSource>(spec.sourceId)
             ?.setGeoJson(sectorFeatures(sectors, spec.classification))
     }
+    style
+        .getSourceAs<GeoJsonSource>(SOURCE_SELECTION)
+        ?.setGeoJson(selectedFeatures(sectors, distribution, selection))
 }
 
 private fun ensureSectorMapLibre(context: Context) {
@@ -321,11 +355,14 @@ private val SECTOR_LAYER_SPECS =
     )
 
 private const val SOURCE_UNCLASSIFIED = "sector-unclassified-source"
+private const val SOURCE_SELECTION = "sector-selection-source"
 private const val SOURCE_SECTOR_AGRICULTURAL = "sector-agricultural-source"
 private const val SOURCE_SECTOR_LIVESTOCK = "sector-livestock-source"
 private const val SOURCE_SECTOR_NON_PRODUCTIVE = "sector-non-productive-source"
 private const val SOURCE_FIELD_OUTLINE = "sector-field-outline-source"
 private const val LAYER_UNCLASSIFIED_FILL = "sector-unclassified-fill"
+private const val LAYER_SELECTION_FILL = "sector-selection-fill"
+private const val LAYER_SELECTION_LINE = "sector-selection-line"
 private const val LAYER_AGRICULTURAL_FILL = "sector-agricultural-fill"
 private const val LAYER_AGRICULTURAL_LINE = "sector-agricultural-line"
 private const val LAYER_LIVESTOCK_FILL = "sector-livestock-fill"
@@ -337,6 +374,7 @@ private const val LAYER_FIELD_LINE = "sector-field-line"
 private const val FIELD_CASE_COLOR = "#17211B"
 private const val FIELD_LINE_COLOR = "#FBF9F3"
 private const val UNCLASSIFIED_COLOR = "#8A8578"
+private const val SELECTION_COLOR = "#FFC363"
 private const val AGRICULTURAL_FILL = "#B9822E"
 private const val AGRICULTURAL_LINE = "#7A5318"
 private const val LIVESTOCK_FILL = "#3E7850"
@@ -344,6 +382,8 @@ private const val LIVESTOCK_LINE = "#244B31"
 private const val NON_PRODUCTIVE_FILL = "#5E7380"
 private const val NON_PRODUCTIVE_LINE = "#3B4B55"
 private const val UNCLASSIFIED_OPACITY = 0.22f
+private const val SELECTION_FILL_OPACITY = 0.18f
+private const val SELECTION_LINE_WIDTH = 4.5f
 private const val SECTOR_FILL_OPACITY = 0.42f
 private const val SECTOR_LINE_WIDTH = 1.6f
 private const val FIELD_CASE_WIDTH = 6f

@@ -1,3 +1,5 @@
+@file:Suppress("TooManyFunctions") // Cohesive WGS84 geometry, topology and tap containment helpers.
+
 package com.joseslavkis.agro.mobile.core.domain.fields
 
 import net.sf.geographiclib.Geodesic
@@ -33,6 +35,10 @@ class SectorGeometry private constructor(
     fun overlapsAreaWith(other: SectorGeometry): Boolean =
         topology.envelopeInternal.intersects(other.topology.envelopeInternal) &&
             relate(polygons, other.polygons).matches(INTERIOR_AREA_INTERSECTION)
+
+    /** True for interior and boundary points of this geometry; holes and exterior are excluded. */
+    fun contains(point: GeoPoint): Boolean =
+        point.isTapCandidate() && topology.covers(factory.createPoint(Coordinate(point.longitude, point.latitude)))
 
     override fun equals(other: Any?): Boolean = other is SectorGeometry && polygons == other.polygons
 
@@ -104,8 +110,23 @@ private fun List<GeoPoint>.normalizedRing(): List<GeoPoint> =
 
 private fun <T> List<T>.immutable(): List<T> = Collections.unmodifiableList(ArrayList(this))
 
+/** True for interior and boundary points of the simple exterior ring. */
+fun FieldBoundary.contains(point: GeoPoint): Boolean =
+    point.isTapCandidate() &&
+        listOf(SectorPolygon(vertices)).toTopology().covers(
+            factory.createPoint(Coordinate(point.longitude, point.latitude)),
+        )
+
+private fun GeoPoint.isTapCandidate(): Boolean =
+    latitude.isFinite() &&
+        longitude.isFinite() &&
+        abs(latitude) < MAX_TAP_LATITUDE &&
+        longitude >= -MAX_LONGITUDE &&
+        longitude < MAX_LONGITUDE
+
 private val factory = GeometryFactory()
 private const val MAX_LONGITUDE = 180.0
+private const val MAX_TAP_LATITUDE = 90.0
 
 private fun relate(
     first: List<SectorPolygon>,

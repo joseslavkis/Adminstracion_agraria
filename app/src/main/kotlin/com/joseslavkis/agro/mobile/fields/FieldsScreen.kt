@@ -48,6 +48,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
+import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.sectorDistribution
@@ -56,8 +57,10 @@ import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -105,6 +108,9 @@ class FieldDetailViewModel(
     sectorRepository: SectorRepository,
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : ViewModel() {
+    private val _selection = MutableStateFlow<SectorSelection>(SectorSelection.Field)
+    val selection: StateFlow<SectorSelection> = _selection.asStateFlow()
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val uiState: StateFlow<LoadState<FieldListItem>> =
         combine(
@@ -124,6 +130,12 @@ class FieldDetailViewModel(
                 }
             }.catch { emit(LoadState.Error) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), LoadState.Loading)
+
+    fun onMapTap(point: GeoPoint) {
+        val value = (uiState.value as? LoadState.Content)?.value ?: return
+        val boundary = value.boundary ?: return
+        _selection.value = resolveSectorTap(boundary, value.sectors, point)
+    }
 }
 
 @Suppress("LongParameterList") // // Explicit screen callbacks plus optional saved-field feedback.

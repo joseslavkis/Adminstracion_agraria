@@ -3,6 +3,7 @@ package com.joseslavkis.agro.mobile.fields
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
@@ -68,6 +69,63 @@ class SectorMapGeometryTest {
         assertEquals(1, selected.items().size)
         assertIs<MultiPolygon>(selected.items().single().geometry())
         assertTrue(sectorFeatures(listOf(livestock), SectorClassification.AGRICULTURAL).items().isEmpty())
+    }
+
+    @Test
+    fun selectedFeaturesHighlightSectorCategoryAndUnclassifiedRemainder() {
+        val agricultural = sector("agricultural", SectorClassification.AGRICULTURAL, geometry)
+        val livestock =
+            sector(
+                "livestock",
+                SectorClassification.LIVESTOCK,
+                requireNotNull(SectorGeometry.create(listOf(SectorPolygon(square)))),
+            )
+        val sectors = listOf(agricultural, livestock)
+        val sectorSelection = selectedFeatures(sectors, null, SectorSelection.Sector(agricultural.id))
+        val selectedPolygon = assertIs<MultiPolygon>(sectorSelection.items().single().geometry())
+        assertEquals(
+            2,
+            selectedPolygon
+                .polygons()
+                .single()
+                .coordinates()
+                .size,
+        )
+        val categorySelection =
+            selectedFeatures(sectors, null, SectorSelection.Category(SectorClassification.LIVESTOCK))
+        val categoryPolygon = assertIs<MultiPolygon>(categorySelection.items().single().geometry())
+        assertEquals(
+            1,
+            categoryPolygon
+                .polygons()
+                .single()
+                .coordinates()
+                .size,
+        )
+        val remaining =
+            UnclassifiedSurface.Remaining(
+                polygons = listOf(SectorPolygon(square)),
+                areaSquareMeters = 100.0,
+                percentOfCartographicArea = 10.0,
+            )
+        val remainderSelection =
+            selectedFeatures(
+                sectors,
+                FieldSectorDistribution.Measured(
+                    cartographicAreaSquareMeters = 1000.0,
+                    categories = emptyList(),
+                    unclassified = remaining,
+                ),
+                SectorSelection.Unclassified,
+            )
+        assertEquals(1, remainderSelection.items().size)
+        assertTrue(selectedFeatures(sectors, null, SectorSelection.Field).items().isEmpty())
+        assertTrue(selectedFeatures(sectors, null, SectorSelection.Ambiguous).items().isEmpty())
+        assertTrue(
+            selectedFeatures(sectors, null, SectorSelection.Sector(requireNotNull(SectorId.parse("missing"))))
+                .items()
+                .isEmpty(),
+        )
     }
 
     @Test

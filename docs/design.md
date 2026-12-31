@@ -192,3 +192,15 @@ misma región general de avisos, con preferencia para la actualización disponib
 Mapear destinos a tareas, no a módulos. Reusar flujos del dominio, volver al contexto y usar lista → detalle →
 edición. Mostrar el estado de datos opcionales sin bloquear; exigir confirmación cancelable para OCR, importación
 y restauración. No persistir interpretaciones automáticas sin confirmación humana.
+
+## Sectores
+
+Cuando un campo tiene perímetro, su detalle muestra automáticamente un mapa de solo lectura con el contorno exterior y los
+sectores definidos. El mapa arranca sin capturar gestos para no bloquear el desplazamiento del detalle: una capa visible
+`Explorar mapa` activa desplazamiento, zoom y selección, y `Listo` los desactiva conservando la cámara. El control para
+recentrar mantiene objetivos táctiles de al menos 48 dp. Con conexión usa la capa Satélite híbrido por defecto; sin
+conexión conserva perímetro y sectores sobre fondo neutro, con aviso y sin imágenes. Rellenos translúcidos distinguen
+Agrícola (ocre), Ganadero (verde) y No productivo (gris azulado), siempre acompañados por texto en la consulta; la
+superficie sin clasificar usa un neutro tenue. Tocar un sector lo resalta; tocar el exterior vuelve al resumen del campo
+y un toque ambiguo sobre un límite compartido se informa sin elegir al azar. Ninguna interacción de lectura modifica
+geometrías ni datos. Ver [ADR 0017](adr/0017-sector-topology.md).
