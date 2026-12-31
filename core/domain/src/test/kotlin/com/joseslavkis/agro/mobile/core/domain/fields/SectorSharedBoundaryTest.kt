@@ -84,6 +84,34 @@ class SectorSharedBoundaryTest {
     }
 
     @Test
+    fun derivesSharedBoundaryBetweenContiguousSectors() {
+        val first = sector("first", SectorClassification.AGRICULTURAL, box(0, 0, 4, 4))
+        val second = sector("second", SectorClassification.LIVESTOCK, box(4, 0, 8, 4))
+        val boundary = assertNotNull(sharedBoundaryBetween(first, second))
+        assertEquals(setOf(point(4, 0), point(4, 4)), boundary.toSet())
+        assertEquals(2, boundary.size)
+        val far = sector("far", SectorClassification.NON_PRODUCTIVE, box(8, 0, 12, 4))
+        assertNull(sharedBoundaryBetween(first, far))
+        assertNull(sharedBoundaryBetween(first, first))
+        val preview =
+            assertNotNull(
+                previewSharedBoundaryEdit(
+                    SharedBoundaryEditRequest(
+                        field(box(0, 0, 8, 4)),
+                        listOf(first, second),
+                        first.id,
+                        second.id,
+                        boundary,
+                        listOf(point(4, 0), point(3, 2), point(4, 4)),
+                        time.plusSeconds(10),
+                    ),
+                ),
+            )
+        assertEquals(first.id, preview.first.id)
+        assertEquals(second.id, preview.second.id)
+    }
+
+    @Test
     fun movingSharedBoundaryIntoTheSecondSectorTransfersAreaToTheFirst() {
         val field = field(box(0, 0, 8, 4))
         val first = sector("first", SectorClassification.AGRICULTURAL, box(0, 0, 4, 4))
