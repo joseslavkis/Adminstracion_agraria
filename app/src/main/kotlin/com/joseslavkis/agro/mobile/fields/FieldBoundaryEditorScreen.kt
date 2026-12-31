@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -92,6 +94,7 @@ import org.maplibre.android.maps.MapLibreMap
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 
+@Suppress("LongMethod") // Back and discard policy span the map and its dialogs.
 @Composable
 fun FieldBoundaryEditorScreen(
     viewModel: FieldBoundaryEditorViewModel,
@@ -103,10 +106,12 @@ fun FieldBoundaryEditorScreen(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val importController = rememberBoundaryImportController(viewModel)
     var showDiscardDialog by rememberSaveable { mutableStateOf(false) }
+    var fullscreen by rememberSaveable { mutableStateOf(false) }
     val requestExit: () -> Unit = {
         val current = viewModel.uiState.value
         when {
             current.saving -> Unit
+            fullscreen -> fullscreen = false
             current.isDirty -> showDiscardDialog = true
             else -> onExit()
         }
@@ -119,21 +124,26 @@ fun FieldBoundaryEditorScreen(
         }
     }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        AgroScreenHeader(
-            title =
-                stringResource(
-                    if (viewModel.isExisting) {
-                        R.string.boundary_editor_title_existing
-                    } else {
-                        R.string.boundary_editor_title_new
-                    },
-                ),
-            onBack = requestExit,
-            backLabel = stringResource(R.string.action_back),
-            backEnabled = !state.saving,
-            modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
-        )
-        BoundaryLoadContent(state, viewModel, importController, onBoundaryConfirmed)
+        if (!fullscreen || state.loadStatus != BoundaryEditorLoadStatus.READY) {
+            val backLabel = if (fullscreen) R.string.map_exit_fullscreen else R.string.action_back
+            AgroScreenHeader(
+                title =
+                    stringResource(
+                        if (viewModel.isExisting) {
+                            R.string.boundary_editor_title_existing
+                        } else {
+                            R.string.boundary_editor_title_new
+                        },
+                    ),
+                onBack = requestExit,
+                backLabel = stringResource(backLabel),
+                backEnabled = !state.saving,
+                modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
+            )
+        }
+        BoundaryLoadContent(state, viewModel, importController, onBoundaryConfirmed, fullscreen) {
+            fullscreen = !fullscreen
+        }
     }
     if (showDiscardDialog) {
         BoundaryConfirmationDialog(
@@ -159,12 +169,15 @@ fun FieldBoundaryEditorScreen(
     }
 }
 
+@Suppress("LongParameterList") // Keep the same map host while the header is hidden.
 @Composable
 private fun BoundaryLoadContent(
     state: BoundaryEditorUiState,
     viewModel: FieldBoundaryEditorViewModel,
     importController: BoundaryImportController,
     onBoundaryConfirmed: (FieldBoundary) -> Unit,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
 ) {
     when (state.loadStatus) {
         BoundaryEditorLoadStatus.LOADING -> {
@@ -193,7 +206,14 @@ private fun BoundaryLoadContent(
         }
 
         BoundaryEditorLoadStatus.READY -> {
-            BoundaryEditorContent(state, viewModel, importController, onBoundaryConfirmed)
+            BoundaryEditorContent(
+                state,
+                viewModel,
+                importController,
+                onBoundaryConfirmed,
+                fullscreen,
+                onToggleFullscreen,
+            )
         }
     }
 }
@@ -205,13 +225,15 @@ private fun BoundaryLoadBox(content: @Composable () -> Unit) {
     }
 }
 
-@Suppress("LongMethod", "CyclomaticComplexMethod") // Maps overlays, sheets and dialogs over one editor state.
+@Suppress("LongMethod", "CyclomaticComplexMethod", "LongParameterList") // Overlays and sheets share one editor state.
 @Composable
 private fun BoundaryEditorContent(
     state: BoundaryEditorUiState,
     viewModel: FieldBoundaryEditorViewModel,
     importController: BoundaryImportController,
     onBoundaryConfirmed: (FieldBoundary) -> Unit,
+    fullscreen: Boolean,
+    onToggleFullscreen: () -> Unit,
 ) {
     val context = LocalContext.current
     val cameraMemory = remember(context) { BoundaryCameraMemory(context) }
@@ -267,9 +289,14 @@ private fun BoundaryEditorContent(
                         .padding(end = MAP_CONTROLS_RESERVE),
             )
             Column(
-                modifier = Modifier.align(Alignment.TopEnd).padding(AgroSpacing.sm),
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(AgroSpacing.sm)
+                        .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(AgroSpacing.sm),
             ) {
+                MapFullscreenControl(fullscreen, onToggleFullscreen, enabled = !state.saving && state.drag == null)
                 MapControlButton(
                     icon = AgroIcons.Map,
                     label = stringResource(R.string.boundary_layer_title),
@@ -653,6 +680,20 @@ internal fun MapControlButton(
             )
         }
     }
+}
+
+@Composable
+internal fun MapFullscreenControl(
+    fullscreen: Boolean,
+    onToggle: () -> Unit,
+    enabled: Boolean,
+) {
+    MapControlButton(
+        icon = if (fullscreen) AgroIcons.MapCollapse else AgroIcons.MapExpand,
+        label = stringResource(if (fullscreen) R.string.map_exit_fullscreen else R.string.map_enter_fullscreen),
+        onClick = onToggle,
+        enabled = enabled,
+    )
 }
 
 @Composable

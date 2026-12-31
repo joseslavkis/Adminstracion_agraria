@@ -10,7 +10,10 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,7 +26,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.joseslavkis.agro.mobile.LoadState
 import com.joseslavkis.agro.mobile.R
@@ -38,15 +43,19 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroSpacing
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTextButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTonalButton
 import com.joseslavkis.agro.mobile.core.designsystem.rememberAgroReduceMotion
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 
+@Suppress("LongParameterList") // Explicit routes for the expanded map's editing actions.
 @Composable
 fun SectorMapViewerScreen(
     viewModel: FieldDetailViewModel,
     onBack: () -> Unit,
     onEditBoundary: () -> Unit,
     modifier: Modifier = Modifier,
+    onAddSector: () -> Unit = {},
+    onEditSector: (FieldSector) -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
@@ -54,7 +63,7 @@ fun SectorMapViewerScreen(
         AgroScreenHeader(
             title = stringResource(R.string.sector_viewer_title),
             onBack = onBack,
-            backLabel = stringResource(R.string.action_back),
+            backLabel = stringResource(R.string.field_sector_map_collapse),
             modifier = Modifier.padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
         )
         when (val current = state) {
@@ -94,8 +103,11 @@ fun SectorMapViewerScreen(
                 ViewerMapContent(
                     item = current.value,
                     selection = selection,
+                    viewport = viewModel.mapViewport,
                     onSectorTap = viewModel::onMapTap,
                     onEditBoundary = onEditBoundary,
+                    onAddSector = onAddSector,
+                    onEditSector = onEditSector,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -109,8 +121,11 @@ fun SectorMapViewerScreen(
 private fun ViewerMapContent(
     item: FieldListItem,
     selection: SectorSelection,
+    viewport: SectorMapViewport,
     onSectorTap: (GeoPoint) -> Unit,
     onEditBoundary: () -> Unit,
+    onAddSector: () -> Unit,
+    onEditSector: (FieldSector) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val boundary = item.boundary
@@ -142,6 +157,7 @@ private fun ViewerMapContent(
                 sectors = item.sectors,
                 distribution = item.distribution,
                 selection = selection,
+                viewport = viewport,
                 showSectors = showSectors,
                 baseLayer = layer,
                 online = online,
@@ -152,11 +168,13 @@ private fun ViewerMapContent(
                 modifier = Modifier.matchParentSize(),
             )
         }
-        Surface(color = MaterialTheme.colorScheme.background) {
+        val panelHeight = (LocalConfiguration.current.screenHeightDp * VIEWER_PANEL_HEIGHT_FRACTION).dp
+        Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.heightIn(max = panelHeight)) {
             Column(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
             ) {
@@ -191,6 +209,11 @@ private fun ViewerMapContent(
                         onClick = onEditBoundary,
                         icon = AgroIcons.Edit,
                     )
+                    AgroTextButton(
+                        text = stringResource(R.string.field_sector_add),
+                        onClick = onAddSector,
+                        icon = AgroIcons.Add,
+                    )
                 }
                 when {
                     !online && layer.usesRaster -> {
@@ -217,7 +240,18 @@ private fun ViewerMapContent(
                     )
                 }
                 val measured = item.distribution as? FieldSectorDistribution.Measured
-                if (measured != null) SectorSelectionPanel(item, measured, selection)
+                val selected =
+                    (selection as? SectorSelection.Sector)?.let { active ->
+                        item.sectors.firstOrNull { it.id == active.id }
+                    }
+                if (measured != null) {
+                    SectorSelectionPanel(
+                        item,
+                        measured,
+                        selection,
+                        onEditSector = selected?.let { sector -> { onEditSector(sector) } },
+                    )
+                }
                 MapAttribution(layer = effectiveLayer)
             }
         }
@@ -228,3 +262,5 @@ internal fun nextSectorMapLayer(layer: BoundaryBaseLayer): BoundaryBaseLayer {
     val entries = BoundaryBaseLayer.entries
     return entries[(layer.ordinal + 1) % entries.size]
 }
+
+private const val VIEWER_PANEL_HEIGHT_FRACTION = 0.45f

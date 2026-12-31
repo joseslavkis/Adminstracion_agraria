@@ -58,6 +58,10 @@ clasificación y nombre en un mismo guardado. En geometrías con varios contorno
 uno. Volver permite descartar el borrador sin modificar el sector; si el sector cambió en otra edición, se debe
 reabrir desde el detalle.
 
+`Ampliar mapa` y `Volver al detalle del campo` conservan encuadre, zoom y selección. Los editores de perímetro y
+sector amplían el mismo mapa sin reiniciar el borrador ni las herramientas. En esa vista siguen disponibles
+nombre y clasificación, y Atrás sale de pantalla completa antes de salir del editor.
+
 `Inicio` presenta el resumen real en una tarjeta tipo libro mayor (establecimientos y superficie total) con acciones
 principales y secundarias con icono. `Mis campos` usa filas en tarjeta con sello iconográfico y chevron, y mantiene
 `Agregar campo` como acción fija inferior. Ante carga local, ambas pantallas muestran el placeholder (skeleton) solo

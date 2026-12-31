@@ -125,6 +125,7 @@ class FieldDetailViewModel(
 ) : ViewModel() {
     private val _selection = MutableStateFlow<SectorSelection>(SectorSelection.Field)
     val selection: StateFlow<SectorSelection> = _selection.asStateFlow()
+    internal val mapViewport = SectorMapViewport()
     private val postponedNotice = MutableStateFlow(false)
     private val dismissedNotice = MutableStateFlow(if (noticeDismissal == null) false else null)
     private val noticeDismissFailed = MutableStateFlow(false)

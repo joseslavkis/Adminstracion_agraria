@@ -25,7 +25,9 @@ import androidx.compose.ui.unit.Density
 import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import kotlinx.coroutines.Dispatchers
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -42,6 +44,30 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class BoundaryBottomBarLayoutTest {
+    @Test
+    fun fullscreenClosedSectorCanOpenRequiredFieldsWithoutLeavingFullscreen() {
+        val editor = SectorEditorViewModel(FakeFieldRepository(), FakeSectorRepository(), FieldId.generate())
+        val state =
+            SectorEditorUiState(
+                loadStatus = SectorEditorLoadStatus.READY,
+                drawing = false,
+                closedValid = true,
+                allowedClassifications = listOf(SectorClassification.AGRICULTURAL),
+            )
+        val host = TestHost { EditorActions(state, editor, map = null) }
+        assertNotNull(host.nodeWithText(host.string(R.string.sector_editor_classification_title)))
+        assertNotNull(host.nodeWithText(host.string(R.string.sector_editor_name_label)))
+    }
+
+    @Test
+    fun fullscreenStaleSectorKeepsVisibleCollapseAction() {
+        val state = SectorEditorUiState(loadStatus = SectorEditorLoadStatus.STALE, editRingCount = 1)
+        val host = TestHost { SectorEditorHeader(state, fullscreen = true, onBack = {}) }
+        assertNotNull(host.nodeWithText(host.string(R.string.sector_edit_title)))
+        val label = host.string(R.string.map_exit_fullscreen)
+        assertTrue(host.nodes().any { label in it.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty() })
+    }
+
     @Test
     fun bottomBarHeightIsStableAcrossEditorStatesAtDefaultTextScale() {
         assertBottomBarHeightsAreStable(fontScale = 1f)
