@@ -17,9 +17,12 @@
   opcionalmente vinculados por `correctsOperationId`. Un replay ordenado por `(effectiveOn, sequenceOrder)` rechaza
   operaciones retroactivas que dejen algún saldo intermedio o actual en negativo, y se rechazan fechas efectivas
   futuras. La densidad Cabezas/ha divide las cabezas derivadas por la suma de superficies geodésicas vigentes de
-  sectores de clasificación `LIVESTOCK`, sin usar hectáreas declaradas ni promediar densidades.
+  sectores activos de clasificación `LIVESTOCK`, sin usar hectáreas declaradas ni promediar densidades.
 - **Consecuencias:** No hay compraventas, nacimientos, costos ni identificación individual. La modificación de
   geometría que conserva identidad y clasificación conserva animales y actualiza la superficie del denominador por
-  Flow. Las reglas de bloqueo de eliminación, división o reclasificación de sectores/campos con historial viven en la
-  transacción de persistencia, junto con el recibo de idempotencia por identificador de operación. Ver
-  [arquitectura](../architecture.md) y [AGENTS](../../AGENTS.md).
+  Flow. `field_sectors.archived` retira un sector de la operación conservando identidad, nombre, clasificación,
+  geometría e historial: queda fuera de los sectores activos, destinos de traslado, superficies activas y Cabezas/ha,
+  y ningún movimiento nuevo puede tocarlo; los historiales consolidados conservan sus asientos. Eliminar, archivar o
+  reclasificar un sector con animales vivos se rechaza; con historial y sin cabezas, retirarlo lo archiva en lugar de
+  borrarlo. Las reglas viven en la transacción de persistencia, junto con el recibo de idempotencia por identificador
+  de operación. Ver [arquitectura](../architecture.md) y [AGENTS](../../AGENTS.md).

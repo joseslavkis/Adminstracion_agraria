@@ -182,6 +182,9 @@ internal interface LivestockDao {
     @Query("SELECT COUNT(*) FROM livestock_entries WHERE sectorId IN (:sectorIds)")
     suspend fun countEntriesForSectors(sectorIds: List<String>): Int
 
+    @Query("SELECT COALESCE(SUM(deltaHead), 0) FROM livestock_entries WHERE sectorId = :sectorId")
+    suspend fun headSumForSector(sectorId: String): Long
+
     @Query("SELECT COUNT(*) FROM livestock_entries WHERE fieldId = :fieldId")
     suspend fun countEntriesForField(fieldId: String): Int
 }

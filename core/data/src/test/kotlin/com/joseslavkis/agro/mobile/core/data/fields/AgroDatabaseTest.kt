@@ -32,7 +32,7 @@ class AgroDatabaseTest {
     }
 
     @Test
-    fun createsVersionFiveSchemaWithoutChangingFieldColumns() {
+    fun createsVersionSixSchemaWithoutChangingFieldColumns() {
         val database = databases.memory()
         val sqlite = database.openHelper.readableDatabase
         val columns = mutableMapOf<String, ColumnInfo>()
@@ -71,7 +71,7 @@ class AgroDatabaseTest {
                 check(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-        assertEquals(5, version)
+        assertEquals(6, version)
         val tables = mutableListOf<String>()
         sqlite.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
             while (cursor.moveToNext()) {
@@ -149,6 +149,39 @@ class AgroDatabaseTest {
             val names = mutableListOf<String>()
             while (cursor.moveToNext()) names.add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
             assertTrue("index_field_sectors_fieldId" in names)
+        }
+        sqlite.query("PRAGMA table_info(`field_sectors`)").use { cursor ->
+            val names = mutableListOf<String>()
+            var archivedType: String? = null
+            var archivedNotNull = false
+            var archivedDefault: String? = null
+            while (cursor.moveToNext()) {
+                val name = cursor.getString(cursor.getColumnIndexOrThrow("name"))
+                names.add(name)
+                if (name == "archived") {
+                    archivedType = cursor.getString(cursor.getColumnIndexOrThrow("type"))
+                    archivedNotNull = cursor.getInt(cursor.getColumnIndexOrThrow("notnull")) != 0
+                    archivedDefault = cursor.getString(cursor.getColumnIndexOrThrow("dflt_value"))
+                }
+            }
+            assertEquals(
+                listOf(
+                    "id",
+                    "fieldId",
+                    "classification",
+                    "name",
+                    "geometryGeoJson",
+                    "createdAtSeconds",
+                    "createdAtNanos",
+                    "modifiedAtSeconds",
+                    "modifiedAtNanos",
+                    "archived",
+                ),
+                names,
+            )
+            assertEquals("INTEGER", archivedType)
+            assertTrue(archivedNotNull)
+            assertEquals("0", archivedDefault)
         }
     }
 
