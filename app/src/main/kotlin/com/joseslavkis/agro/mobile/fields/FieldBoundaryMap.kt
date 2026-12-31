@@ -109,6 +109,7 @@ internal fun FieldBoundaryMap(
     onImageryError: () -> Unit,
     modifier: Modifier = Modifier,
     fieldContext: FieldMapContext? = null,
+    sectorDraft: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -286,7 +287,7 @@ internal fun FieldBoundaryMap(
         }
     }
 
-    LaunchedEffect(map, effectiveLayer) {
+    LaunchedEffect(map, effectiveLayer, sectorDraft) {
         val activeMap = map ?: return@LaunchedEffect
         val requestedLayer = effectiveLayer
         // A style reload replaces the projection; an active drag cannot continue across it. No-op without a press.
@@ -309,9 +310,9 @@ internal fun FieldBoundaryMap(
                     appliedStartCamera = true
                 }
                 style = loaded
-                configureDraftLayers(loaded, currentFieldContext.value)
+                configureDraftLayers(loaded, currentFieldContext.value, sectorDraft)
                 renderContextLayers(loaded, currentFieldContext.value)
-                renderAll(loaded, activeMap, density, currentState.value, currentFieldContext.value != null)
+                renderAll(loaded, activeMap, density, currentState.value, sectorDraft)
             }
         }
     }
@@ -329,7 +330,6 @@ internal fun FieldBoundaryMap(
         renderContextLayers(activeStyle, fieldContext)
     }
 
-    val sectorDraft = fieldContext != null
     LaunchedEffect(style, state.displayVertices, state.topology, state.invalidShape, sectorDraft) {
         renderDraftGeometry(style ?: return@LaunchedEffect, currentState.value, sectorDraft)
     }
@@ -479,10 +479,11 @@ private fun mapOptions(
 private fun configureDraftLayers(
     style: Style,
     fieldContext: FieldMapContext?,
+    sectorDraft: Boolean,
 ) {
     if (fieldContext != null) configureContextLayers(style)
-    addShapeLayers(style, sectorDraft = fieldContext != null)
-    addPointLayers(style, sectorDraft = fieldContext != null)
+    addShapeLayers(style, sectorDraft)
+    addPointLayers(style, sectorDraft)
 }
 
 private fun configureContextLayers(style: Style) {
@@ -941,7 +942,7 @@ private const val LAYER_DRAFT_POINTS = "boundary-draft-points"
 private const val LAYER_HANDLES = "boundary-handles"
 private const val LAYER_SELECTED_VERTEX = "boundary-selected-vertex"
 private const val LAYER_DRAG_HALO = "boundary-drag-halo"
-private const val INK_COLOR = "#17211B"
+private const val INK_COLOR = AgroMapColors.DRAFT_CASING
 private const val CORE_COLOR = "#FBF9F3"
 private const val ERROR_COLOR = "#FF7A6B"
 private const val AMBER_COLOR = AgroMapColors.SELECTION
