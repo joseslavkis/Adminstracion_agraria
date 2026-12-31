@@ -58,6 +58,11 @@ Leer [AGENTS.md](AGENTS.md) antes de cambiar el proyecto. Informar incidentes y 
 
 ## Releases y entrega continua
 
+Para una release MAJOR excepcional puede usarse temporalmente una rama `dev` de integración (reglas completas en
+[Git y stacked PRs](AGENTS.md#git-y-stacked-prs)): el CI corre en PRs y pushes hacia `main` y `dev`, mientras que
+firma, tags, GitHub Releases y publicación oficial quedan reservados a `main`. Al terminar y verificar la release se
+elimina `dev` y se vuelve al flujo habitual sobre `main`.
+
 Cada push a `main` ejecuta el [workflow de release](.github/workflows/release.yml) sobre ese mismo SHA: controles de
 entrega, toolchain estricto, calidad, pruebas y build debug; luego compila release sin claves y solo firma fuera de
 Gradle en el entorno `release` cuando un preflight previo lo habilita. No reutiliza el resultado de CI de otro commit.

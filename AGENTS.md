@@ -67,17 +67,35 @@ excepciones estáticas justificadas y localizadas.
 ## Git y stacked PRs
 
 - Partir de `origin/main` actualizado en rama corta; Conventional Commits en inglés, atómicos; trabajos paralelos en
-  worktrees independientes.
+  worktrees independientes. Excepción temporal y excepcional: una release MAJOR puede usar una rama de integración
+  `dev` cuando su dimensión y dependencias lo justifiquen (ver «Integración MAJOR temporal» abajo); no es GitFlow ni
+  un requisito permanente, y features, fixes, MINOR y PATCH siguen el flujo habitual sobre `main`.
 - No versionar memorias, prompts, índices, registros de coordinación ni artefactos locales de agentes;
   mantenerlos fuera de commits, PRs y releases.
 - Cada PR: responsabilidad principal, comprensible por sí solo, compila sobre su base, incorpora pruebas, conserva la
   arquitectura y evita estados inconsistentes; sin refactors independientes ni formato masivo. Máximo estricto: 500
   líneas productivas modificadas (adiciones + eliminaciones), excluyendo tests, documentación y generados; tests sin
   límite ni evasión por código, formato o commits. Títulos y descripciones en español, hasta cuatro párrafos según
-  [plantilla](.github/pull_request_template.md).
-- Stacked PRs para cambios dependientes: cada PR apunta a su predecesor y solo la raíz a `main`; independientes usan
-  stacks distintos o PRs individuales contra `main`, sin stacks forzados para fixes pequeños ni dependencias
-  artificiales.
+  [plantilla](.github/pull_request_template.md). La única excepción es el PR final `dev` → `main` de una release
+  MAJOR con `dev` temporal, porque reúne slices ya revisados y verificados individualmente, y no admite funcionalidad
+  nueva sin verificación independiente.
+- Stacked PRs para cambios dependientes: cada PR apunta a su predecesor y solo la raíz a `main` (o a `dev` cuando
+  `dev` sea la integración temporal autorizada de una MAJOR); independientes usan stacks distintos o PRs individuales
+  contra su base de integración, sin stacks forzados para fixes pequeños ni dependencias artificiales.
+- Integración MAJOR temporal (`dev`):
+  - Crear `dev` desde `origin/main` actualizado una vez preparada la infraestructura (CI para `dev` y controles);
+    `main` sigue siendo la única rama de producción y publicación oficial.
+  - Los PRs independientes de la MAJOR apuntan a `dev` y los dependientes forman stacks cuya raíz apunta a `dev`.
+    Integrar cada PR solo con CI OK sobre su base efectiva y verificar nuevamente CI tras cada integración en `dev`.
+  - Fixes urgentes y desarrollos independientes continúan en `main` sin congelar el proyecto; incorporar
+    coordinadamente los cambios relevantes de `origin/main` a `dev` verificando incompatibilidades y CI.
+  - CI corre en PRs y pushes hacia `main` y `dev`, y ejecuciones manuales. `release.yml`, la firma, el entorno
+    `release` y la publicación de tags/releases/APK oficiales quedan estrictamente restringidos a `main`; desde
+    `dev` nunca se usan secretos de firma ni el entorno de producción.
+  - Completado el alcance y verificada la integración, abrir el PR final `dev` → `main` asignando `appVersionName`
+    y `appVersionCode` en el cierre según versiones y publicaciones efectivas (nunca reservados anticipadamente).
+    Publicar solo por el pipeline oficial. Tras publicar y verificar la release, eliminar `dev` cuando no tenga
+    trabajo pendiente y regresar al flujo habitual sobre `main`.
 - CI/CD mínimo y reproducible: permisos de lectura, acciones fijadas por SHA, sin `continue-on-error`,
   `pull_request_target` ni secretos en PR; verificación estricta de dependencias y revisión explícita de seguridad y
   workflows.
