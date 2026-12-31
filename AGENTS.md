@@ -37,6 +37,7 @@ reutilizar credenciales.
 - Room versionado en `core/data/schemas`; migraciones explícitas, transaccionales, no destructivas y probadas desde
   todas las versiones; esquemas publicados inmutables, rechazar desconocidos/posteriores y preservar datos sin destruir
   ni bajar el esquema; copia previa a migraciones sensibles e importaciones.
+- Migraciones append-only: nunca modificar, eliminar ni reordenar migraciones o esquemas publicados.
 - Recuperación portable: copias autenticadas/cifradas, WAL-consistentes, independientes de Keystore; nunca copiar base
   activa ni borrar la última copia verificable; restauración en staging verificando base y adjuntos, con activación
 atómica y generación previa;
@@ -56,6 +57,8 @@ excepciones estáticas justificadas y localizadas.
 - Pruebas deterministas (sin sleeps, red real ni orden) cubriendo casos normales, borde y error, sin datos reales ni
   coverage artificial; reproducir cada bug con regresión; simular muerte de proceso, cortes, modo avión, disco lleno,
   concurrencia, corrupción e intentos inválidos.
+- Tests unitarios para reglas de dominio, integración para persistencia y contratos, y E2E para flujos
+  críticos; seleccionar el nivel adecuado sin duplicar cobertura innecesariamente.
 - No eliminar ni debilitar pruebas para aprobar CI (`NO-SOURCE` no cuenta); ejecutar verificaciones del
   [README](README.md#desarrollo) e informar las omitidas.
 - Reutilizar `:core:designsystem` y [diseño](docs/design.md); presentación separada de lógica, estado explícito,
@@ -65,6 +68,8 @@ excepciones estáticas justificadas y localizadas.
 
 - Partir de `origin/main` actualizado en rama corta; Conventional Commits en inglés, atómicos; trabajos paralelos en
   worktrees independientes.
+- No versionar memorias, prompts, índices, registros de coordinación ni artefactos locales de agentes;
+  mantenerlos fuera de commits, PRs y releases.
 - Cada PR: responsabilidad principal, comprensible por sí solo, compila sobre su base, incorpora pruebas, conserva la
   arquitectura y evita estados inconsistentes; sin refactors independientes ni formato masivo. Máximo estricto: 500
   líneas productivas modificadas (adiciones + eliminaciones), excluyendo tests, documentación y generados; tests sin
@@ -87,8 +92,13 @@ excepciones estáticas justificadas y localizadas.
 ## Coordinación y releases
 
 - Al iniciar: actualizar refs remotas y revisar PRs abiertos, worktrees, sesiones activas de OpenCode, desarrollos
-  paralelos, archivos compartidos y conflictos; no tocar ramas/archivos ajenos sin coordinar; CodeGraph, Engram, `odd/`
-  y compartidos en la raíz canónica, sin copias por worktree.
+  paralelos, archivos compartidos y conflictos; no tocar ramas/archivos ajenos sin coordinar.
+- Raíz canónica de coordinación: `/Users/joseslavkis/Documents/Administracion_agraria/agro-mobile`.
+  Toda lectura, escritura, actualización e indexación de CodeGraph, Engram, `odd/` y mecanismos equivalentes
+  de memoria, contexto o coordinación compartida debe realizarse sobre esta raíz, independientemente del worktree activo. Prohibido crear, inicializar o mantener copias independientes por worktree.
+  Los cambios de código productivo permanecen en sus respectivos worktrees.
+- Engram, CodeGraph, `odd/` y mecanismos equivalentes son auxiliares; nunca prevalecen sobre el código,
+  contratos, documentación vigente ni estado verificable de Git/GitHub. Validar su contexto antes de actuar. Verificar que los índices y memorias correspondan a la rama y revisión consultadas; no asumir que representan los cambios no integrados de un worktree. Ante discrepancias, inspeccionar el código directamente.
 - Mecanismos nativos de sesiones de OpenCode (versión instalada): listado y API local con cola/bandeja, verificando
   nombres y capacidades; fallback `odd/` o Engram; sin suponer APIs, instalar plugins ni crear infraestructura si
   alcanza lo existente.
