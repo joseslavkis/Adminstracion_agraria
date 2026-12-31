@@ -15,7 +15,11 @@ internal fun sectorCheck(
 
         else -> {
             val field = context.fields[sector.fieldId]
-            if (sector.classification != SectorClassification.LIVESTOCK || field?.activities?.livestock != true) {
+            if (
+                sector.archived ||
+                sector.classification != SectorClassification.LIVESTOCK ||
+                field?.activities?.livestock != true
+            ) {
                 rejectedPlan(LivestockError.INELIGIBLE_SECTOR, sectorId)
             } else {
                 null

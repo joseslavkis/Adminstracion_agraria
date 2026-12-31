@@ -17,6 +17,8 @@ enum class SectorDraftProblem {
     OVERLAP,
     MISSING_PERIMETER,
     INCOMPATIBLE_CLASSIFICATION,
+    LIVESTOCK_HEAD_REMAINING,
+    LIVESTOCK_HISTORY,
 }
 
 /** Explicit reassignment preview: the draft is carved out of one existing sector. */

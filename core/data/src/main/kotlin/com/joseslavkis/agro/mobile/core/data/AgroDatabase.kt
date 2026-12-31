@@ -18,6 +18,7 @@ import com.joseslavkis.agro.mobile.core.data.rainfall.RainfallReceipt
 private const val RAINFALL_SCHEMA_VERSION = 3
 private const val SECTOR_SCHEMA_VERSION = 4
 private const val LIVESTOCK_SCHEMA_VERSION = 5
+private const val ARCHIVED_SECTOR_SCHEMA_VERSION = 6
 
 @Database(
     entities = [
@@ -28,7 +29,7 @@ private const val LIVESTOCK_SCHEMA_VERSION = 5
         LivestockOperationEntity::class,
         LivestockEntryEntity::class,
     ],
-    version = LIVESTOCK_SCHEMA_VERSION,
+    version = ARCHIVED_SECTOR_SCHEMA_VERSION,
     exportSchema = true,
 )
 abstract class AgroDatabase : RoomDatabase() {
@@ -141,6 +142,15 @@ abstract class AgroDatabase : RoomDatabase() {
                     db.execSQL(
                         "CREATE INDEX IF NOT EXISTS `index_livestock_entries_fieldId` " +
                             "ON `livestock_entries` (`fieldId`)",
+                    )
+                }
+            }
+
+        val MIGRATION_5_6 =
+            object : Migration(LIVESTOCK_SCHEMA_VERSION, ARCHIVED_SECTOR_SCHEMA_VERSION) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE `field_sectors` ADD COLUMN `archived` INTEGER NOT NULL DEFAULT 0",
                     )
                 }
             }

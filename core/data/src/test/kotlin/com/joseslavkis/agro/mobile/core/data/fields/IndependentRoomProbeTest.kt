@@ -412,7 +412,7 @@ class IndependentRoomProbeTest {
         }
 
     @Test
-    fun schemaMatchesExportedVersionFiveJson() {
+    fun schemaMatchesExportedVersionSixJson() {
         val database = memory()
         val sqlite = database.openHelper.readableDatabase
         val version =
@@ -420,7 +420,7 @@ class IndependentRoomProbeTest {
                 check(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-        assertEquals(5, version)
+        assertEquals(6, version)
         val expectedColumns =
             mapOf(
                 "id" to Triple("TEXT", true, true),
@@ -552,13 +552,13 @@ class IndependentRoomProbeTest {
     ) {
         val schemaFile =
             listOf(
-                File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/5.json"),
-                File("core/data/schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/5.json"),
-            ).firstOrNull { it.isFile } ?: fail("schema 5.json not found from ${File("").absolutePath}")
+                File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/6.json"),
+                File("core/data/schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/6.json"),
+            ).firstOrNull { it.isFile } ?: fail("schema 6.json not found from ${File("").absolutePath}")
         val root = JSONObject(schemaFile.readText())
         assertEquals(1, root.getInt("formatVersion"))
         val exported = root.getJSONObject("database")
-        assertEquals(5, exported.getInt("version"))
+        assertEquals(6, exported.getInt("version"))
         assertEquals(identityHash, exported.getString("identityHash"))
         val entities = exported.getJSONArray("entities")
         val tables =
