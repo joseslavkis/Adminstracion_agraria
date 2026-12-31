@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="livestock_notice_title">Registrá el ganado de tu campo</string>
+    <string name="livestock_notice_primary">Registrar ganado</string>
+    <string name="livestock_notice_secondary">Más tarde</string>
+    <string name="livestock_notice_dismiss">No mostrar más</string>
+    <string name="livestock_notice_dismiss_error">No pudimos guardar tu elección. Volvé a intentar.</string>
+</resources>
