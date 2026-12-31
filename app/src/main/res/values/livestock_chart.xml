@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="livestock_chart_title">Existencias ganaderas</string>
+    <string name="livestock_chart_all_cattle">Todos</string>
+    <string name="livestock_chart_cow">Vacas</string>
+    <string name="livestock_chart_heifer">Vaquillonas</string>
+    <string name="livestock_chart_steer">Novillos</string>
+    <string name="livestock_chart_young_steer">Novillitos</string>
+    <string name="livestock_chart_male_calf">Terneros</string>
+    <string name="livestock_chart_female_calf">Terneras</string>
+    <string name="livestock_chart_bull">Toros</string>
+    <string name="livestock_chart_range_six_weeks">6 semanas</string>
+    <string name="livestock_chart_range_one_year">1 año</string>
+    <string name="livestock_chart_range_five_years">5 años</string>
+    <string name="livestock_chart_weekly">Semanal</string>
+    <string name="livestock_chart_monthly">Mensual</string>
+    <string name="livestock_chart_yearly">Anual</string>
+    <string name="livestock_chart_unknown">Todavía no hay existencias registradas en este rango.</string>
+    <string name="livestock_chart_leading_unknown">Los períodos vacíos son anteriores a los primeros registros.</string>
+    <string name="livestock_chart_summary">Existencias por período %1$s: %2$d períodos con datos conocidos. Último cierre: %3$s con %4$s cabezas.%5$s</string>
+    <string name="livestock_chart_summary_unknown_note"> Hay períodos anteriores sin registros.</string>
+</resources>
