@@ -54,8 +54,7 @@ class BoundaryBottomBarLayoutTest {
                 closedValid = true,
                 allowedClassifications = listOf(SectorClassification.AGRICULTURAL),
             )
-        val host = TestHost { EditorActions(state, editor, map = null, fullscreen = true) }
-        host.click(assertNotNull(host.clickableNodeWithText(host.string(R.string.sector_editor_show_metadata))))
+        val host = TestHost { EditorActions(state, editor, map = null) }
         assertNotNull(host.nodeWithText(host.string(R.string.sector_editor_classification_title)))
         assertNotNull(host.nodeWithText(host.string(R.string.sector_editor_name_label)))
     }
