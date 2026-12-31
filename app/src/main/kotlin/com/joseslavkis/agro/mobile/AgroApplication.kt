@@ -9,10 +9,12 @@ import androidx.room.Room
 import com.joseslavkis.agro.mobile.core.data.AgroDatabase
 import com.joseslavkis.agro.mobile.core.data.fields.RoomFieldRepository
 import com.joseslavkis.agro.mobile.core.data.fields.RoomSectorRepository
+import com.joseslavkis.agro.mobile.core.data.livestock.RoomLivestockRepository
 import com.joseslavkis.agro.mobile.core.data.rainfall.RoomRainfallRepository
 import com.joseslavkis.agro.mobile.core.data.updates.ApkDownloader
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRepository
 import com.joseslavkis.agro.mobile.core.domain.updates.InstalledApp
 import com.joseslavkis.agro.mobile.notifications.AndroidNotificationPublisher
@@ -106,13 +108,19 @@ class AgroContainer internal constructor(
     private val database: AgroDatabase by lazy {
         Room
             .databaseBuilder(appContext, AgroDatabase::class.java, AgroDatabase.DATABASE_NAME)
-            .addMigrations(AgroDatabase.MIGRATION_1_2, AgroDatabase.MIGRATION_2_3, AgroDatabase.MIGRATION_3_4)
-            .build()
+            .addMigrations(
+                AgroDatabase.MIGRATION_1_2,
+                AgroDatabase.MIGRATION_2_3,
+                AgroDatabase.MIGRATION_3_4,
+                AgroDatabase.MIGRATION_4_5,
+            ).build()
     }
 
     val fieldRepository: FieldRepository by lazy { RoomFieldRepository(database) }
 
     val sectorRepository: SectorRepository by lazy { RoomSectorRepository(database) }
+
+    val livestockRepository: LivestockRepository by lazy { RoomLivestockRepository(database) }
 
     internal val rainfallRepository: RainfallRepository by lazy { RoomRainfallRepository(database) }
 
