@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.joseslavkis.agro.mobile.FLOW_STOP_TIMEOUT_MS
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory
@@ -13,6 +14,7 @@ import com.joseslavkis.agro.mobile.core.domain.livestock.DEFAULT_HISTORY_LIMIT
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockHistoryFilter
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockOperation
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -107,6 +109,12 @@ data class HistoryNames(
     val sectorsByField: Map<FieldId, List<SectorId>> = emptyMap(),
 )
 
+private fun Flow<List<FieldSector>>.ignoringLoadErrors(): Flow<List<FieldSector>> =
+    catch { error ->
+        if (error is CancellationException) throw error
+        emit(emptyList())
+    }
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class LivestockHistoryViewModel(
     private val livestockRepository: LivestockRepository,
@@ -126,24 +134,32 @@ class LivestockHistoryViewModel(
                 if (fields.isEmpty()) {
                     flow { emit(HistoryNames()) }
                 } else {
-                    val flows = fields.map { sectorRepository.sectors(it.id).catch { emit(emptyList()) } }
-                    combine(flows) { lists ->
-                        val sectors = lists.toList().flatten()
+                    val activeFlows = fields.map { sectorRepository.sectors(it.id).ignoringLoadErrors() }
+                    val archivedFlows = fields.map { sectorRepository.archivedSectors(it.id).ignoringLoadErrors() }
+                    combine(activeFlows + archivedFlows) { lists ->
+                        val activeLists = lists.take(fields.size)
+                        val allSectors = lists.toList().flatten()
                         HistoryNames(
                             fields.associate { it.id to it.name.value },
-                            sectors.mapNotNull { sector -> sector.name?.value?.let { sector.id to it } }.toMap(),
-                            fields.mapIndexed { index, field -> field.id to lists[index].map { it.id } }.toMap(),
+                            allSectors.mapNotNull { sector -> sector.name?.value?.let { sector.id to it } }.toMap(),
+                            fields.mapIndexed { index, field -> field.id to activeLists[index].map { it.id } }.toMap(),
                         )
                     }
                 }
-            }.catch { emit(HistoryNames()) }
+            }.catch { error ->
+                if (error is CancellationException) throw error
+                emit(HistoryNames())
+            }
     private val queryFlow: Flow<Result<List<LivestockOperation>>?> =
         config.flatMapLatest { (filters, limit) ->
             flow {
                 emit(null)
                 val filter = historyFilterOf(scope, filters, today())
                 emitAll(livestockRepository.history(filter, limit).map { Result.success(it) })
-            }.catch { emit(Result.failure<List<LivestockOperation>>(it)) }
+            }.catch { error ->
+                if (error is CancellationException) throw error
+                emit(Result.failure<List<LivestockOperation>>(error))
+            }
         }
     val uiState =
         combine(config, queryFlow, namesFlow) { current, query, names -> Triple(current, query, names) }
