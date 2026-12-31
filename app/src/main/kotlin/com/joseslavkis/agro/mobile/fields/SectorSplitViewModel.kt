@@ -13,6 +13,8 @@ import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPartitionIssue
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorProblem
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.UnclassifiedSurface
@@ -71,6 +73,7 @@ class SectorSplitViewModel(
                 selectedEdges = emptyList(),
                 notice = null,
                 saveFailed = false,
+                livestockStockBlocked = false,
             ),
         )
     }
@@ -117,6 +120,7 @@ class SectorSplitViewModel(
                 selectedEdges = emptyList(),
                 notice = null,
                 saveFailed = false,
+                livestockStockBlocked = false,
             ),
         )
     }
@@ -179,6 +183,7 @@ class SectorSplitViewModel(
                 selectedVertex = session.target.vertexIndex,
                 selectedEdges = session.target.resultingEdges(),
                 saveFailed = false,
+                livestockStockBlocked = false,
             ),
         )
     }
@@ -203,7 +208,8 @@ class SectorSplitViewModel(
         while (updated.size < pieceCount) updated.add(null)
         if (updated[pieceIndex] != classification) {
             updated[pieceIndex] = classification
-            _uiState.value = current.copy(classifications = updated, saveFailed = false)
+            _uiState.value =
+                current.copy(classifications = updated, saveFailed = false, livestockStockBlocked = false)
         }
     }
 
@@ -227,7 +233,7 @@ class SectorSplitViewModel(
             }
         val expected = existingSectors
         val kept = if (sectorId == null) expected else expected.filterNot { it.id == sectorId }
-        _uiState.value = current.copy(saving = true, saveFailed = false)
+        _uiState.value = current.copy(saving = true, saveFailed = false, livestockStockBlocked = false)
         viewModelScope.launch {
             val result =
                 try {
@@ -238,14 +244,31 @@ class SectorSplitViewModel(
                     null
                 }
             val latest = _uiState.value
+            val stockBlocked =
+                result is SectorSaveResult.Rejected && result.issues.any(::blocksOnLivestockStock)
             _uiState.value =
-                if (result is SectorSaveResult.Saved) {
-                    latest.copy(saving = false, saveFailed = false, saved = true)
-                } else {
-                    latest.copy(saving = false, saveFailed = true)
+                when {
+                    result is SectorSaveResult.Saved -> {
+                        latest.copy(saving = false, saveFailed = false, livestockStockBlocked = false, saved = true)
+                    }
+
+                    stockBlocked -> {
+                        latest.copy(saving = false, saveFailed = false, livestockStockBlocked = true)
+                    }
+
+                    else -> {
+                        latest.copy(saving = false, saveFailed = true, livestockStockBlocked = false)
+                    }
                 }
         }
     }
+
+    private fun blocksOnLivestockStock(issue: SectorPartitionIssue): Boolean =
+        issue is SectorPartitionIssue.Invalid &&
+            (
+                issue.problem == SectorProblem.LIVESTOCK_HEAD_REMAINING ||
+                    issue.problem == SectorProblem.LIVESTOCK_HISTORY
+            )
 
     private fun observeRepository() {
         viewModelScope.launch {

@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,7 +33,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -41,6 +42,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroTextButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallGranularity
+import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRange
 import java.math.BigDecimal
 import java.math.BigInteger
 import java.time.LocalDate
@@ -60,11 +62,62 @@ internal fun BigInteger.rainfallMillimeters(): String {
     return number.replace('.', ',')
 }
 
+/**
+ * Selected period for the rainfall chart, hoisted above the compact/expanded host branches so
+ * expanding, collapsing or changing granularity never resets the inspected period.
+ */
+@Stable
+internal class RainfallChartSelection(
+    initialSelectedDay: Long? = null,
+) {
+    var selectedDay by mutableStateOf(initialSelectedDay)
+        private set
+
+    fun select(
+        model: RainfallChartModel,
+        period: Long,
+    ) {
+        selectedDay = maxOf(model.range.start, model.startOfPeriod(period)).toEpochDay()
+    }
+
+    fun activePeriod(
+        model: RainfallChartModel,
+        observed: List<Long>,
+    ): Long {
+        val selected =
+            selectedDay
+                ?.let(LocalDate::ofEpochDay)
+                ?.takeIf { it in model.range }
+                ?.let(model::periodOf)
+        return selected ?: observed.last()
+    }
+}
+
+private const val NO_SELECTED_DAY = Long.MIN_VALUE
+
+private val RainfallChartSelectionSaver =
+    listSaver<RainfallChartSelection, Long>(
+        save = { listOf(it.selectedDay ?: NO_SELECTED_DAY) },
+        restore = { saved -> RainfallChartSelection(saved.first().takeUnless { it == NO_SELECTED_DAY }) },
+    )
+
+@Composable
+internal fun rememberRainfallChartSelection(range: RainfallRange): RainfallChartSelection =
+    rememberSaveable(
+        range.start.toEpochDay(),
+        range.endInclusive.toEpochDay(),
+        saver = RainfallChartSelectionSaver,
+    ) {
+        RainfallChartSelection()
+    }
+
 @Composable
 internal fun RainfallChart(
     model: RainfallChartModel,
     names: Map<FieldId, String>,
     accumulated: Boolean,
+    selection: RainfallChartSelection,
+    title: String,
 ) {
     val observed =
         remember(model) {
@@ -73,16 +126,11 @@ internal fun RainfallChart(
                 .distinct()
                 .sorted()
         }
-    var selectedDay by rememberSaveable(model.range) { mutableStateOf<Long?>(null) }
-    val active =
-        selectedDay?.let(LocalDate::ofEpochDay)?.takeIf { it in model.range }?.let(model::periodOf) ?: observed.last()
-    val select: (Long) -> Unit = { selectedDay = maxOf(model.range.start, model.startOfPeriod(it)).toEpochDay() }
-    val title = stringResource(if (accumulated) R.string.rain_chart_cumulative else R.string.rain_chart_period)
+    val active = selection.activePeriod(model, observed)
     val scheme = MaterialTheme.colorScheme
     val ink = AgroTheme.colors.chartSeries
     val ticks = remember(model.maxTenths) { rainfallAxisTicks(model.maxTenths) }
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
-        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
         Text(stringResource(R.string.rain_chart_scale, model.maxTenths.rainfallMillimeters()))
         Row(horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
             RainfallAxis(ticks, model.maxTenths)
@@ -94,7 +142,7 @@ internal fun RainfallChart(
                     .pointerInput(model.range, model.granularity) {
                         detectTapGestures { touch ->
                             val touchedPeriod = ((touch.x / size.width) * model.periodCount).toLong()
-                            select(touchedPeriod.coerceIn(0, model.periodCount - 1))
+                            selection.select(model, touchedPeriod.coerceIn(0, model.periodCount - 1))
                         }
                     },
             ) {
@@ -114,7 +162,7 @@ internal fun RainfallChart(
             }
         }
         RainfallTimeLabels(model)
-        ChartPeriodDetails(model, names, active, observed, accumulated, select)
+        ChartPeriodDetails(model, names, active, observed, accumulated) { period -> selection.select(model, period) }
         Text(stringResource(R.string.rain_chart_source), style = MaterialTheme.typography.bodyMedium)
         if (accumulated) {
             Text(stringResource(R.string.rain_chart_accumulated_note), style = MaterialTheme.typography.bodyMedium)
