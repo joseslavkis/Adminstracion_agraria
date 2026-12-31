@@ -60,19 +60,24 @@ import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.sectorDistribution
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
 import com.joseslavkis.agro.mobile.displayText
+import com.joseslavkis.agro.mobile.livestock.LivestockFieldNotice
+import com.joseslavkis.agro.mobile.livestock.LivestockNoticeDismissal
 import com.joseslavkis.agro.mobile.livestock.history.LivestockHistoryScope
 import com.joseslavkis.agro.mobile.livestock.history.LivestockHistoryViewModel
+import com.joseslavkis.agro.mobile.livestock.resolveLivestockFieldNotice
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
@@ -123,6 +128,15 @@ data class SectorAdminStatus(
     val livestockHistory: Boolean = false,
 )
 
+private data class LivestockNoticeConditions(
+    val sectorPostponed: Boolean,
+    val sectorDismissed: Boolean?,
+    val livestockPostponed: Boolean,
+    val livestockDismissed: Boolean?,
+    val sectorNoticeVisible: Boolean,
+)
+
+@Suppress("LongParameterList", "TooManyFunctions") // One detail screen state machine.
 class FieldDetailViewModel(
     private val fieldRepository: FieldRepository,
     private val fieldId: FieldId,
@@ -130,6 +144,7 @@ class FieldDetailViewModel(
     private val computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val noticeDismissal: SectorNoticeDismissal? = null,
     private val livestockRepository: LivestockRepository? = null,
+    private val livestockNoticeDismissal: LivestockNoticeDismissal? = null,
 ) : ViewModel() {
     private val _selection = MutableStateFlow<SectorSelection>(SectorSelection.Field)
     val selection: StateFlow<SectorSelection> = _selection.asStateFlow()
@@ -137,6 +152,10 @@ class FieldDetailViewModel(
     private val postponedNotice = MutableStateFlow(false)
     private val dismissedNotice = MutableStateFlow(if (noticeDismissal == null) false else null)
     private val noticeDismissFailed = MutableStateFlow(false)
+    private val postponedLivestockNotice = MutableStateFlow(false)
+    private val dismissedLivestockNotice = MutableStateFlow(if (livestockNoticeDismissal == null) false else null)
+    private val _livestockNoticeDismissError = MutableStateFlow(false)
+    val livestockNoticeDismissError: StateFlow<Boolean> = _livestockNoticeDismissError.asStateFlow()
 
     init {
         val dismissal = noticeDismissal
@@ -152,6 +171,20 @@ class FieldDetailViewModel(
                     }
             }
         }
+        val livestockDismissal = livestockNoticeDismissal
+        if (livestockDismissal != null) {
+            viewModelScope.launch {
+                dismissedLivestockNotice.value =
+                    try {
+                        livestockDismissal.isDismissed(fieldId)
+                    } catch (cancel: CancellationException) {
+                        throw cancel
+                    } catch (_: Exception) {
+                        _livestockNoticeDismissError.value = true
+                        null
+                    }
+            }
+        }
     }
 
     val sectorNotice: StateFlow<FieldSectorNoticeState> =
@@ -164,6 +197,51 @@ class FieldDetailViewModel(
         ) { field, sectors, postponed, dismissed, failed ->
             FieldSectorNoticeState(resolveFieldSectorNotice(field, sectors, postponed, dismissed), failed)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), FieldSectorNoticeState())
+
+    private val livestockHistory: Flow<Boolean?> =
+        livestockRepository?.hasAnyHistory(fieldId) ?: flowOf<Boolean?>(null)
+
+    private val livestockNoticeConditions: Flow<LivestockNoticeConditions> =
+        combine(
+            postponedNotice,
+            dismissedNotice,
+            postponedLivestockNotice,
+            dismissedLivestockNotice,
+            sectorNotice.map { it.notice != null },
+        ) { sectorPostponed, sectorDismissed, livestockPostponed, livestockDismissed, sectorVisible ->
+            LivestockNoticeConditions(
+                sectorPostponed = sectorPostponed,
+                sectorDismissed = sectorDismissed,
+                livestockPostponed = livestockPostponed,
+                livestockDismissed = livestockDismissed,
+                sectorNoticeVisible = sectorVisible,
+            )
+        }
+
+    val livestockNotice: StateFlow<LivestockFieldNotice?> =
+        combine(
+            fieldRepository.field(fieldId),
+            sectorRepository.sectors(fieldId),
+            livestockHistory,
+            livestockNoticeConditions,
+        ) { field, sectors, hasHistory, conditions ->
+            resolveLivestockFieldNotice(
+                field = field,
+                sectors = sectors,
+                hasLivestockHistory = hasHistory,
+                higherPriorityFieldNoticeVisible =
+                    conditions.sectorNoticeVisible ||
+                        resolveFieldSectorNotice(
+                            field = field,
+                            sectors = sectors,
+                            postponed = conditions.sectorPostponed,
+                            dismissed = conditions.sectorDismissed,
+                        ) != null,
+                postponed = conditions.livestockPostponed,
+                dismissed = conditions.livestockDismissed,
+            )
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), null)
+
     private val _sectorAdminStatus = MutableStateFlow(SectorAdminStatus())
     val sectorAdminStatus: StateFlow<SectorAdminStatus> = _sectorAdminStatus.asStateFlow()
 
@@ -242,6 +320,36 @@ class FieldDetailViewModel(
                 dismissedNotice.value = true
             } else {
                 noticeDismissFailed.value = true
+            }
+        }
+    }
+
+    fun postponeLivestockNotice() {
+        postponedLivestockNotice.value = true
+    }
+
+    fun dismissLivestockNotice() {
+        if (dismissedLivestockNotice.value == true) return
+        _livestockNoticeDismissError.value = false
+        val dismissal = livestockNoticeDismissal
+        if (dismissal == null) {
+            _livestockNoticeDismissError.value = true
+            return
+        }
+        viewModelScope.launch {
+            val stored =
+                try {
+                    dismissal.dismiss(fieldId)
+                } catch (cancel: CancellationException) {
+                    throw cancel
+                } catch (_: Exception) {
+                    false
+                }
+            if (stored) {
+                dismissedLivestockNotice.value = true
+                _livestockNoticeDismissError.value = false
+            } else {
+                _livestockNoticeDismissError.value = true
             }
         }
     }
