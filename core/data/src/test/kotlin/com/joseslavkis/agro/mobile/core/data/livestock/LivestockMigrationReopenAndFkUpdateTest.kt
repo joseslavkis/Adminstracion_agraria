@@ -50,43 +50,14 @@ class LivestockMigrationReopenAndFkUpdateTest {
                 val name = "reopen-v$version.db"
                 names.add(name)
                 context.deleteDatabase(name)
-                val json =
-                    JSONObject(File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/$version.json").readText())
-                        .getJSONObject("database")
-                val path = context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
-                SQLiteDatabase.openOrCreateDatabase(path, null).use { raw ->
-                    val entities = json.getJSONArray("entities")
-                    for (i in 0 until entities.length()) {
-                        val e = entities.getJSONObject(i)
-                        val table = e.getString("tableName")
-                        raw.execSQL(e.getString("createSql").replace("\${TABLE_NAME}", table))
-                        val indices = e.optJSONArray("indices")
-                        if (indices != null) {
-                            for (j in 0 until indices.length()) {
-                                raw.execSQL(indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table))
-                            }
-                        }
-                    }
-                    raw.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)")
-                    raw.execSQL(
-                        "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, ?)",
-                        arrayOf(json.getString("identityHash")),
-                    )
-                    val cols = "`id`, `name`, `areaSquareMeters`, `agriculture`, `livestock`, `createdAtSeconds`, `createdAtNanos`, `modifiedAtSeconds`, `modifiedAtNanos`"
-                    val vals = "'f1', 'Campo', 900000, 1, 1, 1, 0, 1, 0"
-                    if (version >= 2) {
-                        raw.execSQL("INSERT INTO fields ($cols, boundaryGeoJson) VALUES ($vals, NULL)")
-                    } else {
-                        raw.execSQL("INSERT INTO fields ($cols) VALUES ($vals)")
-                    }
-                    raw.version = version
-                }
+                createLegacyDatabase(name, version)
                 val sectorId = "sec-$version"
                 var db = openMigrated(name)
                 db.fieldSectorDao().insert(sectorEntity(sectorId, "f1"))
                 insertOperationWithEntries(
                     db,
-                    operationEntity("op-init", 20454L, 1L, LivestockMovementType.INITIAL_LOAD).copy(payloadDigest = byteArrayOf(4, 5)),
+                    operationEntity("op-init", 20454L, 1L, LivestockMovementType.INITIAL_LOAD)
+                        .copy(payloadDigest = byteArrayOf(4, 5)),
                     entriesEntity("op-init", EntryDraft(sectorId, "f1", CattleCategory.COW, 12)),
                 )
                 db.close()
@@ -94,9 +65,11 @@ class LivestockMigrationReopenAndFkUpdateTest {
                 db = openMigrated(name)
                 try {
                     val dao = db.livestockDao()
-                    assertEquals(listOf(SectorCategorySumRow(sectorId, "f1", CattleCategory.COW.id, 12)), dao.sectorCategorySums().first())
+                    val expectedSums = listOf(SectorCategorySumRow(sectorId, "f1", CattleCategory.COW.id, 12))
+                    assertEquals(expectedSums, dao.sectorCategorySums().first())
                     assertEquals(listOf(sectorId), dao.baselineSectorIds().first())
-                    assertTrue(dao.operationDigest("op-init")!!.contentEquals(byteArrayOf(4, 5)))
+                    val digest = dao.operationDigest("op-init")
+                    assertTrue(digest != null && digest.contentEquals(byteArrayOf(4, 5)))
                     assertEquals(1, dao.countEntriesForSectors(listOf(sectorId)))
                     db.openHelper.readableDatabase
                         .query("PRAGMA foreign_key_check")
@@ -109,10 +82,72 @@ class LivestockMigrationReopenAndFkUpdateTest {
                             "UPDATE livestock_operations SET id = 'x' WHERE id = 'op-init'",
                         )
                     }
-                    assertFailsWith<SQLiteConstraintException> { raw.execSQL("UPDATE field_sectors SET id = 'y' WHERE id = '$sectorId'") }
+                    assertFailsWith<SQLiteConstraintException> {
+                        raw.execSQL("UPDATE field_sectors SET id = 'y' WHERE id = '$sectorId'")
+                    }
                 } finally {
                     db.close()
                 }
             }
         }
+
+    private fun createLegacyDatabase(
+        name: String,
+        version: Int,
+    ) {
+        val schemaFile = File("schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/$version.json")
+        val json = JSONObject(schemaFile.readText()).getJSONObject("database")
+        val path = context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
+        SQLiteDatabase.openOrCreateDatabase(path, null).use { raw ->
+            createLegacyTables(raw, json)
+            raw.execSQL(
+                "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY, identity_hash TEXT)",
+            )
+            raw.execSQL(
+                "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, ?)",
+                arrayOf(json.getString("identityHash")),
+            )
+            insertLegacyField(raw, version)
+            raw.version = version
+        }
+    }
+
+    private fun createLegacyTables(
+        raw: SQLiteDatabase,
+        json: JSONObject,
+    ) {
+        val entities = json.getJSONArray("entities")
+        for (i in 0 until entities.length()) {
+            val entity = entities.getJSONObject(i)
+            val table = entity.getString("tableName")
+            raw.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", table))
+            entity.optJSONArray("indices")?.let { createEntityIndices(raw, table, it) }
+        }
+    }
+
+    private fun createEntityIndices(
+        raw: SQLiteDatabase,
+        table: String,
+        indices: org.json.JSONArray,
+    ) {
+        for (j in 0 until indices.length()) {
+            val sql = indices.getJSONObject(j).getString("createSql").replace("\${TABLE_NAME}", table)
+            raw.execSQL(sql)
+        }
+    }
+
+    private fun insertLegacyField(
+        raw: SQLiteDatabase,
+        version: Int,
+    ) {
+        val cols =
+            "`id`, `name`, `areaSquareMeters`, `agriculture`, `livestock`, " +
+                "`createdAtSeconds`, `createdAtNanos`, `modifiedAtSeconds`, `modifiedAtNanos`"
+        val vals = "'f1', 'Campo', 900000, 1, 1, 1, 0, 1, 0"
+        if (version >= 2) {
+            raw.execSQL("INSERT INTO fields ($cols, boundaryGeoJson) VALUES ($vals, NULL)")
+        } else {
+            raw.execSQL("INSERT INTO fields ($cols) VALUES ($vals)")
+        }
+    }
 }
