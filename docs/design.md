@@ -58,9 +58,14 @@ clasificación y nombre en un mismo guardado. En geometrías con varios contorno
 uno. Volver permite descartar el borrador sin modificar el sector; si el sector cambió en otra edición, se debe
 reabrir desde el detalle.
 
+`Ampliar mapa` está en la esquina superior derecha del mapa y funciona sin activar los gestos.
 `Ampliar mapa` y `Volver al detalle del campo` conservan encuadre, zoom y selección. Los editores de perímetro y
 sector amplían el mismo mapa sin reiniciar el borrador ni las herramientas. En esa vista siguen disponibles
 nombre y clasificación, y Atrás sale de pantalla completa antes de salir del editor.
+
+`Archivar sector` requiere confirmación y libera la superficie sin borrar el sector. `Sectores archivados` se abre
+desde el detalle del campo o desde Ganadería. En la misma lista, `Eliminar definitivamente` pide una segunda
+decisión explícita y solo se completa cuando no hay historial que conservar.
 
 `Inicio` presenta el resumen real en una tarjeta tipo libro mayor (establecimientos y superficie total) con acciones
 principales y secundarias con icono. `Mis campos` usa filas en tarjeta con sello iconográfico y chevron, y mantiene
@@ -196,6 +201,12 @@ provienen de registradas manualmente y que la falta de medición no significa au
 Cambiar la granularidad reutiliza las mediciones del mismo filtro, conserva la posición de lectura y publica juntos
 la escala, las estadísticas y el gráfico resultantes. El modo del gráfico se conserva y, si se había elegido una
 fecha, se muestra el período que la contiene en la nueva escala.
+
+La acción `Ampliar gráfico` de la sección del gráfico lo muestra a pantalla completa sobre un fondo opaco, con título,
+`Contraer gráfico`, los mismos controles de granularidad y modo y el gráfico; Atrás contrae primero y nunca sale de la
+pantalla. Al ampliar, contraer o volver se conservan la granularidad, el modo `Por período`/`Acumulada`, el filtro de
+período y el período seleccionado. La vista no se abre automáticamente, no bloquea la orientación y su contenido se
+desplaza en vertical para mantener el texto legible al 200 %, aprovechando el ancho disponible en horizontal.
 
 La delimitación sin perímetro continúa anunciándose como `Descubrimiento` con `Ver mis campos` y `Más tarde` en la
 misma región general de avisos, con preferencia para la actualización disponible más reciente.

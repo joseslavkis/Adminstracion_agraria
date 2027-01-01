@@ -57,10 +57,11 @@ internal fun SectorDistributionSection(
     onSelect: (SectorSelection) -> Unit,
     modifier: Modifier = Modifier,
     onEditSector: (FieldSector) -> Unit = {},
-    onDeleteSector: (FieldSector) -> Unit = {},
     onSplitSector: (FieldSector) -> Unit = {},
     onSplitSurface: () -> Unit = {},
     onEditSharedBoundary: (FieldSector) -> Unit = {},
+    onArchiveSector: ((FieldSector) -> Unit)? = null,
+    onOpenSectorLivestock: ((FieldSector) -> Unit)? = null,
 ) {
     val selectedSector =
         (selection as? SectorSelection.Sector)?.let { selected ->
@@ -118,10 +119,17 @@ internal fun SectorDistributionSection(
                     selection = selection,
                     onSelect = onSelect,
                     onEdit = selectedSector?.let { sector -> { onEditSector(sector) } },
-                    onDelete = selectedSector?.let { sector -> { onDeleteSector(sector) } },
                     onSplitSector = selectedSector?.let { sector -> { onSplitSector(sector) } },
                     onSplitSurface = onSplitSurface,
                     onEditSharedBoundary = selectedSector?.let { sector -> { onEditSharedBoundary(sector) } },
+                    onOpenLivestock =
+                        selectedSector?.takeIf { it.classification == SectorClassification.LIVESTOCK }?.let { sector ->
+                            onOpenSectorLivestock?.let { open -> { open(sector) } }
+                        },
+                    onArchive =
+                        onArchiveSector?.let { archive ->
+                            selectedSector?.let { sector -> { archive(sector) } }
+                        },
                 )
             }
         }
@@ -136,10 +144,11 @@ private fun MeasuredDistribution(
     selection: SectorSelection,
     onSelect: (SectorSelection) -> Unit,
     onEdit: (() -> Unit)?,
-    onDelete: (() -> Unit)?,
     onSplitSector: (() -> Unit)?,
     onSplitSurface: () -> Unit,
     onEditSharedBoundary: (() -> Unit)?,
+    onArchive: (() -> Unit)?,
+    onOpenLivestock: (() -> Unit)?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
         SectorSelectionPanel(
@@ -147,10 +156,11 @@ private fun MeasuredDistribution(
             measured = measured,
             selection = selection,
             onEditSector = onEdit,
-            onDeleteSector = onDelete,
             onSplitSector = onSplitSector,
             onSplitSurface = onSplitSurface.takeIf { measured.unclassified is UnclassifiedSurface.Remaining },
             onEditSharedBoundary = onEditSharedBoundary,
+            onArchiveSector = onArchive,
+            onOpenLivestock = onOpenLivestock,
         )
         DistributionBar(measured)
         measured.categories.forEach { category ->
@@ -198,10 +208,11 @@ internal fun SectorSelectionPanel(
     measured: FieldSectorDistribution.Measured,
     selection: SectorSelection,
     onEditSector: (() -> Unit)? = null,
-    onDeleteSector: (() -> Unit)? = null,
     onSplitSector: (() -> Unit)? = null,
     onSplitSurface: (() -> Unit)? = null,
     onEditSharedBoundary: (() -> Unit)? = null,
+    onArchiveSector: (() -> Unit)? = null,
+    onOpenLivestock: (() -> Unit)? = null,
 ) {
     val context = selectionContext(item, measured, selection) ?: return
     Column(
@@ -228,6 +239,13 @@ internal fun SectorSelectionPanel(
                 horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
                 verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
             ) {
+                onOpenLivestock?.let { open ->
+                    AgroTextButton(
+                        text = stringResource(R.string.field_activity_livestock),
+                        onClick = open,
+                        icon = AgroIcons.Sprout,
+                    )
+                }
                 onEditSector?.let { onEdit ->
                     AgroTextButton(
                         text = stringResource(R.string.sector_edit_button),
@@ -235,11 +253,11 @@ internal fun SectorSelectionPanel(
                         icon = AgroIcons.Edit,
                     )
                 }
-                onDeleteSector?.let { onDelete ->
+                onArchiveSector?.let { onArchive ->
                     AgroTextButton(
-                        text = stringResource(R.string.sector_delete_button),
-                        onClick = onDelete,
-                        icon = AgroIcons.Trash,
+                        text = stringResource(R.string.sector_archive_button),
+                        onClick = onArchive,
+                        icon = AgroIcons.Clock,
                     )
                 }
                 onSplitSector?.let { onSplit ->

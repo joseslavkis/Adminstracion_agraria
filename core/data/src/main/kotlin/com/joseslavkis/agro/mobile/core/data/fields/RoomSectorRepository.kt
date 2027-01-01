@@ -5,6 +5,7 @@ import com.joseslavkis.agro.mobile.core.data.AgroDatabase
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPartitionIssue
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorProblem
@@ -16,15 +17,20 @@ import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
 
+@Suppress("TooManyFunctions") // Cohesive sector persistence contract sharing transaction helpers.
 class RoomSectorRepository(
     private val database: AgroDatabase,
     private val clock: Clock = Clock.systemUTC(),
 ) : SectorRepository {
     private val sectors = database.fieldSectorDao()
     private val fields = database.fieldDao()
+    private val livestock = database.livestockDao()
 
     override fun sectors(fieldId: FieldId): Flow<List<FieldSector>> =
         sectors.sectors(fieldId.value).map { rows -> rows.map(FieldSectorEntity::toSector) }
+
+    override fun archivedSectors(fieldId: FieldId): Flow<List<FieldSector>> =
+        sectors.archivedSectors(fieldId.value).map { rows -> rows.map(FieldSectorEntity::toSector) }
 
     override fun sector(
         fieldId: FieldId,
@@ -40,11 +46,12 @@ class RoomSectorRepository(
     ): SectorSaveResult =
         database.withTransaction {
             val field = field(fieldId) ?: return@withTransaction SectorSaveResult.FieldNotFound
-            val current = sectors.findForField(fieldId.value).map(FieldSectorEntity::toSector)
+            val storedActive = activeSectors(fieldId)
             sectors.find(sector.id.value)?.let { existing ->
+                val stored = existing.toSector()
                 return@withTransaction when {
-                    existing.fieldId == fieldId.value && existing.toSector().sameContentAs(sector) -> {
-                        SectorSaveResult.Saved(current)
+                    existing.fieldId == fieldId.value && !stored.archived && stored.sameContentAs(sector) -> {
+                        SectorSaveResult.Saved(immutable(storedActive))
                     }
 
                     existing.fieldId == fieldId.value -> {
@@ -66,7 +73,7 @@ class RoomSectorRepository(
                 )
             }
             val added = sector.canonicalForNew(clock.instant())
-            when (val result = validate(field, current + added)) {
+            when (val result = validate(field, storedActive + added)) {
                 is SectorSaveResult.Rejected -> {
                     result
                 }
@@ -93,14 +100,19 @@ class RoomSectorRepository(
                     listOf(SectorPartitionIssue.Invalid(sector.id, SectorProblem.WRONG_FIELD)),
                 )
             }
-            val current = sectors.findForField(fieldId.value).map(FieldSectorEntity::toSector)
+            val storedActive = activeSectors(fieldId)
             val existing =
-                current.singleOrNull { it.id == sector.id }
+                storedActive.singleOrNull { it.id == sector.id }
                     ?: return@withTransaction SectorSaveResult.SectorNotFound
             val edited = existing.edited(sector.classification, sector.name, sector.geometry, clock.instant())
-            if (edited == existing) return@withTransaction SectorSaveResult.Saved(current)
-            val proposed = current.map { if (it.id == edited.id) edited else it }
-            when (val result = validate(field, proposed)) {
+            if (edited == existing) return@withTransaction SectorSaveResult.Saved(immutable(storedActive))
+            if (losesLivestockWithHistory(existing.classification, edited.classification) && hasEntries(existing.id)) {
+                return@withTransaction SectorSaveResult.Rejected(
+                    listOf(SectorPartitionIssue.Invalid(existing.id, SectorProblem.LIVESTOCK_HISTORY)),
+                )
+            }
+            val proposedActive = storedActive.map { if (it.id == edited.id) edited else it }
+            when (val result = validate(field, proposedActive)) {
                 is SectorSaveResult.Rejected -> {
                     result
                 }
@@ -122,10 +134,38 @@ class RoomSectorRepository(
     ): SectorSaveResult =
         database.withTransaction {
             field(fieldId) ?: return@withTransaction SectorSaveResult.FieldNotFound
-            val current = sectors.findForField(fieldId.value).map(FieldSectorEntity::toSector)
-            if (current.none { it.id == sectorId }) return@withTransaction SectorSaveResult.Saved(current)
+            val storedActive = activeSectors(fieldId)
+            if (storedActive.none { it.id == sectorId }) {
+                return@withTransaction SectorSaveResult.Saved(immutable(storedActive))
+            }
+            if (hasEntries(sectorId)) {
+                return@withTransaction SectorSaveResult.Rejected(
+                    listOf(SectorPartitionIssue.Invalid(sectorId, SectorProblem.LIVESTOCK_HISTORY)),
+                )
+            }
             sectors.delete(sectorId.value)
-            SectorSaveResult.Saved(current.filterNot { it.id == sectorId })
+            SectorSaveResult.Saved(immutable(storedActive.filterNot { it.id == sectorId }))
+        }
+
+    override suspend fun archive(
+        fieldId: FieldId,
+        sectorId: SectorId,
+    ): SectorSaveResult =
+        database.withTransaction {
+            field(fieldId) ?: return@withTransaction SectorSaveResult.FieldNotFound
+            val storedAll = allSectors(fieldId)
+            val target =
+                storedAll.singleOrNull { it.id == sectorId }
+                    ?: return@withTransaction SectorSaveResult.SectorNotFound
+            val storedActive = storedAll.filterNot { it.archived }
+            if (target.archived) return@withTransaction SectorSaveResult.Saved(immutable(storedActive))
+            if (livestock.headSumForSector(sectorId.value) != 0L) {
+                return@withTransaction SectorSaveResult.Rejected(
+                    listOf(SectorPartitionIssue.Invalid(sectorId, SectorProblem.LIVESTOCK_HEAD_REMAINING)),
+                )
+            }
+            sectors.update(target.copy(archived = true).toEntity()).requireOne()
+            SectorSaveResult.Saved(immutable(storedActive.filterNot { it.id == sectorId }))
         }
 
     override suspend fun replace(
@@ -135,22 +175,17 @@ class RoomSectorRepository(
     ): SectorSaveResult =
         database.withTransaction {
             val field = field(fieldId) ?: return@withTransaction SectorSaveResult.FieldNotFound
-            val current = sectors.findForField(fieldId.value).map(FieldSectorEntity::toSector)
-            if (!current.matches(expected)) return@withTransaction SectorSaveResult.Stale
-            if (proposed.any { it.fieldId != fieldId }) {
-                return@withTransaction SectorSaveResult.Rejected(
-                    proposed
-                        .filter { it.fieldId != fieldId }
-                        .map { SectorPartitionIssue.Invalid(it.id, SectorProblem.WRONG_FIELD) },
-                )
-            }
-            val claimsForeignIdentity =
-                proposed.any { candidate ->
-                    current.none { it.id == candidate.id } && sectors.find(candidate.id.value) != null
-                }
-            if (claimsForeignIdentity) return@withTransaction SectorSaveResult.Stale
+            val storedActive = activeSectors(fieldId)
+            val precondition = replacePrecondition(fieldId, storedActive, expected, proposed)
+            if (precondition != null) return@withTransaction precondition
+            val removedActive = storedActive.filter { old -> proposed.none { it.id == old.id } }
+            val toArchive = removedActive.filter { hasEntries(it.id) }
+            val headIssues = headRemainingIssues(toArchive)
+            if (headIssues.isNotEmpty()) return@withTransaction SectorSaveResult.Rejected(headIssues)
+            val historyIssues = reclassificationHistoryIssues(storedActive, proposed)
+            if (historyIssues.isNotEmpty()) return@withTransaction SectorSaveResult.Rejected(historyIssues)
             val normalized =
-                proposed.canonicalFor(current, clock.instant())
+                proposed.canonicalFor(storedActive, clock.instant())
                     ?: return@withTransaction SectorSaveResult.Stale
             when (val result = validate(field, normalized)) {
                 is SectorSaveResult.Rejected -> {
@@ -158,7 +193,7 @@ class RoomSectorRepository(
                 }
 
                 is SectorSaveResult.Saved -> {
-                    saveDifference(current, normalized)
+                    persistReplacement(storedActive, toArchive, normalized)
                     SectorSaveResult.Saved(result.sectors)
                 }
 
@@ -167,6 +202,88 @@ class RoomSectorRepository(
                 }
             }
         }
+
+    override suspend fun deleteArchived(
+        fieldId: FieldId,
+        sectorId: SectorId,
+    ): SectorSaveResult =
+        database.withTransaction {
+            field(fieldId) ?: return@withTransaction SectorSaveResult.FieldNotFound
+            val target = sectors.find(sectorId.value)
+            if (target == null || target.fieldId != fieldId.value || !target.archived) {
+                return@withTransaction SectorSaveResult.SectorNotFound
+            }
+            if (hasEntries(sectorId)) {
+                return@withTransaction SectorSaveResult.Rejected(
+                    listOf(SectorPartitionIssue.Invalid(sectorId, SectorProblem.LIVESTOCK_HISTORY)),
+                )
+            }
+            sectors.delete(sectorId.value).requireOne()
+            SectorSaveResult.Saved(immutable(activeSectors(fieldId)))
+        }
+
+    private suspend fun replacePrecondition(
+        fieldId: FieldId,
+        storedActive: List<FieldSector>,
+        expected: List<FieldSector>,
+        proposed: List<FieldSector>,
+    ): SectorSaveResult? {
+        if (!storedActive.matches(expected)) return SectorSaveResult.Stale
+        val wrongField = proposed.filter { it.fieldId != fieldId }
+        val claimsForeignIdentity =
+            proposed.any { candidate ->
+                storedActive.none { it.id == candidate.id } && sectors.find(candidate.id.value) != null
+            }
+        return when {
+            wrongField.isNotEmpty() -> {
+                SectorSaveResult.Rejected(
+                    wrongField.map { SectorPartitionIssue.Invalid(it.id, SectorProblem.WRONG_FIELD) },
+                )
+            }
+
+            claimsForeignIdentity -> {
+                SectorSaveResult.Stale
+            }
+
+            else -> {
+                null
+            }
+        }
+    }
+
+    private suspend fun headRemainingIssues(candidates: List<FieldSector>): List<SectorPartitionIssue> =
+        candidates.mapNotNull { removed ->
+            if (livestock.headSumForSector(removed.id.value) != 0L) {
+                SectorPartitionIssue.Invalid(removed.id, SectorProblem.LIVESTOCK_HEAD_REMAINING)
+            } else {
+                null
+            }
+        }
+
+    private suspend fun reclassificationHistoryIssues(
+        storedActive: List<FieldSector>,
+        proposed: List<FieldSector>,
+    ): List<SectorPartitionIssue> =
+        proposed.mapNotNull { candidate ->
+            val before = storedActive.firstOrNull { it.id == candidate.id } ?: return@mapNotNull null
+            if (losesLivestockWithHistory(before.classification, candidate.classification) && hasEntries(before.id)) {
+                SectorPartitionIssue.Invalid(before.id, SectorProblem.LIVESTOCK_HISTORY)
+            } else {
+                null
+            }
+        }
+
+    private suspend fun persistReplacement(
+        storedActive: List<FieldSector>,
+        toArchive: List<FieldSector>,
+        normalized: List<FieldSector>,
+    ) {
+        val archivedIds = toArchive.map { it.id }.toSet()
+        saveDifference(storedActive.filterNot { it.id in archivedIds }, normalized)
+        toArchive.forEach { removed ->
+            sectors.update(removed.copy(archived = true).toEntity()).requireOne()
+        }
+    }
 
     private suspend fun saveDifference(
         current: List<FieldSector>,
@@ -193,8 +310,26 @@ class RoomSectorRepository(
         return if (issues.isEmpty()) SectorSaveResult.Saved(immutable(ordered)) else SectorSaveResult.Rejected(issues)
     }
 
+    private suspend fun allSectors(fieldId: FieldId): List<FieldSector> =
+        sectors.findForField(fieldId.value).map(FieldSectorEntity::toSector)
+
+    private suspend fun activeSectors(fieldId: FieldId): List<FieldSector> {
+        val stored = allSectors(fieldId)
+        return stored.filterNot { it.archived }
+    }
+
+    private suspend fun hasEntries(sectorId: SectorId): Boolean {
+        val count = livestock.countEntriesForSectors(listOf(sectorId.value))
+        return count > 0
+    }
+
     private suspend fun field(fieldId: FieldId): Field? = fields.find(fieldId.value)?.toField()
 }
+
+private fun losesLivestockWithHistory(
+    from: SectorClassification,
+    to: SectorClassification,
+): Boolean = from == SectorClassification.LIVESTOCK && to != SectorClassification.LIVESTOCK
 
 private fun FieldSector.sameContentAs(other: FieldSector): Boolean =
     fieldId == other.fieldId &&
@@ -211,6 +346,7 @@ private fun FieldSector.canonicalForNew(at: Instant): FieldSector =
         geometry = geometry,
         createdAt = at,
         modifiedAt = at,
+        archived = false,
     )
 
 private fun List<FieldSector>.matches(other: List<FieldSector>) = size == other.size && toSet() == other.toSet()

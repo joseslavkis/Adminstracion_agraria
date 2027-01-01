@@ -8,16 +8,28 @@ import com.joseslavkis.agro.mobile.core.data.fields.FieldDao
 import com.joseslavkis.agro.mobile.core.data.fields.FieldEntity
 import com.joseslavkis.agro.mobile.core.data.fields.FieldSectorDao
 import com.joseslavkis.agro.mobile.core.data.fields.FieldSectorEntity
+import com.joseslavkis.agro.mobile.core.data.livestock.LivestockDao
+import com.joseslavkis.agro.mobile.core.data.livestock.LivestockEntryEntity
+import com.joseslavkis.agro.mobile.core.data.livestock.LivestockOperationEntity
 import com.joseslavkis.agro.mobile.core.data.rainfall.RainfallDao
 import com.joseslavkis.agro.mobile.core.data.rainfall.RainfallEntity
 import com.joseslavkis.agro.mobile.core.data.rainfall.RainfallReceipt
 
 private const val RAINFALL_SCHEMA_VERSION = 3
 private const val SECTOR_SCHEMA_VERSION = 4
+private const val LIVESTOCK_SCHEMA_VERSION = 5
+private const val ARCHIVED_SECTOR_SCHEMA_VERSION = 6
 
 @Database(
-    entities = [FieldEntity::class, FieldSectorEntity::class, RainfallEntity::class, RainfallReceipt::class],
-    version = SECTOR_SCHEMA_VERSION,
+    entities = [
+        FieldEntity::class,
+        FieldSectorEntity::class,
+        RainfallEntity::class,
+        RainfallReceipt::class,
+        LivestockOperationEntity::class,
+        LivestockEntryEntity::class,
+    ],
+    version = ARCHIVED_SECTOR_SCHEMA_VERSION,
     exportSchema = true,
 )
 abstract class AgroDatabase : RoomDatabase() {
@@ -26,6 +38,8 @@ abstract class AgroDatabase : RoomDatabase() {
     internal abstract fun fieldSectorDao(): FieldSectorDao
 
     internal abstract fun rainfallDao(): RainfallDao
+
+    internal abstract fun livestockDao(): LivestockDao
 
     companion object {
         const val DATABASE_NAME = "agro.db"
@@ -79,6 +93,64 @@ abstract class AgroDatabase : RoomDatabase() {
                     )
                     db.execSQL(
                         "CREATE INDEX IF NOT EXISTS `index_field_sectors_fieldId` ON `field_sectors` (`fieldId`)",
+                    )
+                }
+            }
+
+        val MIGRATION_4_5 =
+            object : Migration(SECTOR_SCHEMA_VERSION, LIVESTOCK_SCHEMA_VERSION) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `livestock_operations` (" +
+                            "`id` TEXT NOT NULL, `kind` TEXT NOT NULL, `effectiveOn` INTEGER NOT NULL, " +
+                            "`sequenceOrder` INTEGER NOT NULL, `recordedAtSeconds` INTEGER NOT NULL, " +
+                            "`recordedAtNanos` INTEGER NOT NULL, `observation` TEXT, " +
+                            "`correctsOperationId` TEXT, `payloadDigest` BLOB NOT NULL, PRIMARY KEY(`id`), " +
+                            "FOREIGN KEY(`correctsOperationId`) REFERENCES `livestock_operations`(`id`) " +
+                            "ON UPDATE NO ACTION ON DELETE RESTRICT )",
+                    )
+                    db.execSQL(
+                        "CREATE TABLE IF NOT EXISTS `livestock_entries` (" +
+                            "`id` TEXT NOT NULL, `operationId` TEXT NOT NULL, `sectorId` TEXT NOT NULL, " +
+                            "`fieldId` TEXT NOT NULL, `categoryId` TEXT NOT NULL, `deltaHead` INTEGER NOT NULL, " +
+                            "PRIMARY KEY(`id`), " +
+                            "FOREIGN KEY(`operationId`) REFERENCES `livestock_operations`(`id`) " +
+                            "ON UPDATE NO ACTION ON DELETE RESTRICT , " +
+                            "FOREIGN KEY(`sectorId`) REFERENCES `field_sectors`(`id`) " +
+                            "ON UPDATE NO ACTION ON DELETE RESTRICT )",
+                    )
+                    db.execSQL(
+                        "CREATE UNIQUE INDEX IF NOT EXISTS `index_livestock_operations_sequenceOrder` " +
+                            "ON `livestock_operations` (`sequenceOrder`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_livestock_operations_effectiveOn_sequenceOrder` " +
+                            "ON `livestock_operations` (`effectiveOn`, `sequenceOrder`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_livestock_operations_correctsOperationId` " +
+                            "ON `livestock_operations` (`correctsOperationId`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_livestock_entries_operationId` " +
+                            "ON `livestock_entries` (`operationId`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_livestock_entries_sectorId_categoryId` " +
+                            "ON `livestock_entries` (`sectorId`, `categoryId`)",
+                    )
+                    db.execSQL(
+                        "CREATE INDEX IF NOT EXISTS `index_livestock_entries_fieldId` " +
+                            "ON `livestock_entries` (`fieldId`)",
+                    )
+                }
+            }
+
+        val MIGRATION_5_6 =
+            object : Migration(LIVESTOCK_SCHEMA_VERSION, ARCHIVED_SECTOR_SCHEMA_VERSION) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE `field_sectors` ADD COLUMN `archived` INTEGER NOT NULL DEFAULT 0",
                     )
                 }
             }

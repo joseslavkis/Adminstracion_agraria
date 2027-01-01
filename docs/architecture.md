@@ -34,9 +34,10 @@ Valida la topología del anillo y mide superficie y perímetro sobre el elipsoid
 medida se redondea una sola vez a metros cuadrados enteros para respetar `Hectares`; no es una mensura catastral.
 Se admiten hasta 2.048 vértices por anillo, sin cruces del antimeridiano ni vértices en los polos.
 
-Room usa una única base SQLite (`agro.db`) y exporta el esquema v4 en `core/data/schemas`, con migraciones explícitas
+Room usa una única base SQLite (`agro.db`) y exporta el esquema v6 en `core/data/schemas`, con migraciones explícitas
 no destructivas. `1 → 2` agrega `boundaryGeoJson` nullable; `2 → 3` agrega las tablas de lluvia sin modificar Campos;
-`3 → 4` agrega `field_sectors` sin modificar Campos ni Lluvia.
+`3 → 4` agrega `field_sectors` sin modificar Campos ni Lluvia; `4 → 5` agrega el libro mayor ganadero y `5 → 6` agrega
+`field_sectors.archived` con valor por defecto 0.
 La superficie se guarda como entero exacto de metros
 cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos. El perímetro opcional se
 persiste cohesivo con el campo como un único GeoJSON `Polygon` WGS84 en orden longitud/latitud, cerrado en el
@@ -61,8 +62,11 @@ la superficie medida y el perímetro, compara con la declarada y solo la reempla
 y geometría WGS84 `MultiPolygon` validada al leer. `SectorRepository` valida el conjunto completo contra el campo
 dentro de una única transacción, conserva dueño, identidad y fecha de creación en reintentos y no modifica
 `modifiedAt` en operaciones sin cambios. Las ediciones del campo que invalidarían sectores guardados se rechazan con
-`INCOMPATIBLE_SECTORS`; el perímetro exterior y los datos existentes permanecen intactos. Ver
-[ADR 0017](adr/0017-sector-topology.md).
+`INCOMPATIBLE_SECTORS`; el perímetro exterior y los datos existentes permanecen intactos. `archived` retira un sector
+de la operación sin borrar su fila: conserva identidad, nombre, clasificación, geometría e historial, queda fuera de
+los sectores activos, destinos de traslado, superficies activas y `Cabezas/ha`, y ningún movimiento nuevo puede
+tocarlo. Eliminar, archivar o reclasificar un sector con animales vivos se rechaza; un sector con historial y sin
+cabezas se archiva en lugar de eliminarse. Ver [ADR 0017](adr/0017-sector-topology.md).
 
 ## Precipitaciones
 
@@ -255,3 +259,13 @@ Medición 2026-12-30 sobre 40 establecimientos / 46.898 lecturas sintéticas: en
 - Sin consultas de base en el hilo principal; consultas típicas de pantalla ≤ 16 ms, paginación por clave y sin N+1.
 - Sin polling ni workers permanentes; el trabajo diferido persistente se delega a WorkManager solo cuando corresponde. Un fallo de datos no debe dejar estados parciales.
 - Revisar los presupuestos tras la primera medición real; hasta entonces son objetivos, no resultados.
+
+## Ganadería bovina
+
+Las existencias bovinas son un dato derivado del historial inmutable de operaciones y asientos por sector y
+categoría, sin contadores persistidos. Las categorías tienen identidad string estable y las operaciones distinguen
+carga inicial, incorporación, traslado, reclasificación, mortandad y ajuste compensatorio enlazado. La carga inicial
+solo aplica en sectores sin historial previo; un traslado recibido antes deja conocimiento parcial que se incorpora o
+concilia por recuento, sin duplicar animales. La validación de secuencia rechaza saldos negativos históricos o
+actuales y fechas futuras; la densidad `Cabezas/ha` es reactiva y usa solo superficies geodésicas vigentes de sectores
+ganaderos. Ver [ADR 0018](adr/0018-livestock-ledger-model.md).

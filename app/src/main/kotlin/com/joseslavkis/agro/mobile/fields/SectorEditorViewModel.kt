@@ -370,7 +370,13 @@ class SectorEditorViewModel(
         val current = _uiState.value
         if (current.loadStatus != SectorEditorLoadStatus.READY || current.saving || current.drag != null) return
         if (classification !in current.allowedClassifications || current.classification == classification) return
-        updateDraft(current.copy(classification = classification, saveFailed = false))
+        updateDraft(
+            current.copy(
+                classification = classification,
+                saveFailed = false,
+                problem = current.clearedLivestockRejection(),
+            ),
+        )
     }
 
     fun updateName(raw: String) {
@@ -378,8 +384,19 @@ class SectorEditorViewModel(
         if (current.saving) return
         val limited = raw.take(MAX_NAME_LENGTH)
         if (current.sectorName == limited) return
-        updateDraft(current.copy(sectorName = limited, saveFailed = false))
+        updateDraft(
+            current.copy(
+                sectorName = limited,
+                saveFailed = false,
+                problem = current.clearedLivestockRejection(),
+            ),
+        )
     }
+
+    private fun SectorEditorUiState.clearedLivestockRejection(): SectorDraftProblem? =
+        problem?.takeUnless {
+            it == SectorDraftProblem.LIVESTOCK_HEAD_REMAINING || it == SectorDraftProblem.LIVESTOCK_HISTORY
+        }
 
     fun save() {
         val current = _uiState.value
@@ -631,6 +648,14 @@ class SectorEditorViewModel(
 
     private fun problemFrom(issues: List<SectorPartitionIssue>): SectorDraftProblem =
         when {
+            issues.any {
+                it is SectorPartitionIssue.Invalid && it.problem == SectorProblem.LIVESTOCK_HEAD_REMAINING
+            } -> SectorDraftProblem.LIVESTOCK_HEAD_REMAINING
+
+            issues.any {
+                it is SectorPartitionIssue.Invalid && it.problem == SectorProblem.LIVESTOCK_HISTORY
+            } -> SectorDraftProblem.LIVESTOCK_HISTORY
+
             issues.any { it is SectorPartitionIssue.Overlap } -> SectorDraftProblem.OVERLAP
 
             issues.any {

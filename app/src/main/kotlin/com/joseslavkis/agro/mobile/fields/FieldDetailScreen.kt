@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,6 +57,8 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.displayText
+import com.joseslavkis.agro.mobile.livestock.LivestockFieldNotice
+import com.joseslavkis.agro.mobile.livestock.archive.ArchivedSectorsScreen
 import com.joseslavkis.agro.mobile.ui.SavedFieldSnackbarEffect
 
 @Suppress("LongParameterList", "LongMethod") // Explicit screen callbacks, dialogs and saved-field feedback.
@@ -75,28 +78,48 @@ fun FieldDetailScreen(
     onSplitSector: (FieldSector) -> Unit = {},
     onSplitSurface: () -> Unit = {},
     onEditSharedBoundary: (FieldSector) -> Unit = {},
+    onRegisterLivestock: (() -> Unit)? = null,
+    onOpenLivestock: (() -> Unit)? = null,
+    onOpenSectorLivestock: ((FieldSector) -> Unit)? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
     val sectorNotice by viewModel.sectorNotice.collectAsStateWithLifecycle()
+    val livestockNotice by viewModel.livestockNotice.collectAsStateWithLifecycle()
+    val livestockNoticeDismissError by viewModel.livestockNoticeDismissError.collectAsStateWithLifecycle()
     val adminStatus by viewModel.sectorAdminStatus.collectAsStateWithLifecycle()
+    val archivedSectors by viewModel.archivedSectors.collectAsStateWithLifecycle()
     var editingSector by remember { mutableStateOf<FieldSector?>(null) }
-    var deletingSector by remember { mutableStateOf<FieldSector?>(null) }
+    var archivingSector by remember { mutableStateOf<FieldSector?>(null) }
+    var showArchivedSectors by rememberSaveable { mutableStateOf(false) }
     val snackbarHost = remember { SnackbarHostState() }
-    val adminError = stringResource(R.string.sector_admin_error)
+    val adminFailure = adminFailureText(adminStatus)
+    val archivedMessage = stringResource(R.string.sector_archive_saved)
     SavedFieldSnackbarEffect(snackbarHost, savedFieldName, onSavedFieldShown)
     LaunchedEffect(adminStatus.failed) {
-        if (adminStatus.failed && editingSector == null) {
-            snackbarHost.showSnackbar(adminError)
+        if (adminStatus.failed && editingSector == null && adminFailure != null) {
+            snackbarHost.showSnackbar(adminFailure)
             viewModel.clearSectorAdminStatus()
         }
     }
     LaunchedEffect(adminStatus.completed) {
         if (adminStatus.completed != null) {
             editingSector = null
-            deletingSector = null
+            if (adminStatus.completed == SectorAdminOperation.ARCHIVED) {
+                snackbarHost.showSnackbar(archivedMessage)
+            }
             viewModel.clearSectorAdminStatus()
         }
+    }
+    if (showArchivedSectors) {
+        ArchivedSectorsScreen(
+            archivedSectors = archivedSectors,
+            onBack = { showArchivedSectors = false },
+            modifier = modifier,
+            historyViewModelFactory = viewModel.sectorHistoryFactory,
+            onDeleteArchived = viewModel::deleteArchived,
+        )
+        return
     }
     AgroScreen(modifier, snackbarHostState = snackbarHost) {
         AgroScreenHeader(
@@ -117,9 +140,9 @@ fun FieldDetailScreen(
                 viewModel.clearSectorAdminStatus()
                 editingSector = sector
             },
-            onDeleteSector = { sector ->
+            onArchiveSector = { sector ->
                 viewModel.clearSectorAdminStatus()
-                deletingSector = sector
+                archivingSector = sector
             },
             onSplitSector = onSplitSector,
             onSplitSurface = onSplitSurface,
@@ -128,9 +151,18 @@ fun FieldDetailScreen(
             onEdit,
             onEditBoundary,
             onOpenRainfall,
+            onOpenLivestock = onOpenLivestock,
+            onOpenSectorLivestock = onOpenSectorLivestock,
             sectorNotice = sectorNotice,
             onPostponeSectorNotice = viewModel::postponeSectorNotice,
             onDismissSectorNotice = viewModel::dismissSectorNotice,
+            livestockNotice = livestockNotice,
+            livestockNoticeDismissError = livestockNoticeDismissError,
+            onRegisterLivestock = onRegisterLivestock,
+            onPostponeLivestockNotice = viewModel::postponeLivestockNotice,
+            onDismissLivestockNotice = viewModel::dismissLivestockNotice,
+            archivedSectors = archivedSectors,
+            onOpenArchivedSectors = { showArchivedSectors = true },
         )
     }
     val currentItem = (state as? LoadState.Content)?.value
@@ -140,7 +172,7 @@ fun FieldDetailScreen(
                 sector = sector,
                 fieldClassification = item.classification,
                 saving = adminStatus.saving,
-                failed = adminStatus.failed,
+                failureText = adminFailure,
                 onDismiss = {
                     editingSector = null
                     viewModel.clearSectorAdminStatus()
@@ -155,24 +187,40 @@ fun FieldDetailScreen(
             )
         }
     }
-    deletingSector?.let { sector ->
+    archivingSector?.let { sector ->
         BoundaryConfirmationDialog(
-            title = stringResource(R.string.sector_delete_title),
-            body =
-                stringResource(
-                    R.string.sector_delete_body,
-                    sector.name?.value ?: stringResource(R.string.sector_unnamed),
-                ),
-            confirmLabel = stringResource(R.string.sector_delete_confirm),
+            title = stringResource(R.string.sector_archive_title),
+            body = stringResource(R.string.sector_archive_body),
+            confirmLabel = stringResource(R.string.sector_archive_confirm),
             dismissLabel = stringResource(R.string.boundary_cancel),
             onConfirm = {
-                deletingSector = null
-                viewModel.deleteSector(sector.id)
+                archivingSector = null
+                viewModel.archiveSector(sector.id)
             },
-            onDismiss = { deletingSector = null },
+            onDismiss = { archivingSector = null },
         )
     }
 }
+
+@Composable
+private fun adminFailureText(status: SectorAdminStatus): String? =
+    when {
+        status.livestockHeadRemaining -> {
+            stringResource(R.string.sector_problem_livestock_head_remaining)
+        }
+
+        status.livestockHistory -> {
+            stringResource(R.string.sector_problem_livestock_history)
+        }
+
+        status.failed -> {
+            stringResource(R.string.sector_admin_error)
+        }
+
+        else -> {
+            null
+        }
+    }
 
 @Suppress("LongParameterList", "LongMethod") // Screen state plus navigation callbacks for the loaded detail.
 @Composable
@@ -185,7 +233,7 @@ private fun FieldDetailContent(
     onOpenMap: () -> Unit,
     onAddSector: () -> Unit,
     onEditSector: (FieldSector) -> Unit,
-    onDeleteSector: (FieldSector) -> Unit,
+    onArchiveSector: (FieldSector) -> Unit,
     onSplitSector: (FieldSector) -> Unit,
     onSplitSurface: () -> Unit,
     onEditSharedBoundary: (FieldSector) -> Unit,
@@ -193,9 +241,18 @@ private fun FieldDetailContent(
     onEdit: () -> Unit,
     onEditBoundary: () -> Unit,
     onOpenRainfall: (() -> Unit)?,
+    onOpenLivestock: (() -> Unit)?,
+    onOpenSectorLivestock: ((FieldSector) -> Unit)?,
     sectorNotice: FieldSectorNoticeState,
     onPostponeSectorNotice: () -> Unit,
     onDismissSectorNotice: () -> Unit,
+    livestockNotice: LivestockFieldNotice?,
+    livestockNoticeDismissError: Boolean,
+    onRegisterLivestock: (() -> Unit)?,
+    onPostponeLivestockNotice: () -> Unit,
+    onDismissLivestockNotice: () -> Unit,
+    archivedSectors: List<FieldSector>,
+    onOpenArchivedSectors: () -> Unit,
 ) {
     when (val current = state) {
         LoadState.Loading -> {
@@ -243,17 +300,29 @@ private fun FieldDetailContent(
                     classificationLabel(item.classification),
                 )
             }
-            sectorNotice.notice?.let { notice ->
-                FieldSectorNoticeCard(
-                    notice = notice,
-                    dismissFailed = sectorNotice.dismissFailed,
-                    actions =
-                        FieldSectorNoticeActions(
-                            onDelimitSectors = onAddSector,
-                            onPostpone = onPostponeSectorNotice,
-                            onDismiss = onDismissSectorNotice,
-                            onEditBoundary = onEditBoundary,
-                        ),
+            FieldInlineNoticeSlot(
+                sectorNotice = sectorNotice,
+                sectorActions =
+                    FieldSectorNoticeActions(
+                        onDelimitSectors = onAddSector,
+                        onPostpone = onPostponeSectorNotice,
+                        onDismiss = onDismissSectorNotice,
+                        onEditBoundary = onEditBoundary,
+                    ),
+                livestockNotice = livestockNotice,
+                livestockDismissError = livestockNoticeDismissError,
+                onLivestockPrimary = { notice ->
+                    startLivestockRegistration(notice, onRegisterLivestock, onAddSector)
+                },
+                onLivestockLater = onPostponeLivestockNotice,
+                onLivestockDismissForever = onDismissLivestockNotice,
+            )
+            val supportsLivestock = item.classification != FieldClassification.AGRICULTURAL
+            if (supportsLivestock && onOpenLivestock != null) {
+                AgroTonalButton(
+                    text = stringResource(R.string.field_activity_livestock),
+                    onClick = onOpenLivestock,
+                    icon = AgroIcons.Sprout,
                 )
             }
             FieldSectorMapSection(item, selection, mapViewport, onMapTap, onOpenMap)
@@ -263,10 +332,11 @@ private fun FieldDetailContent(
                     selection,
                     onSelect,
                     onEditSector = onEditSector,
-                    onDeleteSector = onDeleteSector,
                     onSplitSector = onSplitSector,
                     onSplitSurface = onSplitSurface,
                     onEditSharedBoundary = onEditSharedBoundary,
+                    onArchiveSector = onArchiveSector,
+                    onOpenSectorLivestock = onOpenSectorLivestock.takeIf { supportsLivestock },
                 )
                 AgroTonalButton(
                     text = stringResource(R.string.field_sector_add),
@@ -274,6 +344,7 @@ private fun FieldDetailContent(
                     icon = AgroIcons.Add,
                 )
             }
+            ArchivedSectorsLink(archivedSectors = archivedSectors, onClick = onOpenArchivedSectors)
             BoundaryDetailCard(item.boundary, onEditBoundary)
             if (onOpenRainfall != null) FieldRainfallLink(onOpenRainfall)
             AgroPrimaryButton(
@@ -283,6 +354,22 @@ private fun FieldDetailContent(
             )
         }
     }
+}
+
+/** Discreet entry to the archived sectors list; it stays hidden while the field has no archived sectors. */
+@Composable
+internal fun ArchivedSectorsLink(
+    archivedSectors: List<FieldSector>,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (archivedSectors.isEmpty()) return
+    AgroTextButton(
+        text = stringResource(R.string.sector_archived_title),
+        onClick = onClick,
+        modifier = modifier,
+        icon = AgroIcons.Clock,
+    )
 }
 
 @Composable
@@ -375,7 +462,7 @@ private fun SectorEditDialog(
     sector: FieldSector,
     fieldClassification: FieldClassification,
     saving: Boolean,
-    failed: Boolean,
+    failureText: String?,
     onDismiss: () -> Unit,
     onConfirm: (SectorClassification, String) -> Unit,
     onEditMap: () -> Unit,
@@ -414,9 +501,9 @@ private fun SectorEditDialog(
                     singleLine = true,
                     label = { Text(stringResource(R.string.sector_editor_name_label)) },
                 )
-                if (failed) {
+                failureText?.let { message ->
                     Text(
-                        stringResource(R.string.sector_admin_error),
+                        message,
                         color = MaterialTheme.colorScheme.error,
                         style = MaterialTheme.typography.bodySmall,
                     )
