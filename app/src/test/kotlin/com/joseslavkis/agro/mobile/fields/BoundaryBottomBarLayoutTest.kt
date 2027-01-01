@@ -27,7 +27,9 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroTheme
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.displayText
 import kotlinx.coroutines.Dispatchers
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -89,6 +91,22 @@ class BoundaryBottomBarLayoutTest {
         val host = TestHost { EditorActions(state, editor, map = null) }
         assertNotNull(host.nodeWithText(host.string(R.string.sector_editor_classification_title)))
         assertNotNull(host.nodeWithText(host.string(R.string.sector_editor_name_label)))
+    }
+
+    @Test
+    fun closedDraftShowsTheMeasuredAreaInItsActionsWithoutNetworkState() {
+        val editor = SectorEditorViewModel(FakeFieldRepository(), FakeSectorRepository(), FieldId.generate())
+        val area = requireNotNull(Hectares.parse("12"))
+        val state =
+            SectorEditorUiState(
+                loadStatus = SectorEditorLoadStatus.READY,
+                drawing = false,
+                closedValid = true,
+                automaticDraft = true,
+                estimatedArea = area,
+            )
+        val host = TestHost { EditorActions(state, editor, map = null) }
+        assertNotNull(host.nodeWithText(host.string(R.string.sector_editor_area, area.displayText())))
     }
 
     @Test

@@ -227,8 +227,11 @@ private fun ReadyEditor(
                 modifier = Modifier.fillMaxSize(),
                 fieldContext = context,
                 sectorDraft = true,
+                draftPolygons = viewModel.displayPolygons(state),
             )
-            if (state.drawing) CrosshairOverlay(Modifier.align(Alignment.Center).fillMaxSize())
+            if (state.drawing && state.creationModes.size <= 1 && !state.creationModesPending) {
+                CrosshairOverlay(Modifier.align(Alignment.Center).fillMaxSize())
+            }
             Column(
                 modifier =
                     Modifier
@@ -327,11 +330,7 @@ private fun editorStatusMessage(
             stringResource(R.string.boundary_imagery_error)
         }
 
-        !state.drawing && state.estimatedArea != null -> {
-            stringResource(R.string.sector_editor_area, state.estimatedArea.displayText())
-        }
-
-        state.drawing -> {
+        state.drawing && state.creationModes.size <= 1 && !state.creationModesPending -> {
             stringResource(R.string.sector_editor_hint_draw)
         }
 
@@ -356,6 +355,7 @@ internal fun EditorActions(
                     .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
         ) {
+            SectorMeasuredArea(state)
             if (state.editRingCount > 1) {
                 AgroTonalButton(
                     text = stringResource(R.string.sector_edit_next_ring, state.editRingIndex + 1, state.editRingCount),
@@ -363,12 +363,63 @@ internal fun EditorActions(
                     enabled = !state.drawing && !state.saving && state.drag == null,
                 )
             }
-            if (state.drawing) DrawingActions(state, viewModel, map) else ClosedActions(state, viewModel)
+            when {
+                state.creationModesPending -> Text(stringResource(R.string.sector_editor_validating))
+                state.creationModes.size > 1 -> CreationModeActions(state.creationModes, viewModel::chooseCreationMode)
+                state.drawing -> DrawingActions(state, viewModel, map)
+                else -> ClosedActions(state, viewModel)
+            }
+            if (state.automaticGeometryUnavailable) {
+                Text(
+                    stringResource(R.string.sector_editor_automatic_unavailable),
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             Text(
                 stringResource(R.string.boundary_disclaimer),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall,
             )
+        }
+    }
+}
+
+@Composable
+private fun SectorMeasuredArea(state: SectorEditorUiState) {
+    val area = if (state.drag != null) state.drag.area else state.estimatedArea
+    if (!state.drawing && area != null) {
+        Text(
+            stringResource(R.string.sector_editor_area, area.displayText()),
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CreationModeActions(
+    modes: List<SectorCreationMode>,
+    choose: (SectorCreationMode) -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+    ) {
+        modes.forEach { mode ->
+            val label =
+                stringResource(
+                    when (mode) {
+                        SectorCreationMode.WHOLE_FIELD -> R.string.sector_editor_use_whole_field
+                        SectorCreationMode.REMAINING -> R.string.sector_editor_use_remaining
+                        SectorCreationMode.DRAW -> R.string.sector_editor_draw
+                    },
+                )
+            if (mode == SectorCreationMode.DRAW) {
+                AgroTonalButton(text = label, onClick = { choose(mode) })
+            } else {
+                AgroPrimaryButton(text = label, onClick = { choose(mode) })
+            }
         }
     }
 }
