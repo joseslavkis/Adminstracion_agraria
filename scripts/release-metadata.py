@@ -27,7 +27,7 @@ def asset_name():
 
 
 NOTE_MAP = (
-    (re.compile(r"(^|/)fields/Sector(AutomaticDraft|Clipping).*\.kt$"), "Sectores automáticos y recorte asistido"),
+    (re.compile(r"(^|/)fields/Sector(CreationDraft|Clipping|Editor|DistributionSection).*\.kt$"), "Sectores automáticos y recorte asistido"),
     (re.compile(r"(^|/)fields/SectorMapLivestock.*\.kt$"), "Ganadería en el mapa y selección del campo completo"),
     (re.compile(r"(^|/)(livestock/WholeField|WholeFieldLivestock|LivestockTransferDestinations).*\.kt$"), "Ganadería de campo completo y traslados sin delimitar sectores"),
     (re.compile(r"(^|/)livestock/operation/LivestockOperation.*\.kt$"), "Registro ganadero de campo completo"),

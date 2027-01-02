@@ -296,7 +296,12 @@ Los cambios de actividad o de perímetro sobre un campo con sectores se validan 
 guardado se rechaza por incompatibilidad (`INCOMPATIBLE_SECTORS`), el formulario del campo o el editor de perímetro
 muestra un diálogo con los sectores afectados (clasificación incompatible o geometría fuera del nuevo límite, o todos
 los sectores al eliminar el perímetro). El cambio no se persiste: no se recortan ni eliminan sectores automáticamente
-y se pide reorganizarlos, reclasificarlos o eliminarlos explícitamente antes de reintentar.
+y se pide reorganizarlos, reclasificarlos o eliminarlos explícitamente antes de reintentar. Si existe un único sector
+ganadero activo creado explícitamente como campo completo y su geometría coincide con el perímetro anterior, y
+ajustarlo deja válido todo el conjunto activo, se ofrece «¿Ajustar también el sector al nuevo perímetro?». Confirmar
+actualiza el perímetro y la geometría del sector en una única transacción conservando identidad, historial y
+existencias; cancelar mantiene el rechazo sin escribir. Un sector manual que solo coincide en geometría, un sector
+archivado o un conflicto con otros sectores no reciben esta oferta y siguen el rechazo existente.
 
 El aviso global de descubrimiento de sectores reutiliza la región de avisos de Inicio y la preferencia de
 descubrimiento existente: se muestra solo en la release instalada que introduce la función (código fijado en el
