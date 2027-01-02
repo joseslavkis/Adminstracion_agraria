@@ -56,6 +56,8 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.livestock.SectorLivestockStock
 import com.joseslavkis.agro.mobile.displayText
 import com.joseslavkis.agro.mobile.livestock.LivestockFieldNotice
 import com.joseslavkis.agro.mobile.livestock.archive.ArchivedSectorsScreen
@@ -80,7 +82,7 @@ fun FieldDetailScreen(
     onEditSharedBoundary: (FieldSector) -> Unit = {},
     onRegisterLivestock: (() -> Unit)? = null,
     onOpenLivestock: (() -> Unit)? = null,
-    onOpenSectorLivestock: ((FieldSector) -> Unit)? = null,
+    livestockActions: MapLivestockActions? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
@@ -89,6 +91,7 @@ fun FieldDetailScreen(
     val livestockNoticeDismissError by viewModel.livestockNoticeDismissError.collectAsStateWithLifecycle()
     val adminStatus by viewModel.sectorAdminStatus.collectAsStateWithLifecycle()
     val archivedSectors by viewModel.archivedSectors.collectAsStateWithLifecycle()
+    val sectorStock by viewModel.sectorStock.collectAsStateWithLifecycle()
     var editingSector by remember { mutableStateOf<FieldSector?>(null) }
     var archivingSector by remember { mutableStateOf<FieldSector?>(null) }
     var showArchivedSectors by rememberSaveable { mutableStateOf(false) }
@@ -152,7 +155,8 @@ fun FieldDetailScreen(
             onEditBoundary,
             onOpenRainfall,
             onOpenLivestock = onOpenLivestock,
-            onOpenSectorLivestock = onOpenSectorLivestock,
+            livestockActions = livestockActions,
+            sectorStock = sectorStock,
             sectorNotice = sectorNotice,
             onPostponeSectorNotice = viewModel::postponeSectorNotice,
             onDismissSectorNotice = viewModel::dismissSectorNotice,
@@ -242,7 +246,8 @@ private fun FieldDetailContent(
     onEditBoundary: () -> Unit,
     onOpenRainfall: (() -> Unit)?,
     onOpenLivestock: (() -> Unit)?,
-    onOpenSectorLivestock: ((FieldSector) -> Unit)?,
+    livestockActions: MapLivestockActions?,
+    sectorStock: Map<SectorId, SectorLivestockStock>,
     sectorNotice: FieldSectorNoticeState,
     onPostponeSectorNotice: () -> Unit,
     onDismissSectorNotice: () -> Unit,
@@ -336,7 +341,8 @@ private fun FieldDetailContent(
                     onSplitSurface = onSplitSurface,
                     onEditSharedBoundary = onEditSharedBoundary,
                     onArchiveSector = onArchiveSector,
-                    onOpenSectorLivestock = onOpenSectorLivestock.takeIf { supportsLivestock },
+                    stockBySector = sectorStock,
+                    livestockActions = livestockActions.takeIf { supportsLivestock },
                 )
                 AgroTonalButton(
                     text = stringResource(R.string.field_sector_add),

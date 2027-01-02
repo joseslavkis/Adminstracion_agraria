@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sector_viewer_select_field">Ver campo completo</string>
+    <string name="sector_field_selected_title">Campo completo</string>
+    <string name="livestock_map_stock">Existencias actuales: %1$s</string>
+    <string name="livestock_map_density">Cabezas/ha: %1$s</string>
+    <string name="livestock_map_whole_field_hint">Podés usar todo el campo como superficie ganadera.</string>
+    <string name="livestock_map_sector_context">%1$s · %2$s ha</string>
+    <string name="livestock_map_choose_sector">Elegí un sector ganadero</string>
+    <string name="livestock_map_summary_action">Ver resumen ganadero</string>
+</resources>

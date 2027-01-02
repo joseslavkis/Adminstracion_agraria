@@ -67,6 +67,7 @@ import com.joseslavkis.agro.mobile.fields.FieldFormViewModel
 import com.joseslavkis.agro.mobile.fields.FieldNoticePreferences
 import com.joseslavkis.agro.mobile.fields.FieldsScreen
 import com.joseslavkis.agro.mobile.fields.FieldsViewModel
+import com.joseslavkis.agro.mobile.fields.MapLivestockActions
 import com.joseslavkis.agro.mobile.fields.SectorEditorScreen
 import com.joseslavkis.agro.mobile.fields.SectorEditorViewModel
 import com.joseslavkis.agro.mobile.fields.SectorMapViewerScreen
@@ -584,12 +585,39 @@ private fun NavGraphBuilder.fieldDestinations(
                             AgroDestination.FieldLivestock.withFieldId(fieldId),
                         )
                     },
-                    onOpenSectorLivestock = { sector ->
-                        navigator.navigate(
-                            AgroDestination.FieldDetail,
-                            AgroDestination.SectorLivestock.withSectorId(fieldId, sector.id),
-                        )
-                    },
+                    livestockActions =
+                        MapLivestockActions(
+                            registerSector = { sector ->
+                                navigator.navigate(
+                                    AgroDestination.FieldDetail,
+                                    livestockOperationRoute(fieldId, sector.id),
+                                )
+                            },
+                            openSectorHistory = { sector ->
+                                navigator.navigate(
+                                    AgroDestination.FieldDetail,
+                                    livestockHistoryRoute(fieldId, sector.id),
+                                )
+                            },
+                            openSectorSummary = { sector ->
+                                navigator.navigate(
+                                    AgroDestination.FieldDetail,
+                                    AgroDestination.SectorLivestock.withSectorId(fieldId, sector.id),
+                                )
+                            },
+                            registerField = {
+                                navigator.navigate(AgroDestination.FieldDetail, livestockOperationRoute(fieldId))
+                            },
+                            openFieldHistory = {
+                                navigator.navigate(AgroDestination.FieldDetail, livestockHistoryRoute(fieldId))
+                            },
+                            openFieldSummary = {
+                                navigator.navigate(
+                                    AgroDestination.FieldDetail,
+                                    AgroDestination.FieldLivestock.withFieldId(fieldId),
+                                )
+                            },
+                        ),
                     onOpenMap = {
                         navigator.navigate(AgroDestination.FieldDetail, AgroDestination.FieldMap.withFieldId(fieldId))
                     },

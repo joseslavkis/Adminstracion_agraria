@@ -44,7 +44,9 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorCategoryTotal
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.UnclassifiedSurface
+import com.joseslavkis.agro.mobile.core.domain.livestock.SectorLivestockStock
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
@@ -61,7 +63,8 @@ internal fun SectorDistributionSection(
     onSplitSurface: () -> Unit = {},
     onEditSharedBoundary: (FieldSector) -> Unit = {},
     onArchiveSector: ((FieldSector) -> Unit)? = null,
-    onOpenSectorLivestock: ((FieldSector) -> Unit)? = null,
+    stockBySector: Map<SectorId, SectorLivestockStock> = emptyMap(),
+    livestockActions: MapLivestockActions? = null,
 ) {
     val selectedSector =
         (selection as? SectorSelection.Sector)?.let { selected ->
@@ -122,14 +125,12 @@ internal fun SectorDistributionSection(
                     onSplitSector = selectedSector?.let { sector -> { onSplitSector(sector) } },
                     onSplitSurface = onSplitSurface,
                     onEditSharedBoundary = selectedSector?.let { sector -> { onEditSharedBoundary(sector) } },
-                    onOpenLivestock =
-                        selectedSector?.takeIf { it.classification == SectorClassification.LIVESTOCK }?.let { sector ->
-                            onOpenSectorLivestock?.let { open -> { open(sector) } }
-                        },
                     onArchive =
                         onArchiveSector?.let { archive ->
                             selectedSector?.let { sector -> { archive(sector) } }
                         },
+                    stockBySector = stockBySector,
+                    livestockActions = livestockActions,
                 )
             }
         }
@@ -148,19 +149,22 @@ private fun MeasuredDistribution(
     onSplitSurface: () -> Unit,
     onEditSharedBoundary: (() -> Unit)?,
     onArchive: (() -> Unit)?,
-    onOpenLivestock: (() -> Unit)?,
+    stockBySector: Map<SectorId, SectorLivestockStock>,
+    livestockActions: MapLivestockActions?,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs)) {
         SectorSelectionPanel(
             item = item,
             measured = measured,
             selection = selection,
+            onSelect = onSelect,
             onEditSector = onEdit,
             onSplitSector = onSplitSector,
             onSplitSurface = onSplitSurface.takeIf { measured.unclassified is UnclassifiedSurface.Remaining },
             onEditSharedBoundary = onEditSharedBoundary,
             onArchiveSector = onArchive,
-            onOpenLivestock = onOpenLivestock,
+            stockBySector = stockBySector,
+            livestockActions = livestockActions,
         )
         DistributionBar(measured)
         measured.categories.forEach { category ->
@@ -212,7 +216,9 @@ internal fun SectorSelectionPanel(
     onSplitSurface: (() -> Unit)? = null,
     onEditSharedBoundary: (() -> Unit)? = null,
     onArchiveSector: (() -> Unit)? = null,
-    onOpenLivestock: (() -> Unit)? = null,
+    stockBySector: Map<SectorId, SectorLivestockStock> = emptyMap(),
+    livestockActions: MapLivestockActions? = null,
+    onSelect: (SectorSelection) -> Unit = {},
 ) {
     val context = selectionContext(item, measured, selection) ?: return
     Column(
@@ -234,18 +240,12 @@ internal fun SectorSelectionPanel(
                 style = MaterialTheme.typography.bodyLarge,
             )
         }
+        SectorMapLivestockSection(item, selection, stockBySector, livestockActions, onSelect)
         if (selection is SectorSelection.Sector) {
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
                 verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
             ) {
-                onOpenLivestock?.let { open ->
-                    AgroTextButton(
-                        text = stringResource(R.string.field_activity_livestock),
-                        onClick = open,
-                        icon = AgroIcons.Sprout,
-                    )
-                }
                 onEditSector?.let { onEdit ->
                     AgroTextButton(
                         text = stringResource(R.string.sector_edit_button),
@@ -348,11 +348,28 @@ private fun selectionContext(
             stringResource(R.string.sector_selection_unclassified) to value
         }
 
-        SectorSelection.Field, SectorSelection.Ambiguous -> {
+        SectorSelection.Field -> {
+            fieldSelectionContext(item, measured)
+        }
+
+        SectorSelection.Ambiguous -> {
             null
         }
     }
 }
+
+@Composable
+private fun fieldSelectionContext(
+    item: FieldListItem,
+    measured: FieldSectorDistribution.Measured,
+): Pair<String, String> =
+    stringResource(R.string.sector_field_selected_title) to
+        stringResource(
+            R.string.sector_selection_values,
+            item.name,
+            formatSectorArea(measured.cartographicAreaSquareMeters),
+            formatSectorPercent(PERCENT_FACTOR),
+        )
 
 @Composable
 private fun DistributionBar(measured: FieldSectorDistribution.Measured) {
