@@ -136,6 +136,8 @@ internal fun LivestockSummaryContent(
                 EmptyMessage(MISSING_FIELD_TITLE, MISSING_FIELD_BODY)
             } else if (!state.fieldSupportsLivestock) {
                 EmptyMessage(EMPTY_TITLE, NO_LIVESTOCK)
+            } else if (state.canStartWholeField) {
+                WholeFieldSummaryEntry(onRegister, onHistory, onChart)
             } else if (state.livestockSectors.isEmpty()) {
                 val add = addSector
                 AgroEmptyState(
@@ -155,7 +157,9 @@ internal fun LivestockSummaryContent(
             archivedEntry()
             return@AgroScreen
         }
-        if (state.livestockSectors.isEmpty()) {
+        if (state.livestockSectors.isEmpty() && state.canStartWholeField) {
+            WholeFieldSummaryEntry(onRegister, onHistory, onChart)
+        } else if (state.livestockSectors.isEmpty()) {
             AgroEmptyState(
                 stringResource(EMPTY_TITLE),
                 stringResource(EMPTY_BODY),
@@ -171,6 +175,16 @@ internal fun LivestockSummaryContent(
             BreakdownRows(state, null, openField)
         }
     }
+}
+
+@Composable
+private fun WholeFieldSummaryEntry(
+    onRegister: (LivestockOperationMode?) -> Unit,
+    onHistory: () -> Unit,
+    onChart: (() -> Unit)?,
+) {
+    Text(stringResource(R.string.livestock_whole_field_summary_hint))
+    Actions(true, onRegister, onHistory, onChart)
 }
 
 @Composable

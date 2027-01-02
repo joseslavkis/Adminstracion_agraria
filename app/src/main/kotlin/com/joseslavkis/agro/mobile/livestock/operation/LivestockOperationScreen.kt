@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -43,6 +44,7 @@ import com.joseslavkis.agro.mobile.core.designsystem.AgroTonalButton
 import com.joseslavkis.agro.mobile.core.designsystem.AgroTone
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorName
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockOperation
 import com.joseslavkis.agro.mobile.core.domain.livestock.parseCattleCount
@@ -59,6 +61,7 @@ fun LivestockOperationScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     var pick by rememberSaveable { mutableStateOf<PickTarget?>(null) }
+    var wholeFieldConfirmation by rememberSaveable { mutableStateOf<Boolean?>(null) }
     LaunchedEffect(state.saved) {
         state.saved?.let { operation ->
             onSaved(operation)
@@ -92,11 +95,38 @@ fun LivestockOperationScreen(
             if (state.loading) {
                 AgroInlineLoading(stringResource(R.string.loading))
             } else {
-                OperationBody(state, viewModel, onAddSector) { pick = it }
+                OperationBody(state, viewModel, onAddSector, { wholeFieldConfirmation = it }) { pick = it }
             }
         }
     }
     pick?.let { target -> PickerDialog(target, state, viewModel) { pick = null } }
+    wholeFieldConfirmation?.let { forTransfer ->
+        val name = requireNotNull(SectorName.parse(stringResource(R.string.livestock_whole_field_name)))
+        WholeFieldConfirmation(
+            forTransfer = forTransfer,
+            onDismiss = { wholeFieldConfirmation = null },
+            onConfirm = {
+                wholeFieldConfirmation = null
+                viewModel.useWholeField(name, forTransfer)
+            },
+        )
+    }
+}
+
+@Composable
+private fun WholeFieldConfirmation(
+    forTransfer: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val body = if (forTransfer) R.string.livestock_whole_field_transfer else R.string.livestock_whole_field_initial
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.livestock_whole_field_confirmation)) },
+        text = { Text(stringResource(body)) },
+        confirmButton = { AgroTextButton(stringResource(R.string.livestock_whole_field_use), onConfirm) },
+        dismissButton = { AgroTextButton(stringResource(R.string.livestock_op_cancel), onDismiss) },
+    )
 }
 
 @Composable
@@ -133,10 +163,11 @@ private fun OperationBody(
     state: LivestockOperationUiState,
     viewModel: LivestockOperationViewModel,
     onAddSector: ((FieldId) -> Unit)?,
+    onUseWholeField: (Boolean) -> Unit,
     onPick: (PickTarget) -> Unit,
 ) {
     val mode = state.activeMode
-    if (mode != ScreenMode.OPERATION_CORRECTION) OriginSection(state, onAddSector, onPick)
+    if (mode != ScreenMode.OPERATION_CORRECTION) OriginSection(state, onAddSector, { onUseWholeField(false) }, onPick)
     if (mode == null) return
     if (state.availableModes.size > 1) {
         ChoiceChips(
@@ -155,7 +186,7 @@ private fun OperationBody(
         }
 
         ScreenMode.TRANSFER -> {
-            TransferDestination(state, viewModel, onAddSector, onPick)
+            TransferDestination(state, viewModel, onAddSector, { onUseWholeField(true) }, onPick)
             if (state.transferOptions?.hasAnyDestination != true) return
             QuantitiesInput(state, viewModel, mode)
             TotalPreview(state, mode)
@@ -180,6 +211,7 @@ private fun OperationBody(
 private fun OriginSection(
     state: LivestockOperationUiState,
     onAddSector: ((FieldId) -> Unit)?,
+    onUseWholeField: () -> Unit,
     onPick: (PickTarget) -> Unit,
 ) {
     val field = state.originField
@@ -201,7 +233,11 @@ private fun OriginSection(
     }
     val fieldSectors =
         state.sectors.filter { it.fieldId == field?.id && it.classification == SectorClassification.LIVESTOCK }
-    if (field != null && fieldSectors.isEmpty()) {
+    if (state.wholeFieldOrigin != null) {
+        Text(state.wholeFieldOrigin.name.value, style = MaterialTheme.typography.titleMedium)
+    } else if (state.canUseWholeField) {
+        AgroTonalButton(stringResource(R.string.livestock_whole_field_use), onUseWholeField, enabled = !state.saving)
+    } else if (field != null && fieldSectors.isEmpty()) {
         Text(stringResource(R.string.livestock_op_no_sectors), style = MaterialTheme.typography.bodyLarge)
         if (onAddSector != null) {
             AgroTonalButton(
@@ -276,6 +312,7 @@ private fun TransferDestination(
     state: LivestockOperationUiState,
     viewModel: LivestockOperationViewModel,
     onAddSector: ((FieldId) -> Unit)?,
+    onUseWholeField: () -> Unit,
     onPick: (PickTarget) -> Unit,
 ) {
     val options = state.transferOptions
@@ -310,14 +347,28 @@ private fun TransferDestination(
         PickerRow(R.string.livestock_op_destination_sector, label, PickTarget.DEST_SECTOR, onPick, !state.saving)
     }
     if (scope == TransferScope.OTHER_FIELD) {
-        val option = options.otherFieldOptions.firstOrNull { it.field.id == state.destinationFieldId }
-        val fieldLabel = option?.field?.name?.value ?: stringResource(R.string.livestock_op_choose_field)
-        PickerRow(R.string.livestock_op_destination_field, fieldLabel, PickTarget.DEST_FIELD, onPick, !state.saving)
-        if (option != null) {
-            val destination = option.sectors.firstOrNull { it.id == state.destinationSectorId }
-            val label = if (destination != null) sectorLabel(destination) else chooseSector()
-            PickerRow(R.string.livestock_op_destination_sector, label, PickTarget.DEST_SECTOR, onPick, !state.saving)
-        }
+        OtherFieldDestination(state, onUseWholeField, onPick)
+    }
+}
+
+@Composable
+private fun OtherFieldDestination(
+    state: LivestockOperationUiState,
+    onUseWholeField: () -> Unit,
+    onPick: (PickTarget) -> Unit,
+) {
+    val option = state.transferOptions?.otherFieldOptions?.firstOrNull { it.field.id == state.destinationFieldId }
+    val fieldLabel = option?.field?.name?.value ?: stringResource(R.string.livestock_op_choose_field)
+    PickerRow(R.string.livestock_op_destination_field, fieldLabel, PickTarget.DEST_FIELD, onPick, !state.saving)
+    val confirmed = state.wholeFieldDestination
+    if (confirmed != null) {
+        Text(confirmed.name.value, style = MaterialTheme.typography.titleMedium)
+    } else if (option?.requiresWholeFieldConfirmation == true) {
+        AgroTonalButton(stringResource(R.string.livestock_whole_field_use), onUseWholeField, enabled = !state.saving)
+    } else if (option != null) {
+        val destination = option.sectors.firstOrNull { it.id == state.destinationSectorId }
+        val label = if (destination != null) sectorLabel(destination) else chooseSector()
+        PickerRow(R.string.livestock_op_destination_sector, label, PickTarget.DEST_SECTOR, onPick, !state.saving)
     }
 }
 

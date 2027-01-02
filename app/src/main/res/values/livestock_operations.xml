@@ -15,6 +15,12 @@
     <string name="livestock_op_type_adjustment">Ajuste</string>
     <string name="livestock_op_cancel">Cancelar</string>
     <string name="livestock_op_confirm">Confirmar</string>
+    <string name="livestock_whole_field_name">Campo completo</string>
+    <string name="livestock_whole_field_use">Usar todo el campo</string>
+    <string name="livestock_whole_field_confirmation">¿Utilizar todo el campo como superficie ganadera?</string>
+    <string name="livestock_whole_field_initial">El sector «Campo completo» se crea al guardar la carga inicial.</string>
+    <string name="livestock_whole_field_transfer">El sector de destino «Campo completo» se crea al guardar el traslado.</string>
+    <string name="livestock_whole_field_summary_hint">Si todo el campo es ganadero, podés registrar las existencias sin dibujar un sector.</string>
     <string name="livestock_op_close">Cerrar</string>
     <string name="livestock_op_apply">Aplicar</string>
     <string name="livestock_op_field">Campo</string>

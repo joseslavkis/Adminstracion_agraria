@@ -4,14 +4,16 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 
-/** A field paired with its active livestock sectors that are valid bovine transfer destinations. */
+/** Active destinations, or a whole field that requires confirmation before it can become a destination. */
 data class TransferFieldOption(
     val field: Field,
     val sectors: List<FieldSector>,
 ) {
     init {
         require(field.activities.livestock) { "Transfer destinations require a livestock field" }
-        require(sectors.isNotEmpty()) { "Transfer destinations require at least one livestock sector" }
+        require(sectors.isNotEmpty() || field.canUseWholeFieldForLivestock(hasActiveSectors = false)) {
+            "Transfer destinations require active livestock sectors or a livestock-only perimeter"
+        }
         require(
             sectors.all { sector ->
                 sector.fieldId == field.id &&
@@ -22,6 +24,8 @@ data class TransferFieldOption(
             "Transfer sectors must be active livestock sectors of their option field"
         }
     }
+
+    val requiresWholeFieldConfirmation: Boolean get() = sectors.isEmpty()
 }
 
 /** Bovine transfer destinations grouped by same-field sectors and eligible other fields. */
@@ -62,7 +66,8 @@ fun eligibleLivestockSectors(
 /**
  * Computes bovine transfer destinations for [originSector].
  *
- * Only livestock-capable fields and active `LIVESTOCK` sectors are eligible; [originSector] is always excluded from
+ * A livestock-only field with a perimeter and no active sectors is offered for explicit confirmation.
+ * Otherwise only active `LIVESTOCK` sectors are eligible; [originSector] is always excluded from
  * `sameFieldSectors` and an archived origin cannot transfer, so it receives no destination. If the origin field is
  * missing from [fields] or does not allow livestock activity, no destination is offered. Input order of [fields] and
  * [allSectors] is preserved, keeping UI ordering aligned with existing field and sector queries.
@@ -82,9 +87,12 @@ fun transferDestinationOptions(
         fields
             .filter { it.id != originField.id && it.activities.livestock }
             .mapNotNull { field ->
-                eligibleLivestockSectors(field, allSectors)
-                    .takeIf { it.isNotEmpty() }
-                    ?.let { TransferFieldOption(field, it) }
+                val eligible = eligibleLivestockSectors(field, allSectors)
+                if (eligible.isNotEmpty() || field.canUseWholeFieldForLivestock(allSectors)) {
+                    TransferFieldOption(field, eligible)
+                } else {
+                    null
+                }
             }
     return TransferDestinationOptions(sameFieldSectors, otherFieldOptions)
 }

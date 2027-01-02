@@ -2,6 +2,7 @@ package com.joseslavkis.agro.mobile.core.domain.livestock
 
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
@@ -119,6 +120,31 @@ class LivestockTransferDestinationsTest {
         assertFalse(options.canTransferWithinField)
         assertFalse(options.canTransferToOtherField)
         assertFalse(options.hasAnyDestination)
+    }
+
+    @Test
+    fun wholeFieldDestinationRequiresExclusiveLivestockBoundaryAndNoActiveSectors() {
+        val originField = field("origin", livestockOnly)
+        val origin = sector("origin", "origin-pasture", SectorClassification.LIVESTOCK)
+        val boundary = assertNotNull(FieldBoundary.create(geometry.polygons.single().shell))
+        val whole = field("whole", livestockOnly).copy(boundary = boundary)
+        val mixedField = field("mixed", mixed).copy(boundary = boundary)
+        val crop = field("crop", agricultural).copy(boundary = boundary)
+        val covered = field("covered", livestockOnly).copy(boundary = boundary)
+        val archived = sector("whole", "archived", SectorClassification.LIVESTOCK).copy(archived = true)
+        val lagoon = sector("covered", "lagoon", SectorClassification.NON_PRODUCTIVE)
+
+        val options =
+            transferDestinationOptions(
+                origin,
+                listOf(originField, whole, mixedField, crop, covered),
+                listOf(origin, archived, lagoon),
+            )
+
+        assertTrue(options.canTransferToOtherField)
+        assertEquals(listOf(whole), options.otherFieldOptions.map { it.field })
+        val destination = options.otherFieldOptions.single()
+        assertTrue(destination.sectors.isEmpty())
     }
 
     @Test
