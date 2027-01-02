@@ -242,9 +242,12 @@ guardado; la edición del perímetro es una acción explícita separada y, sin c
 aviso. Los avisos generales y la advertencia de medición orientativa siguen las mismas reglas que el detalle.
 El panel contextual reutiliza `SectorSelectionPanel` para mostrar, al seleccionar un sector ganadero, su nombre y
 superficie junto con `Existencias actuales`, `Cabezas/ha` y las acciones `Registrar ganado` o `Registrar movimiento`,
-`Ver historial` y `Ver resumen ganadero`. Si el campo es exclusivamente ganadero y no tiene sectores activos, ofrece
-registrar el campo completo; si existe un único sector ganadero, usa directamente ese contexto; con varios, lista solo
-los sectores ganaderos elegibles para elegir uno. En campos mixtos no muestra acciones para superficies no ganaderas.
+`Ver historial` y `Ver resumen ganadero`. `Ver campo completo` selecciona el campo entero aunque su perímetro esté
+cubierto por sectores. Si el campo es exclusivamente ganadero y no tiene sectores activos, ofrece registrar el campo
+completo; si existe un único sector ganadero, usa directamente ese contexto; con varios, lista solo los sectores
+ganaderos elegibles para elegir uno. En campos mixtos no muestra acciones para superficies no ganaderas.
+Al ir a Ganadería y volver se conservan cámara, zoom, selección, capa, estado de pantalla completa y visibilidad de
+sectores; las existencias y geometrías se actualizan por los flujos reactivos sin recentrar el mapa.
 
 `Agregar sector` abre el editor con el perímetro y los sectores existentes como contexto de solo lectura. Si existe
 una superficie calculable, el panel permite usar `Todo el campo` (sin sectores activos) o `Superficie restante`, o

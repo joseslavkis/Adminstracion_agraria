@@ -353,6 +353,53 @@ class SectorMapLivestockTest {
         mixedHost.close()
     }
 
+    @Test
+    fun viewerControlsExposeWholeFieldEvenWhenSectorsCoverEverything() {
+        var selectedField = 0
+        val host =
+            Host {
+                SectorViewerControls(
+                    layer = BoundaryBaseLayer.NONE,
+                    showSectors = true,
+                    fieldSelected = false,
+                    onCycleLayer = {},
+                    onToggleSectors = {},
+                    onCenter = {},
+                    onSelectField = { selectedField++ },
+                    onEditBoundary = {},
+                    onAddSector = {},
+                )
+            }
+        host.click(assertNotNull(host.clickableNodeWithText(host.string(R.string.sector_viewer_select_field))))
+        assertEquals(1, selectedField)
+        host.close()
+    }
+
+    @Test
+    fun livestockRoutesCarryFieldAndSectorScope() {
+        val fieldId =
+            requireNotNull(
+                com.joseslavkis.agro.mobile.core.domain.fields.FieldId
+                    .parse("field-1"),
+            )
+        val sectorId = requireNotNull(SectorId.parse("sector-1"))
+        assertEquals(
+            "ganaderia/campos/field-1/sectores/sector-1",
+            com.joseslavkis.agro.mobile.AgroDestination.SectorLivestock
+                .withSectorId(fieldId, sectorId),
+        )
+        assertEquals(
+            "ganaderia/historial?fieldId=field-1&sectorId=sector-1",
+            com.joseslavkis.agro.mobile
+                .livestockHistoryRoute(fieldId, sectorId),
+        )
+        assertTrue(
+            com.joseslavkis.agro.mobile
+                .livestockOperationRoute(fieldId, sectorId)
+                .startsWith("ganaderia/operacion?"),
+        )
+    }
+
     private fun field(
         id: com.joseslavkis.agro.mobile.core.domain.fields.FieldId,
         name: String,
