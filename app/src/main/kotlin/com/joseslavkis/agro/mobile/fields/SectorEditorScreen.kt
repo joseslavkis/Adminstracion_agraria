@@ -356,6 +356,7 @@ internal fun EditorActions(
             verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
         ) {
             SectorMeasuredArea(state)
+            SectorClipActions(state, viewModel::adjustToAvailableLand)
             if (state.editRingCount > 1) {
                 AgroTonalButton(
                     text = stringResource(R.string.sector_edit_next_ring, state.editRingIndex + 1, state.editRingCount),
@@ -382,6 +383,35 @@ internal fun EditorActions(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
+    }
+}
+
+@Composable
+private fun SectorClipActions(
+    state: SectorEditorUiState,
+    onClip: () -> Unit,
+) {
+    val label =
+        when (state.clipStatus) {
+            SectorClipStatus.IDLE -> null
+            SectorClipStatus.CALCULATING -> R.string.sector_editor_validating
+            SectorClipStatus.APPLIED -> R.string.sector_clip_applied
+            SectorClipStatus.UNAVAILABLE -> R.string.sector_clip_unavailable
+        }
+    if (label != null) {
+        Text(
+            stringResource(label),
+            color =
+                if (state.clipStatus == SectorClipStatus.UNAVAILABLE) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            style = MaterialTheme.typography.bodyMedium,
+        )
+    }
+    if (state.canClip) {
+        AgroTonalButton(text = stringResource(R.string.sector_clip_action), onClick = onClip)
     }
 }
 

@@ -33,6 +33,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -275,6 +276,155 @@ class SectorAutomaticDraftTest {
             editor.chooseCreationMode(SectorCreationMode.WHOLE_FIELD)
             assertFalse(editor.uiState.value.automaticDraft)
             assertTrue(sectors.sectors(field.id).first().isEmpty())
+        }
+
+    @Test
+    fun clippingPreviewsTheActualAvailablePolygonAndUndoRestoresTheSketch() =
+        runTest(dispatcher) {
+            val sectors = FakeSectorRepository()
+            val editor = editor(sectors, SavedStateHandle())
+            runCurrent()
+            editor.chooseCreationMode(SectorCreationMode.DRAW)
+            val sketch = rectangle(-37.823, -58.283, -37.807, -58.267)
+            sketch.forEach(editor::addVertex)
+            runCurrent()
+
+            assertTrue(editor.uiState.value.canClip)
+            editor.adjustToAvailableLand()
+            runCurrent()
+            assertEquals(SectorClipStatus.APPLIED, editor.uiState.value.clipStatus)
+            assertFalse(editor.uiState.value.drawing)
+            val result = editor.uiState.value.vertices
+            assertEquals(boundary.vertices.toSet(), result.toSet())
+            assertTrue(sectors.sectors(field.id).first().isEmpty())
+
+            editor.undo()
+            runCurrent()
+            assertTrue(editor.uiState.value.drawing)
+            assertEquals(sketch, editor.uiState.value.vertices)
+            editor.adjustToAvailableLand()
+            runCurrent()
+            val preview = editor.displayPolygons(editor.uiState.value)
+            editor.selectClassification(SectorClassification.LIVESTOCK)
+            editor.save()
+            runCurrent()
+            val stored = sectors.sectors(field.id).first().single()
+            assertEquals(preview, stored.geometry.polygons)
+        }
+
+    @Test
+    fun clippingWithNoAreaLeavesTheSketchOpenAndUnsaved() =
+        runTest(dispatcher) {
+            val sectors = FakeSectorRepository()
+            val editor = editor(sectors, SavedStateHandle())
+            runCurrent()
+            editor.chooseCreationMode(SectorCreationMode.DRAW)
+            val sketch = rectangle(-37.839, -58.299, -37.832, -58.292)
+            sketch.forEach(editor::addVertex)
+            runCurrent()
+            editor.adjustToAvailableLand()
+            runCurrent()
+
+            assertEquals(SectorClipStatus.UNAVAILABLE, editor.uiState.value.clipStatus)
+            assertTrue(editor.uiState.value.drawing)
+            assertEquals(sketch, editor.uiState.value.vertices)
+            assertFalse(editor.uiState.value.canConfirm)
+            assertTrue(sectors.sectors(field.id).first().isEmpty())
+        }
+
+    @Test
+    fun editingAClippedSectorRestoresItsPreviewAndKeepsTheOriginalIdentity() =
+        runTest(dispatcher) {
+            val originalRing =
+                listOf(
+                    GeoPoint(-37.817, -58.279),
+                    GeoPoint(-37.82, -58.275),
+                    GeoPoint(-37.813, -58.275),
+                    GeoPoint(-37.813, -58.279),
+                )
+            val original = sector("original", originalRing)
+            val neighbor = sector("neighbor", rectangle(-37.817, -58.274, -37.813, -58.272))
+            val sectors = FakeSectorRepository(listOf(original, neighbor))
+            val saved = SavedStateHandle()
+
+            fun edit() =
+                SectorEditorViewModel(
+                    FakeFieldRepository(listOf(field)),
+                    sectors,
+                    field.id,
+                    savedStateHandle = saved,
+                    calculationDispatcher = dispatcher,
+                    sectorId = original.id,
+                )
+
+            val editor = edit()
+            runCurrent()
+            editor.startDrag(BoundaryHit.Vertex(0))
+            editor.finishDrag(GeoPoint(-37.823, -58.279))
+            runCurrent()
+            editor.adjustToAvailableLand()
+            runCurrent()
+
+            assertEquals(SectorClipStatus.APPLIED, editor.uiState.value.clipStatus)
+            val geometry = editor.displayPolygons(editor.uiState.value)
+            val beforeSave = sectors.sectors(field.id).first()
+            assertEquals(setOf(original, neighbor), beforeSave.toSet())
+            val restored = edit()
+            runCurrent()
+            assertEquals(geometry, restored.displayPolygons(restored.uiState.value))
+            assertTrue(restored.uiState.value.canConfirm)
+            restored.save()
+            runCurrent()
+            val stored = sectors.sectors(field.id).first()
+            val edited = stored.single { it.id == original.id }
+            assertEquals(original.createdAt, edited.createdAt)
+            assertEquals(geometry, edited.geometry.polygons)
+            assertEquals(neighbor, stored.single { it.id == neighbor.id })
+        }
+
+    @Test
+    fun ringSwitchKeepsTheClipUndoAndRestoresThePreview() =
+        runTest(dispatcher) {
+            val divider = sector("divider", rectangle(-37.82, -58.276, -37.81, -58.274))
+            val island = sector("island", rectangle(-37.818, -58.279, -37.816, -58.278))
+            val neighbors = listOf(divider, island)
+            val sectors = FakeSectorRepository(neighbors)
+            val handle = SavedStateHandle()
+            val original = editor(sectors, handle)
+            runCurrent()
+
+            original.chooseCreationMode(SectorCreationMode.DRAW)
+            val sketch = rectangle(-37.823, -58.283, -37.807, -58.267)
+            sketch.forEach(original::addVertex)
+            runCurrent()
+            original.adjustToAvailableLand()
+            runCurrent()
+
+            val preview = requireNotNull(original.displayPolygons(original.uiState.value))
+            assertEquals(2, preview.size)
+            assertEquals(1, preview.sumOf { it.holes.size })
+            original.selectRing(2)
+            runCurrent()
+            assertEquals(2, original.uiState.value.editRingIndex)
+            assertTrue(original.uiState.value.canUndo)
+
+            val restored = editor(sectors, handle)
+            runCurrent()
+            assertEquals(2, restored.uiState.value.editRingIndex)
+            assertEquals(preview, restored.displayPolygons(restored.uiState.value))
+            assertEquals(original.uiState.value.estimatedArea, restored.uiState.value.estimatedArea)
+
+            original.undo()
+            runCurrent()
+            assertTrue(original.uiState.value.drawing)
+            assertEquals(sketch, original.uiState.value.vertices)
+            assertNull(original.displayPolygons(original.uiState.value))
+
+            val reopened = editor(sectors, SavedStateHandle())
+            runCurrent()
+            assertEquals(emptyList(), reopened.uiState.value.vertices)
+            val stored = sectors.sectors(field.id).first()
+            assertEquals(neighbors.toSet(), stored.toSet())
         }
 
     @Test

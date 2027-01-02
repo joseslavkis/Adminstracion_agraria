@@ -36,6 +36,9 @@
     <string name="sector_editor_use_whole_field">Todo el campo</string>
     <string name="sector_editor_use_remaining">Superficie restante</string>
     <string name="sector_editor_automatic_unavailable">No se pudo calcular la superficie restante. Podés dibujar el sector.</string>
+    <string name="sector_clip_action">Ajustar a los límites</string>
+    <string name="sector_clip_applied">Borrador ajustado. Revisalo antes de guardar.</string>
+    <string name="sector_clip_unavailable">No quedó una superficie disponible válida. Modificá el trazado y volvé a intentarlo.</string>
     <string name="map_enter_fullscreen">Mostrar mapa en pantalla completa</string>
     <string name="map_exit_fullscreen">Salir de pantalla completa</string>
     <string name="field_sector_map_collapse">Volver al detalle del campo</string>

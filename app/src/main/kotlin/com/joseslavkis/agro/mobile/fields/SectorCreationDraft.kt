@@ -47,14 +47,20 @@ private fun automaticChoices(
     return SectorCreationChoices(AutomaticSectorDraft(mode, geometry))
 }
 
-internal fun SavedStateHandle.storeAutomaticPolygons(polygons: List<SectorPolygon>) {
+internal fun SavedStateHandle.storeDraftPolygons(polygons: List<SectorPolygon>) {
     val rings = polygons.flatMap { listOf(it.shell) + it.holes }
     this[AUTOMATIC_RING_POINTS] = encodePoints(rings.flatten())
     this[AUTOMATIC_RING_SIZES] = rings.map { it.size }.toIntArray()
     this[AUTOMATIC_POLYGON_SIZES] = polygons.map { it.holes.size + 1 }.toIntArray()
 }
 
-internal fun SavedStateHandle.automaticPolygons(): List<SectorPolygon>? {
+internal fun SavedStateHandle.clearDraftPolygons() {
+    remove<DoubleArray>(AUTOMATIC_RING_POINTS)
+    remove<IntArray>(AUTOMATIC_RING_SIZES)
+    remove<IntArray>(AUTOMATIC_POLYGON_SIZES)
+}
+
+internal fun SavedStateHandle.storedDraftPolygons(): List<SectorPolygon>? {
     val polygonSizes = get<IntArray>(AUTOMATIC_POLYGON_SIZES)
     val ringSizes = get<IntArray>(AUTOMATIC_RING_SIZES)
     val points = decodePoints(get<DoubleArray>(AUTOMATIC_RING_POINTS))

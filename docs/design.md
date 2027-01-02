@@ -262,8 +262,11 @@ modificar los datos guardados.
 Si un borrador de sector queda completamente dentro de un único sector existente y deja un remanente válido,
 el editor ofrece una reasignación explícita: muestra el sector afectado, su superficie antes y después, y la del
 sector nuevo. Al confirmar, el sector existente conserva identidad y nombre pero pierde la superficie cedida, y el
-sector nuevo se crea en la misma transacción (`replace`). Un solapamiento parcial, total o con varios sectores
-sigue rechazándose como solapamiento accidental; nunca se recorta un sector guardado sin confirmación.
+sector nuevo se crea en la misma transacción (`replace`). Un solapamiento parcial, total o con varios sectores se
+rechaza al guardar. Si el trazado excede el perímetro o invade sectores existentes, `Ajustar a los límites` conserva
+únicamente la parte disponible como borrador editable. No toca el perímetro ni los sectores vecinos y no equivale a
+reasignar superficie. La vista previa puede ajustarse o deshacerse antes de guardar; si no queda una geometría válida,
+se conserva el trazado para que el usuario pueda corregirlo.
 
 En el detalle, un sector seleccionado ofrece `Dividir sector` y una superficie sin clasificar seleccionada ofrece
 `Dividir superficie`. El divisor traza una línea abierta con la mira sobre el mapa; los extremos se ajustan al borde de

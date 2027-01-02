@@ -24,7 +24,7 @@ internal class SectorEditDraft(
                 it.modifiedAt,
                 it.classification,
                 it.name?.value.orEmpty(),
-                originalPolygons,
+                it.geometry.polygons,
             ).joinToString("\n")
         }
 
@@ -38,6 +38,11 @@ internal class SectorEditDraft(
         savedState[ACTIVE_RING] = state.editRingIndex
         savedState["sectorEditor.ring.${state.editRingIndex}"] =
             state.vertices.takeUnless { it == originalRings[state.editRingIndex] }?.let(::encodePoints)
+    }
+
+    fun clearRingEdits() {
+        for (index in originalRings.indices) savedState.remove<DoubleArray>("sectorEditor.ring.$index")
+        savedState.remove<Int>(ACTIVE_RING)
     }
 
     fun polygons(
@@ -57,7 +62,7 @@ internal class SectorEditDraft(
     fun hasChanges(state: SectorEditorUiState): Boolean =
         original == null || state.drawing || state.classification != original.classification ||
             state.sectorName != original.name?.value.orEmpty() ||
-            polygons(state.editRingIndex, state.vertices) != originalPolygons
+            polygons(state.editRingIndex, state.vertices) != original.geometry.polygons
 
     private companion object {
         const val BASE = "sectorEditor.editBase"
