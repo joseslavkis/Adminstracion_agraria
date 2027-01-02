@@ -202,7 +202,7 @@ class ArchivedSectorVerifierProbeTest : LivestockDomainFixture() {
     }
 
     @Test
-    fun `destinations omit archived sectors and fields holding only archived sectors without throwing`() {
+    fun `destinations omit archived sectors and require confirmation to use the whole cleared field`() {
         val onlyArchivedField =
             field(
                 "field-arch",
@@ -226,8 +226,11 @@ class ArchivedSectorVerifierProbeTest : LivestockDomainFixture() {
                 all,
             )
         assertEquals(listOf(pastureB), options.sameFieldSectors)
-        assertEquals(listOf(TransferFieldOption(field2, listOf(pastureC))), options.otherFieldOptions)
-        assertFalse(options.otherFieldOptions.any { option -> option.field.id == onlyArchivedField.id })
+        assertEquals(
+            listOf(TransferFieldOption(field2, listOf(pastureC)), TransferFieldOption(onlyArchivedField, emptyList())),
+            options.otherFieldOptions,
+        )
+        assertTrue(options.otherFieldOptions.last().requiresWholeFieldConfirmation)
 
         val archivedOrigin = transferDestinationOptions(archivedA, listOf(field1, field2), all)
         assertTrue(archivedOrigin.sameFieldSectors.isEmpty())

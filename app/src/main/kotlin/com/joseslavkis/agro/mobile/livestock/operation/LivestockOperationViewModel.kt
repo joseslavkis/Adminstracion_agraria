@@ -9,6 +9,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorName
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleOperationId
@@ -19,8 +20,13 @@ import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockWriteResult
 import com.joseslavkis.agro.mobile.core.domain.livestock.SectorLivestockStock
 import com.joseslavkis.agro.mobile.core.domain.livestock.TransferDestinationOptions
+import com.joseslavkis.agro.mobile.core.domain.livestock.WholeFieldLivestockLocation
+import com.joseslavkis.agro.mobile.core.domain.livestock.WholeFieldLivestockRepository
+import com.joseslavkis.agro.mobile.core.domain.livestock.canUseWholeFieldForLivestock
 import com.joseslavkis.agro.mobile.core.domain.livestock.parseCattleCount
 import com.joseslavkis.agro.mobile.core.domain.livestock.transferDestinationOptions
+import com.joseslavkis.agro.mobile.fields.boundaryFromEncoded
+import com.joseslavkis.agro.mobile.fields.encodePoints
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -94,6 +100,8 @@ data class LivestockOperationUiState(
     val targetOperationId: CattleOperationId? = null,
     val fieldLocked: Boolean = false,
     val sectorLocked: Boolean = false,
+    val wholeFieldOrigin: WholeFieldLivestockLocation? = null,
+    val wholeFieldDestination: WholeFieldLivestockLocation? = null,
 ) {
     val originSector: FieldSector? get() = sectors.firstOrNull { it.id == sectorId }
     val originField: Field? get() = fields.firstOrNull { it.id == (originSector?.fieldId ?: fieldId) }
@@ -102,6 +110,7 @@ data class LivestockOperationUiState(
         get() =
             when {
                 targetOperationId != null -> listOf(Mode.OPERATION_CORRECTION)
+                wholeFieldOrigin != null -> listOf(Mode.INITIAL_LOAD)
                 originSector == null -> emptyList()
                 originStock?.hasHistory == true -> MOVEMENT_MODES
                 else -> listOf(Mode.INITIAL_LOAD)
@@ -135,7 +144,14 @@ data class LivestockOperationUiState(
     fun countedDifference(category: CattleCategory): Long? =
         parseCattleCount(quantities[category].orEmpty())?.let { it - (originStock?.totals?.get(category) ?: 0L) }
 
-    fun clearDest(): LivestockOperationUiState = copy(destinationFieldId = null, destinationSectorId = null)
+    val canUseWholeField: Boolean get() = originField?.canUseWholeFieldForLivestock(sectors) == true
+
+    fun clearDest(): LivestockOperationUiState =
+        copy(
+            destinationFieldId = null,
+            destinationSectorId = null,
+            wholeFieldDestination = null,
+        )
 }
 
 @Suppress("LongParameterList", "TooManyFunctions")
@@ -165,13 +181,38 @@ class LivestockOperationViewModel(
     fun selectField(fieldId: FieldId) {
         val current = editable() ?: return
         val sector = current.originSector?.takeIf { it.fieldId == fieldId }
-        update(current.copy(fieldId = fieldId, sectorId = sector?.id, error = null, transferScope = null).clearDest())
+        update(current.clearDest().withOrigin(fieldId, sector?.id))
     }
 
     fun selectSector(sectorId: SectorId) {
         val current = editable() ?: return
         val fieldId = current.sectors.firstOrNull { it.id == sectorId }?.fieldId ?: current.fieldId
-        update(current.copy(fieldId = fieldId, sectorId = sectorId, error = null, transferScope = null).clearDest())
+        update(current.clearDest().withOrigin(fieldId, sectorId))
+    }
+
+    fun useWholeField(
+        name: SectorName,
+        forTransfer: Boolean = false,
+    ) {
+        val current = editable() ?: return
+        val candidate =
+            if (forTransfer) {
+                current.fields.firstOrNull { it.id == current.destinationFieldId && it.id != current.originField?.id }
+            } else {
+                current.originField
+            }
+        val location = candidate?.confirmedWholeField(current.sectors, name) ?: return
+        val confirmed = if (forTransfer) current.wholeFieldDestination else current.wholeFieldOrigin
+        if (confirmed != location) {
+            val sectorId = SectorId.generate()
+            update(
+                if (forTransfer) {
+                    current.copy(wholeFieldDestination = location, destinationSectorId = sectorId, error = null)
+                } else {
+                    current.copy(wholeFieldOrigin = location, sectorId = sectorId, error = null).clearDest()
+                },
+            )
+        }
     }
 
     fun selectMode(mode: Mode) {
@@ -204,14 +245,15 @@ class LivestockOperationViewModel(
     fun updateHead(value: String) = edit { it.copy(head = value, error = null) }
 
     fun selectTransferScope(scope: TransferScope) {
-        edit { it.copy(transferScope = scope, destinationFieldId = null, destinationSectorId = null, error = null) }
+        edit { it.clearDest().copy(transferScope = scope, error = null) }
     }
 
     fun selectDestinationField(fieldId: FieldId) {
-        edit { it.copy(destinationFieldId = fieldId, destinationSectorId = null, error = null) }
+        edit { it.clearDest().copy(destinationFieldId = fieldId, error = null) }
     }
 
-    fun selectDestinationSector(sectorId: SectorId) = edit { it.copy(destinationSectorId = sectorId, error = null) }
+    fun selectDestinationSector(sectorId: SectorId) =
+        edit { it.copy(destinationSectorId = sectorId, wholeFieldDestination = null, error = null) }
 
     fun confirm() {
         val current = _uiState.value.takeIf { !it.saving } ?: return
@@ -226,7 +268,13 @@ class LivestockOperationViewModel(
         command: LivestockCommand,
     ) {
         _uiState.value = current.copy(saving = true, error = null)
-        viewModelScope.launch { record(command) }
+        val location =
+            when (command) {
+                is LivestockCommand.InitialLoad -> current.wholeFieldOrigin
+                is LivestockCommand.Transfer -> current.wholeFieldDestination
+                else -> null
+            }
+        viewModelScope.launch { record(command, location) }
     }
 
     fun consumeSaved() {
@@ -251,13 +299,17 @@ class LivestockOperationViewModel(
             val target = state.targetOperationId ?: return Blocked(Err.CORRECTION_TARGET_NOT_FOUND)
             return Ready(LivestockCommand.OperationCorrection(operationId, date, target, obs))
         }
-        val sector = state.originSector ?: return Blocked(Err.SECTOR_NOT_FOUND)
+        val sectorId = state.sectorId ?: return Blocked(Err.SECTOR_NOT_FOUND)
+        val sector = state.originSector
         val eligible =
-            sector.classification == SectorClassification.LIVESTOCK &&
+            sector?.classification == SectorClassification.LIVESTOCK &&
                 state.originField?.activities?.livestock == true
-        if (!eligible) return Blocked(Err.INELIGIBLE_SECTOR)
+        if (state.wholeFieldOrigin == null) {
+            if (sector == null) return Blocked(Err.SECTOR_NOT_FOUND)
+            if (!eligible) return Blocked(Err.INELIGIBLE_SECTOR)
+        }
         if (mode == Mode.INITIAL_LOAD) {
-            if (state.originStock?.hasHistory == true) {
+            if (state.wholeFieldOrigin == null && state.originStock?.hasHistory == true) {
                 return Blocked(Err.INITIAL_LOAD_NOT_ALLOWED)
             }
             val quantities = mutableMapOf<CattleCategory, Long>()
@@ -267,7 +319,7 @@ class LivestockOperationViewModel(
                 if (raw.isNotEmpty() && head == null) return Blocked(Err.INVALID_QUANTITIES)
                 quantities[category] = head ?: 0L
             }
-            return Ready(LivestockCommand.InitialLoad(operationId, date, sector.id, quantities, obs))
+            return Ready(LivestockCommand.InitialLoad(operationId, date, sectorId, quantities, obs))
         }
         if (mode == Mode.RECLASSIFICATION) {
             val from = state.fromCategory
@@ -279,7 +331,7 @@ class LivestockOperationViewModel(
                 parseCattleCount(state.head)?.takeIf { it > 0L }
                     ?: return Blocked(Err.INVALID_QUANTITIES)
             if (head > (state.originStock?.totals?.get(from) ?: 0L)) return Blocked(Err.NEGATIVE_STOCK)
-            return Ready(LivestockCommand.Reclassification(operationId, date, sector.id, from, to, head, obs))
+            return Ready(LivestockCommand.Reclassification(operationId, date, sectorId, from, to, head, obs))
         }
         if (mode == Mode.RECOUNT_CORRECTION) {
             val counted = mutableMapOf<CattleCategory, Long>()
@@ -292,13 +344,16 @@ class LivestockOperationViewModel(
             if (counted.all { (c, h) -> h == (state.originStock?.totals?.get(c) ?: 0L) }) {
                 return Blocked(Err.NO_CHANGES)
             }
-            return Ready(LivestockCommand.RecountCorrection(operationId, date, sector.id, counted, observation = obs))
+            return Ready(LivestockCommand.RecountCorrection(operationId, date, sectorId, counted, observation = obs))
         }
         val heads = positiveQuantities(state.quantities) ?: return Blocked(Err.INVALID_QUANTITIES)
         val exceeds = heads.any { (category, head) -> head > (state.originStock?.totals?.get(category) ?: 0L) }
         if (mode == Mode.TRANSFER) {
             val destinationId = state.destinationSectorId ?: return Blocked(Err.MISSING_DESTINATION)
-            if (destinationId == sector.id) return Blocked(Err.SAME_TRANSFER_SECTORS)
+            if (destinationId == sectorId) return Blocked(Err.SAME_TRANSFER_SECTORS)
+            if (state.wholeFieldDestination != null) {
+                return Ready(LivestockCommand.Transfer(operationId, date, sectorId, destinationId, heads, obs))
+            }
             val destination =
                 state.sectors.firstOrNull { it.id == destinationId }
                     ?: return Blocked(Err.SECTOR_NOT_FOUND)
@@ -308,19 +363,26 @@ class LivestockOperationViewModel(
                     destinationField?.activities?.livestock == true
             if (!eligibleDestination) return Blocked(Err.INELIGIBLE_SECTOR)
             if (exceeds) return Blocked(Err.NEGATIVE_STOCK)
-            return Ready(LivestockCommand.Transfer(operationId, date, sector.id, destinationId, heads, obs))
+            return Ready(LivestockCommand.Transfer(operationId, date, sectorId, destinationId, heads, obs))
         }
         if (mode == Mode.ADDITION) {
-            return Ready(LivestockCommand.Addition(operationId, date, sector.id, heads, obs))
+            return Ready(LivestockCommand.Addition(operationId, date, sectorId, heads, obs))
         }
         if (exceeds) return Blocked(Err.NEGATIVE_STOCK)
-        return Ready(LivestockCommand.Mortality(operationId, date, sector.id, heads, obs))
+        return Ready(LivestockCommand.Mortality(operationId, date, sectorId, heads, obs))
     }
 
-    private suspend fun record(command: LivestockCommand) {
+    private suspend fun record(
+        command: LivestockCommand,
+        location: WholeFieldLivestockLocation?,
+    ) {
         val result =
             try {
-                livestockRepository.record(command)
+                if (location == null) {
+                    livestockRepository.record(command)
+                } else {
+                    (livestockRepository as? WholeFieldLivestockRepository)?.recordWithWholeField(command, location)
+                }
             } catch (cancel: CancellationException) {
                 throw cancel
             } catch (_: Exception) {
@@ -352,6 +414,8 @@ class LivestockOperationViewModel(
             transferScope = null,
             destinationFieldId = null,
             destinationSectorId = null,
+            wholeFieldOrigin = null,
+            wholeFieldDestination = null,
             saving = false,
             error = null,
         )
@@ -407,6 +471,8 @@ class LivestockOperationViewModel(
             transferScope = handle.get<String>(KEY_SCOPE)?.let(::parseScope),
             destinationFieldId = handle.get<String>(KEY_DEST_FIELD)?.let(FieldId::parse),
             destinationSectorId = handle.get<String>(KEY_DEST_SECTOR)?.let(SectorId::parse),
+            wholeFieldOrigin = handle.restoreWholeField(KEY_FIELD, KEY_WHOLE_ORIGIN),
+            wholeFieldDestination = handle.restoreWholeField(KEY_DEST_FIELD, KEY_WHOLE_DESTINATION),
             targetOperationId = targetOperationId,
             fieldLocked = initialFieldId != null || initialSectorId != null,
             sectorLocked = initialSectorId != null,
@@ -431,6 +497,8 @@ class LivestockOperationViewModel(
         setOrRemove(KEY_SCOPE, state.transferScope?.name)
         setOrRemove(KEY_DEST_FIELD, state.destinationFieldId?.value)
         setOrRemove(KEY_DEST_SECTOR, state.destinationSectorId?.value)
+        savedStateHandle.saveWholeField(KEY_WHOLE_ORIGIN, state.wholeFieldOrigin)
+        savedStateHandle.saveWholeField(KEY_WHOLE_DESTINATION, state.wholeFieldDestination)
         for (category in CattleCategory.entries) {
             setOrRemove(quantityKey(category), state.quantities[category]?.takeIf { it.isNotEmpty() })
         }
@@ -442,6 +510,46 @@ class LivestockOperationViewModel(
     ) {
         if (value == null) savedStateHandle.remove<Any>(key) else savedStateHandle[key] = value
     }
+}
+
+private fun LivestockOperationUiState.withOrigin(
+    field: FieldId?,
+    sector: SectorId?,
+): LivestockOperationUiState =
+    copy(
+        fieldId = field,
+        sectorId = sector,
+        wholeFieldOrigin = null,
+        error = null,
+        transferScope = null,
+    )
+
+private fun Field.confirmedWholeField(
+    sectors: List<FieldSector>,
+    name: SectorName,
+): WholeFieldLivestockLocation? =
+    boundary?.takeIf { canUseWholeFieldForLivestock(sectors) }?.let { WholeFieldLivestockLocation(id, it, name) }
+
+private fun SavedStateHandle.restoreWholeField(
+    fieldKey: String,
+    prefix: String,
+): WholeFieldLivestockLocation? {
+    val field = get<String>(fieldKey)?.let(FieldId::parse)
+    val boundary = boundaryFromEncoded(get<DoubleArray>("$prefix.perimeter"))
+    val name = get<String>("$prefix.name")?.let(SectorName::parse)
+    return if (field != null && boundary != null && name != null) {
+        WholeFieldLivestockLocation(field, boundary, name)
+    } else {
+        null
+    }
+}
+
+private fun SavedStateHandle.saveWholeField(
+    prefix: String,
+    location: WholeFieldLivestockLocation?,
+) {
+    this["$prefix.perimeter"] = location?.perimeter?.vertices?.let(::encodePoints)
+    this["$prefix.name"] = location?.name?.value
 }
 
 // Every movement mode except initial load (first) and linked operation correction (last).
@@ -493,3 +601,5 @@ private const val KEY_HEAD = "livestockOp.head"
 private const val KEY_SCOPE = "livestockOp.transferScope"
 private const val KEY_DEST_FIELD = "livestockOp.destinationFieldId"
 private const val KEY_DEST_SECTOR = "livestockOp.destinationSectorId"
+private const val KEY_WHOLE_ORIGIN = "livestockOp.wholeOrigin"
+private const val KEY_WHOLE_DESTINATION = "livestockOp.wholeDestination"

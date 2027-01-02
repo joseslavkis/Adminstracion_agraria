@@ -2,10 +2,12 @@ package com.joseslavkis.agro.mobile.livestock.operation
 
 import androidx.lifecycle.SavedStateHandle
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorName
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory.BULL
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory.COW
@@ -19,8 +21,11 @@ import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockError
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockMovementType
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockOperation
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockPlanResult
+import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockWriteResult
 import com.joseslavkis.agro.mobile.core.domain.livestock.SectorLivestockStock
+import com.joseslavkis.agro.mobile.core.domain.livestock.WholeFieldLivestockLocation
+import com.joseslavkis.agro.mobile.core.domain.livestock.WholeFieldLivestockRepository
 import com.joseslavkis.agro.mobile.fields.FakeFieldRepository
 import com.joseslavkis.agro.mobile.fields.FakeSectorRepository
 import com.joseslavkis.agro.mobile.fields.testField
@@ -89,6 +94,57 @@ class LivestockOperationViewModelTest {
     fun tearDown() {
         Dispatchers.resetMain()
     }
+
+    @Test
+    fun wholeFieldConfirmationKeepsTheSameDraftAcrossRecreationWithoutWritingUntilSave() =
+        runTest(dispatcher) {
+            val ring = sectorD.geometry.polygons.single()
+            val boundary = assertNotNull(FieldBoundary.create(ring.shell))
+            val fields = FakeFieldRepository(listOf(field2.copy(boundary = boundary)))
+            val sectors = FakeSectorRepository()
+            val saved = SavedStateHandle()
+            val calls = mutableListOf<Pair<LivestockCommand, WholeFieldLivestockLocation>>()
+            val repository =
+                object :
+                    WholeFieldLivestockRepository,
+                    LivestockRepository by FakeLivestockRepository() {
+                    override suspend fun recordWithWholeField(
+                        command: LivestockCommand,
+                        location: WholeFieldLivestockLocation,
+                    ): LivestockWriteResult {
+                        calls += command to location
+                        return LivestockWriteResult.OperationConflict
+                    }
+                }
+
+            fun model() =
+                LivestockOperationViewModel(
+                    repository,
+                    fields,
+                    sectors,
+                    saved,
+                    { today },
+                    initialFieldId = field2Id,
+                )
+
+            val first = model()
+            runCurrent()
+            val name = assertNotNull(SectorName.parse("Campo completo"))
+            first.useWholeField(name)
+            first.updateQuantity(COW, "4")
+            runCurrent()
+            assertTrue(calls.isEmpty())
+            assertEquals(INITIAL_LOAD, first.uiState.value.activeMode)
+            val draftSector = assertNotNull(first.uiState.value.sectorId)
+            val restored = model()
+            runCurrent()
+            restored.confirm()
+            runCurrent()
+            val (command, location) = calls.single()
+            assertEquals(draftSector, assertIs<LivestockCommand.InitialLoad>(command).sectorId)
+            assertEquals(WholeFieldLivestockLocation(field2Id, boundary, name), location)
+            assertEquals(4L, command.quantities[COW])
+        }
 
     @Test
     fun initialLoadRecordsEveryCategoryAndOffersOnlyInitialLoadForEmptySector() =

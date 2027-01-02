@@ -18,6 +18,7 @@ import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockLedgerRow
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockMovementType
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockOperation
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockPlan
+import com.joseslavkis.agro.mobile.core.domain.livestock.WholeFieldLivestockLocation
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.security.MessageDigest
@@ -110,7 +111,7 @@ internal fun LivestockPlan.toEntryEntities(): List<LivestockEntryEntity> =
         )
     }
 
-internal fun LivestockCommand.canonicalDigest(): ByteArray {
+internal fun LivestockCommand.canonicalDigest(location: WholeFieldLivestockLocation? = null): ByteArray {
     val bytes = ByteArrayOutputStream()
     DataOutputStream(bytes).use { output ->
         // Keep this framing stable so committed operations stay retryable across releases.
@@ -154,6 +155,17 @@ internal fun LivestockCommand.canonicalDigest(): ByteArray {
 
             is LivestockCommand.OperationCorrection -> {
                 output.writeFramed(targetOperationId.value)
+            }
+        }
+        if (location != null) {
+            output.writeFramed("whole_field_v1")
+            output.writeFramed(location.fieldId.value)
+            output.writeFramed(location.name.value)
+            val points = location.perimeter.vertices
+            output.writeInt(points.size)
+            for (point in points) {
+                output.writeDouble(point.latitude)
+                output.writeDouble(point.longitude)
             }
         }
     }

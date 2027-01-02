@@ -268,4 +268,6 @@ carga inicial, incorporación, traslado, reclasificación, mortandad y ajuste co
 solo aplica en sectores sin historial previo; un traslado recibido antes deja conocimiento parcial que se incorpora o
 concilia por recuento, sin duplicar animales. La validación de secuencia rechaza saldos negativos históricos o
 actuales y fechas futuras; la densidad `Cabezas/ha` es reactiva y usa solo superficies geodésicas vigentes de sectores
-ganaderos. Ver [ADR 0018](adr/0018-livestock-ledger-model.md).
+ganaderos. En un campo exclusivamente ganadero, con perímetro confirmado y sin sectores activos, la carga inicial o el
+traslado crean «Campo completo» y sus asientos en una sola transacción, con el mismo recibo de operación. Una
+confirmación desactualizada no crea el sector. Ver [ADR 0018](adr/0018-livestock-ledger-model.md).

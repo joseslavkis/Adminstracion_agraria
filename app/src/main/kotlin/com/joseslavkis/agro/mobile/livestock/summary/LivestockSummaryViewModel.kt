@@ -14,6 +14,7 @@ import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockDensity
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockScopeSummary
 import com.joseslavkis.agro.mobile.core.domain.livestock.SectorLivestockStock
+import com.joseslavkis.agro.mobile.core.domain.livestock.canUseWholeFieldForLivestock
 import com.joseslavkis.agro.mobile.core.domain.livestock.eligibleLivestockSectors
 import com.joseslavkis.agro.mobile.core.domain.livestock.summarizeLivestockScope
 import kotlinx.coroutines.CoroutineDispatcher
@@ -64,6 +65,7 @@ data class LivestockSummaryUiState(
     val sectorStock: SectorLivestockStock? = null,
     val sectorRows: List<SectorStockRow> = emptyList(),
     val fieldRows: List<FieldSummaryRow> = emptyList(),
+    val canStartWholeField: Boolean = false,
 ) {
     val sectorHasKnownStock: Boolean get() = sectorStock?.hasHistory == true
     val hasRecordedStock: Boolean
@@ -107,6 +109,7 @@ internal fun buildLivestockSummaryState(
             livestockSectors = eligible,
             summary = summarizeLivestockScope(eligible, stockBySector),
             sectorRows = eligible.map { SectorStockRow(it, stockBySector[it.id]) },
+            canStartWholeField = field?.canUseWholeFieldForLivestock(allSectors) == true,
         )
     }
     val eligibleByField =
@@ -116,6 +119,7 @@ internal fun buildLivestockSummaryState(
         scope = LivestockSummaryScope.Global,
         fieldSupportsLivestock = fields.any { it.activities.livestock },
         livestockSectors = allEligible,
+        canStartWholeField = fields.any { it.canUseWholeFieldForLivestock(allSectors) },
         summary = summarizeLivestockScope(allEligible, stockBySector),
         fieldRows =
             eligibleByField.mapNotNull { (field, sectors) ->

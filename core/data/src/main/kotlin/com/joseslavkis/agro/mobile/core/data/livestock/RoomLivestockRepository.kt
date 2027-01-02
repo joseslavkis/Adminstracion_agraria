@@ -2,11 +2,16 @@ package com.joseslavkis.agro.mobile.core.data.livestock
 
 import androidx.room.withTransaction
 import com.joseslavkis.agro.mobile.core.data.AgroDatabase
+import com.joseslavkis.agro.mobile.core.data.fields.toEntity
 import com.joseslavkis.agro.mobile.core.data.fields.toSector
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
+import com.joseslavkis.agro.mobile.core.domain.fields.validateFieldSectors
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory
 import com.joseslavkis.agro.mobile.core.domain.livestock.DailyLivestockDelta
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockCommand
@@ -17,10 +22,12 @@ import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockOperation
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockPlan
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockPlanResult
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockPlanningContext
-import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockWriteResult
 import com.joseslavkis.agro.mobile.core.domain.livestock.SectorCategorySum
 import com.joseslavkis.agro.mobile.core.domain.livestock.SectorLivestockStock
+import com.joseslavkis.agro.mobile.core.domain.livestock.WholeFieldLivestockLocation
+import com.joseslavkis.agro.mobile.core.domain.livestock.WholeFieldLivestockRepository
+import com.joseslavkis.agro.mobile.core.domain.livestock.canUseWholeFieldForLivestock
 import com.joseslavkis.agro.mobile.core.domain.livestock.planLivestockOperation
 import com.joseslavkis.agro.mobile.core.domain.livestock.summarizeSectorStock
 import kotlinx.coroutines.Dispatchers
@@ -33,11 +40,12 @@ import java.time.LocalDate
 
 private const val MAX_HISTORY_LIMIT = 500
 
+@Suppress("TooManyFunctions") // All reads and operations share the same ledger and transaction boundary.
 class RoomLivestockRepository(
     private val database: AgroDatabase,
     private val clock: Clock = Clock.systemUTC(),
     private val today: () -> LocalDate = { LocalDate.now(clock) },
-) : LivestockRepository {
+) : WholeFieldLivestockRepository {
     private val dao = database.livestockDao()
     private val sectorDao = database.fieldSectorDao()
     private val fieldDao = database.fieldDao()
@@ -92,9 +100,19 @@ class RoomLivestockRepository(
 
     override fun hasAnyHistory(fieldId: FieldId): Flow<Boolean> = dao.hasFieldEntries(fieldId.value)
 
-    override suspend fun record(command: LivestockCommand): LivestockWriteResult {
+    override suspend fun record(command: LivestockCommand): LivestockWriteResult = write(command, null)
+
+    override suspend fun recordWithWholeField(
+        command: LivestockCommand,
+        location: WholeFieldLivestockLocation,
+    ): LivestockWriteResult = write(command, location)
+
+    private suspend fun write(
+        command: LivestockCommand,
+        location: WholeFieldLivestockLocation?,
+    ): LivestockWriteResult {
         return database.withTransaction {
-            val digest = command.canonicalDigest()
+            val digest = command.canonicalDigest(location)
             val storedDigest = dao.operationDigest(command.operationId.value)
             if (storedDigest != null) {
                 if (!storedDigest.contentEquals(digest)) {
@@ -103,6 +121,10 @@ class RoomLivestockRepository(
                 val stored = requireNotNull(dao.findOperation(command.operationId.value))
                 val entries = dao.entriesForOperation(command.operationId.value)
                 return@withTransaction LivestockWriteResult.Saved(stored.toDomain(entries), alreadyExisted = true)
+            }
+            val proposed = location?.let { database.proposeWholeField(command.newWholeFieldSectorId(), it, clock) }
+            if (location != null && proposed == null) {
+                return@withTransaction rejectWholeField(command)
             }
             val targetEntries =
                 if (command is LivestockCommand.OperationCorrection) {
@@ -115,7 +137,7 @@ class RoomLivestockRepository(
                 } else {
                     null
                 }
-            val context = planningContext(command, targetEntries, linkedTargetExists(command))
+            val context = planningContext(command, targetEntries, linkedTargetExists(command), proposed)
             val missingSectorRawId =
                 command
                     .candidateSectorIds(targetEntries)
@@ -137,8 +159,14 @@ class RoomLivestockRepository(
                     }
                 }
             when (planResult) {
-                is LivestockPlanResult.Rejected -> LivestockWriteResult.Rejected(planResult)
-                is LivestockPlanResult.Planned -> persist(planResult.plan, digest)
+                is LivestockPlanResult.Rejected -> {
+                    LivestockWriteResult.Rejected(planResult)
+                }
+
+                is LivestockPlanResult.Planned -> {
+                    if (proposed != null) sectorDao.insert(proposed.toEntity())
+                    persist(planResult.plan, digest)
+                }
             }
         }
     }
@@ -147,9 +175,13 @@ class RoomLivestockRepository(
         command: LivestockCommand,
         targetEntries: List<LivestockEntry>?,
         linkedOperationExists: Boolean,
+        proposed: FieldSector?,
     ): LivestockPlanningContext {
         val sectorIds = command.candidateSectorIds(targetEntries)
-        val sectors = sectorIds.mapNotNull { sectorId -> findSector(sectorId) }.associateBy(FieldSector::id)
+        val sectors =
+            sectorIds
+                .mapNotNull { sectorId -> if (sectorId == proposed?.id?.value) proposed else findSector(sectorId) }
+                .associateBy(FieldSector::id)
         val history =
             if (sectorIds.isEmpty()) {
                 emptyList()
@@ -199,6 +231,49 @@ class RoomLivestockRepository(
         return LivestockWriteResult.Saved(operation.toDomain(entries), alreadyExisted = false)
     }
 }
+
+private fun rejectWholeField(command: LivestockCommand): LivestockWriteResult =
+    LivestockWriteResult.Rejected(
+        LivestockPlanResult.Rejected(LivestockError.INELIGIBLE_SECTOR, command.newWholeFieldSectorId()),
+    )
+
+private suspend fun AgroDatabase.proposeWholeField(
+    id: SectorId?,
+    location: WholeFieldLivestockLocation,
+    clock: Clock,
+): FieldSector? {
+    val sectors = fieldSectorDao()
+    val entity = fieldDao().find(location.fieldId.value)
+    if (id == null || entity == null || sectors.find(id.value) != null) return null
+    val field = entity.toLivestockField()
+    val hasActive = sectors.findForField(field.id.value).any { !it.archived }
+    val confirmed = field.canUseWholeFieldForLivestock(hasActive) && field.boundary == location.perimeter
+    return if (confirmed) {
+        SectorGeometry.create(listOf(SectorPolygon(location.perimeter.vertices)))?.let { geometry ->
+            val now = clock.instant()
+            val proposed =
+                FieldSector(
+                    id,
+                    field.id,
+                    SectorClassification.LIVESTOCK,
+                    location.name,
+                    geometry,
+                    now,
+                    now,
+                )
+            proposed.takeIf { validateFieldSectors(field, listOf(it)).isEmpty() }
+        }
+    } else {
+        null
+    }
+}
+
+private fun LivestockCommand.newWholeFieldSectorId(): SectorId? =
+    when (this) {
+        is LivestockCommand.InitialLoad -> sectorId
+        is LivestockCommand.Transfer -> toSectorId
+        else -> null
+    }
 
 private fun SectorCategorySumRow.toSectorCategorySum(): SectorCategorySum =
     SectorCategorySum(
