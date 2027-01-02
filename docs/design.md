@@ -302,7 +302,12 @@ Los cambios de actividad o de perímetro sobre un campo con sectores se validan 
 guardado se rechaza por incompatibilidad (`INCOMPATIBLE_SECTORS`), el formulario del campo o el editor de perímetro
 muestra un diálogo con los sectores afectados (clasificación incompatible o geometría fuera del nuevo límite, o todos
 los sectores al eliminar el perímetro). El cambio no se persiste: no se recortan ni eliminan sectores automáticamente
-y se pide reorganizarlos, reclasificarlos o eliminarlos explícitamente antes de reintentar.
+y se pide reorganizarlos, reclasificarlos o eliminarlos explícitamente antes de reintentar. Si existe un único sector
+ganadero activo creado explícitamente como campo completo y su geometría coincide con el perímetro anterior, y
+ajustarlo deja válido todo el conjunto activo, se ofrece «¿Ajustar también el sector al nuevo perímetro?». Confirmar
+actualiza el perímetro y la geometría del sector en una única transacción conservando identidad, historial y
+existencias; cancelar mantiene el rechazo sin escribir. Un sector manual que solo coincide en geometría, un sector
+archivado o un conflicto con otros sectores no reciben esta oferta y siguen el rechazo existente.
 
 El aviso global de descubrimiento de sectores reutiliza la región de avisos de Inicio y la preferencia de
 descubrimiento existente: se muestra solo en la release instalada que introduce la función (código fijado en el
@@ -320,6 +325,21 @@ descubrimiento a través de reinicios y releases, sin afectar otros campos. Guar
 inelegible automáticamente aunque la delimitación sea parcial; si luego se eliminan todos los sectores vuelve a ser
 elegible salvo que exista un descarte permanente previo. El aviso pertenece al contenido del campo, no al slot global,
 y la acción permanente `Agregar sector` sigue disponible tras descartarlo.
+
+En campos exclusivamente ganaderos con perímetro válido y sin sectores activos, el aviso contextual de sectores no se
+muestra; en su lugar se presenta el aviso contextual de registro ganadero. Su acción principal `Registrar ganado` abre
+el flujo de campo completo del campo en lugar de `Delimitar sectores`, y el cuerpo indica que puede usarse todo el campo
+como superficie ganadera sin delimitar sectores. Los campos mixtos y agrícolas conservan el aviso de sectores y sus
+rutas; un campo ganadero sin perímetro mantiene la invitación a delimitar el campo, y con sectores activos retoma las
+reglas existentes. El aviso ganadero conserva `Más tarde` durante la visita y `No mostrar más` persistente por campo en
+las preferencias `feature_discovery` con las claves existentes (`sector_notice_dismissed_fields` y
+`livestock_notice_dismissed_fields`), sin alterar ni volver a mostrar la bienvenida bovina `livestock_bovine_v1`.
+
+Se evaluó un aviso de novedades global para 1.1.0 reutilizando los mecanismos de descubrimiento: no aporta sobre los
+avisos contextuales actuales y las notas de la release en `Actualizaciones`, sumaría otro aviso a `Inicio` y exigiría
+ampliar la infraestructura de avisos globales. Por eso 1.1.0 no agrega un aviso de novedades ni una pantalla de
+bienvenida nueva; el aviso global de sectores sigue ligado a `SECTOR_FEATURE_RELEASE_VERSION_CODE = 14` y no reaparece
+en una release posterior como 1.1.0 (`versionCode 17`).
 
 Los editores de sectores reencuadran el perímetro del campo después de que el estilo del mapa termina de cargar,
 evitando abrir con un zoom fijo donde el perímetro quede fuera de pantalla. En la edición de frontera compartida,

@@ -6,5 +6,6 @@
     <string name="livestock_notice_dismiss">No mostrar más</string>
     <string name="livestock_notice_dismiss_error">No pudimos guardar tu elección. Volvé a intentar.</string>
     <string name="livestock_notice_body">Cargá las existencias de tus sectores ganaderos para seguir el stock.</string>
+    <string name="livestock_notice_body_whole_field">Usá todo el campo como superficie ganadera, sin delimitar sectores.</string>
     <string name="livestock_notice_body_no_sectors">Primero delimitá un sector ganadero para poder registrar tus cabezas.</string>
 </resources>

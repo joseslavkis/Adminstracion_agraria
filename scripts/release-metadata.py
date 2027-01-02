@@ -27,6 +27,11 @@ def asset_name():
 
 
 NOTE_MAP = (
+    (re.compile(r"(^|/)fields/Sector(CreationDraft|Clipping|Editor|DistributionSection).*\.kt$"), "Sectores automáticos y recorte asistido"),
+    (re.compile(r"(^|/)fields/SectorMapLivestock.*\.kt$"), "Ganadería en el mapa y selección del campo completo"),
+    (re.compile(r"(^|/)(livestock/WholeField|WholeFieldLivestock|LivestockTransferDestinations).*\.kt$"), "Ganadería de campo completo y traslados sin delimitar sectores"),
+    (re.compile(r"(^|/)livestock/operation/LivestockOperation.*\.kt$"), "Registro ganadero de campo completo"),
+    (re.compile(r"(^|/)livestock/"), "Ganadería y operaciones de campo completo"),
     (re.compile(r"(^|/)rainfall/Rainfall(Form|Controls).*\.kt$"), "Registro de lluvias y registro simultáneo en varios establecimientos"),
     (re.compile(r"(^|/)rainfall/Rainfall(Screen|ViewModel|Chart).*\.kt$"), "Historial y gráficos de precipitaciones"),
     (re.compile(r"(^|/)(AgroDestination|AgroDrawer|RainfallNavigation)\.kt$"), "Nueva navegación mediante menú hamburguesa"),
@@ -37,6 +42,16 @@ NOTE_MAP = (
     (re.compile(r"(^|/)(AgroApplication|MainActivity)\.kt$"), "Inicio y experiencia de uso"),
 )
 RELEASE_NOTES_BY_VERSION = {
+    "1.1.0": (
+        "Campo completo ganadero: registrá hacienda en todo el campo sin delimitar sectores, con confirmación explícita y sin superponer sectores existentes",
+        "Superficie restante y geometrías automáticas editables que parten del perímetro del campo o de la superficie sin clasificar",
+        "Recorte asistido: ajustá un sector dibujado a los límites del campo y de los sectores existentes, con vista previa y sin modificar vecinos",
+        "Traslados hacia campos completamente ganaderos sin exigir una delimitación previa",
+        "Acciones ganaderas en el mapa ampliado, con existencias, cabezas por hectárea, registro, historial y resumen",
+        "Avisos contextuales actualizados: el campo exclusivamente ganadero ofrece registrar todo el campo en lugar de pedir sectores",
+        "Ajuste consentido del sector de campo completo al modificar el perímetro del campo",
+        "Todo funciona sin conexión y conserva los datos existentes",
+    ),
     "1.0.0": (
         "Nueva sección Ganadería en el menú lateral, con consolidado global y acceso desde cada sector o campo",
         "Carga inicial e incorporaciones para las siete categorías bovinas, diferenciando incorporar animales de reemplazar existencias",

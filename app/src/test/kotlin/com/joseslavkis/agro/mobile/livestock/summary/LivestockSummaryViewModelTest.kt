@@ -1,7 +1,12 @@
 package com.joseslavkis.agro.mobile.livestock.summary
 
+import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
+import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory.COW
 import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory.STEER
@@ -265,6 +270,83 @@ class LivestockSummaryViewModelTest {
             assertNull(missingField.uiState.value.field)
             assertFalse(missingField.uiState.value.fieldSupportsLivestock)
         }
+
+    @Test
+    fun fieldSummaryOffersWholeFieldOnlyForExclusiveLivestockWithPerimeterAndNoActiveSectors() {
+        val boundary =
+            requireNotNull(
+                FieldBoundary.create(
+                    listOf(
+                        GeoPoint(-37.82, -58.28),
+                        GeoPoint(-37.82, -58.27),
+                        GeoPoint(-37.81, -58.27),
+                        GeoPoint(-37.81, -58.28),
+                    ),
+                ),
+            )
+        val whole = summaryField("whole", agriculture = false, livestock = true, boundary = boundary)
+        val mixed = summaryField("mixed", agriculture = true, livestock = true, boundary = boundary)
+        val noBoundary = summaryField("no-boundary", agriculture = false, livestock = true, boundary = null)
+        assertTrue(
+            buildLivestockSummaryState(
+                LivestockSummaryScope.Field(whole.id),
+                emptyMap(),
+                listOf(whole),
+                emptyList(),
+            ).canStartWholeField,
+        )
+        assertFalse(
+            buildLivestockSummaryState(
+                LivestockSummaryScope.Field(mixed.id),
+                emptyMap(),
+                listOf(mixed),
+                emptyList(),
+            ).canStartWholeField,
+        )
+        assertFalse(
+            buildLivestockSummaryState(
+                LivestockSummaryScope.Field(noBoundary.id),
+                emptyMap(),
+                listOf(noBoundary),
+                emptyList(),
+            ).canStartWholeField,
+        )
+        val active = summarySector("s-active", whole.id)
+        assertFalse(
+            buildLivestockSummaryState(
+                LivestockSummaryScope.Field(whole.id),
+                emptyMap(),
+                listOf(whole),
+                listOf(active),
+            ).canStartWholeField,
+        )
+        assertTrue(
+            buildLivestockSummaryState(
+                LivestockSummaryScope.Field(whole.id),
+                emptyMap(),
+                listOf(whole),
+                listOf(active.copy(archived = true)),
+            ).canStartWholeField,
+        )
+    }
+
+    private fun summaryField(
+        id: String,
+        agriculture: Boolean,
+        livestock: Boolean,
+        boundary: FieldBoundary?,
+    ): Field =
+        Field.create(
+            id = summaryFieldId(id),
+            values =
+                FieldValues(
+                    name = requireNotNull(FieldName.parse("Campo")),
+                    area = requireNotNull(Hectares.parse("100")),
+                    activities = requireNotNull(FieldActivities.of(agriculture, livestock)),
+                ),
+            at = summaryAt,
+            boundary = boundary,
+        )
 
     private fun model(
         scope: LivestockSummaryScope,

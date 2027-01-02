@@ -31,10 +31,10 @@ internal fun LivestockFieldNoticeCard(
     modifier: Modifier = Modifier,
 ) {
     val bodyRes =
-        if (notice.hasEligibleLivestockSectors) {
-            R.string.livestock_notice_body
-        } else {
-            R.string.livestock_notice_body_no_sectors
+        when {
+            notice.hasEligibleLivestockSectors -> R.string.livestock_notice_body
+            notice.canUseWholeField -> R.string.livestock_notice_body_whole_field
+            else -> R.string.livestock_notice_body_no_sectors
         }
     AgroNoticeCard(
         title = stringResource(R.string.livestock_notice_title),
@@ -108,9 +108,10 @@ internal fun startLivestockRegistration(
     onRegisterLivestock: (() -> Unit)?,
     onAddSector: () -> Unit,
 ) {
-    if (notice.hasEligibleLivestockSectors && onRegisterLivestock != null) {
-        onRegisterLivestock()
-    } else {
-        onAddSector()
+    when {
+        notice.hasEligibleLivestockSectors && onRegisterLivestock != null -> onRegisterLivestock()
+        notice.hasEligibleLivestockSectors -> onAddSector()
+        notice.canUseWholeField -> onRegisterLivestock?.invoke()
+        else -> onAddSector()
     }
 }

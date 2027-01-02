@@ -164,18 +164,23 @@ class LivestockFieldNoticeWiringTest {
         }
 
     @Test
-    fun defersToPerimeterAndSectorNotices() =
+    fun wholeFieldLivestockNoticeReplacesSectorNoticeButDefersToPerimeter() =
         runTest(dispatcher) {
-            val missingSectors = noticeField("missing-sectors", agriculture = false, livestock = true)
-            val sectorsViewModel = newViewModel(missingSectors, FakeSectorRepository())
-            val sectorValues = mutableListOf<LivestockFieldNotice?>()
-            backgroundScope.launch { sectorsViewModel.livestockNotice.collect { sectorValues += it } }
-            runCurrent()
-            assertTrue(sectorValues.all { it == null })
+            val wholeField = noticeField("whole-field", agriculture = false, livestock = true)
+            val wholeFieldViewModel = newViewModel(wholeField, FakeSectorRepository())
             assertEquals(
-                FieldSectorNotice.OfferSectors(FieldClassification.LIVESTOCK),
-                sectorsViewModel.sectorNotice.first { it.notice != null }.notice,
+                LivestockFieldNotice(hasEligibleLivestockSectors = false, canUseWholeField = true),
+                wholeFieldViewModel.livestockNotice.first { it != null },
             )
+            assertNull(wholeFieldViewModel.sectorNotice.value.notice)
+
+            val mixed = noticeField("mixed", agriculture = true, livestock = true)
+            val mixedViewModel = newViewModel(mixed, FakeSectorRepository())
+            assertEquals(
+                FieldSectorNotice.OfferSectors(FieldClassification.MIXED),
+                mixedViewModel.sectorNotice.first { it.notice != null }.notice,
+            )
+            assertNull(mixedViewModel.livestockNotice.value)
 
             val missingBoundary =
                 noticeField("missing-boundary", agriculture = false, livestock = true, boundary = null)
@@ -522,6 +527,22 @@ class LivestockFieldNoticeWiringTest {
         )
         assertEquals(1, registered)
         assertEquals(2, added)
+
+        startLivestockRegistration(
+            notice = LivestockFieldNotice(hasEligibleLivestockSectors = false, canUseWholeField = true),
+            onRegisterLivestock = { registered += 1 },
+            onAddSector = { added += 1 },
+        )
+        assertEquals(2, registered)
+        assertEquals(2, added)
+
+        startLivestockRegistration(
+            notice = LivestockFieldNotice(hasEligibleLivestockSectors = false, canUseWholeField = true),
+            onRegisterLivestock = null,
+            onAddSector = { added += 1 },
+        )
+        assertEquals(2, registered)
+        assertEquals(2, added)
     }
 
     private fun newViewModel(
@@ -589,6 +610,24 @@ class LivestockFieldNoticeUiTest {
         val error = assertNotNull(host.nodeWithText("No pudimos guardar tu elección. Volvé a intentar."))
         assertEquals(LiveRegionMode.Polite, error.config.getOrNull(SemanticsProperties.LiveRegion))
         assertNotNull(host.nodeWithText(host.string(R.string.livestock_notice_body_no_sectors)))
+    }
+
+    @Test
+    fun wholeFieldCardExplainsWholeFieldWithoutAskingToDelimitSectors() {
+        val host =
+            FieldNoticeHost {
+                LivestockFieldNoticeCard(
+                    notice = LivestockFieldNotice(hasEligibleLivestockSectors = false, canUseWholeField = true),
+                    dismissError = false,
+                    onPrimary = {},
+                    onLater = {},
+                    onDismissForever = {},
+                )
+            }
+        assertNotNull(host.nodeWithText(host.string(R.string.livestock_notice_body_whole_field)))
+        assertNull(host.nodeWithText(host.string(R.string.livestock_notice_body_no_sectors)))
+        assertNotNull(host.nodeWithText("Más tarde"))
+        assertNotNull(host.nodeWithText("No mostrar más"))
     }
 
     @Test

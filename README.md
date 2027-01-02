@@ -9,8 +9,9 @@ sobre un mapa de referencia, o importado desde KML/GeoJSON mediante el selector 
 geodésica orientativa y sin sobrescribir la superficie declarada salvo elección explícita. `Registro de lluvias`, desde
 el menú o desde el detalle de un campo, registra una lectura o la misma lluvia en varios establecimientos en un lote
 atómico, permite corregir y eliminar lecturas individuales y ofrece resumen, historial, filtros y gráficos de
-precipitaciones por período o acumuladas con comparación entre campos. Ver [arquitectura](docs/architecture.md) y la
-[compuerta para datos reales](AGENTS.md#persistencia-y-seguridad).
+precipitaciones por período o acumuladas con comparación entre campos. Ganadería bovina registra existencias y
+movimientos por sector o para todo el campo cuando es exclusivamente ganadero, sin exigir delimitar un sector previo.
+Ver [arquitectura](docs/architecture.md) y la [compuerta para datos reales](AGENTS.md#persistencia-y-seguridad).
 
 Desde `Configuración` → `Actualizaciones` se consulta la versión instalada y se buscan releases públicas de
 `joseslavkis/Adminstracion_agraria` sin tokens. WorkManager programa una comprobación automática persistente única cada

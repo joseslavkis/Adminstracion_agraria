@@ -6,11 +6,13 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.livestock.canUseWholeFieldForLivestock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 data class LivestockFieldNotice(
     val hasEligibleLivestockSectors: Boolean,
+    val canUseWholeField: Boolean = false,
 )
 
 @Suppress("LongParameterList") // The notice preconditions are passed explicitly by the caller.
@@ -47,6 +49,7 @@ internal fun resolveLivestockFieldNotice(
             LivestockFieldNotice(
                 hasEligibleLivestockSectors =
                     sectors.any { it.classification == SectorClassification.LIVESTOCK && it.fieldId == field.id },
+                canUseWholeField = field.canUseWholeFieldForLivestock(sectors),
             )
         }
     }

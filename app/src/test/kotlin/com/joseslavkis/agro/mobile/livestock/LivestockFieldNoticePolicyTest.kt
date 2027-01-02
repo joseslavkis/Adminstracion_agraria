@@ -5,6 +5,7 @@ import android.content.Context
 import com.joseslavkis.agro.mobile.R
 import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldActivities
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
@@ -67,6 +68,31 @@ class LivestockFieldNoticePolicyTest {
             resolveLivestockFieldNotice(mixed, emptyList(), false, false, false, false),
         )
         assertNull(resolveLivestockFieldNotice(agricultural, emptyList(), false, false, false, false))
+    }
+
+    @Test
+    fun identifiesWholeFieldEligibilityOnlyWithPerimeterAndNoActiveSectors() {
+        val boundary = requireNotNull(FieldBoundary.create(ring))
+        val livestock = field("livestock", agriculture = false, livestock = true, boundary = boundary)
+        val mixed = field("mixed", agriculture = true, livestock = true, boundary = boundary)
+        val withoutBoundary = field("no-boundary", agriculture = false, livestock = true)
+        assertEquals(
+            LivestockFieldNotice(hasEligibleLivestockSectors = false, canUseWholeField = true),
+            resolveLivestockFieldNotice(livestock, emptyList(), false, false, false, false),
+        )
+        assertEquals(
+            LivestockFieldNotice(hasEligibleLivestockSectors = false),
+            resolveLivestockFieldNotice(mixed, emptyList(), false, false, false, false),
+        )
+        assertEquals(
+            LivestockFieldNotice(hasEligibleLivestockSectors = false),
+            resolveLivestockFieldNotice(withoutBoundary, emptyList(), false, false, false, false),
+        )
+        val active = sector("s1", livestock.id, SectorClassification.LIVESTOCK)
+        assertEquals(
+            LivestockFieldNotice(hasEligibleLivestockSectors = true),
+            resolveLivestockFieldNotice(livestock, listOf(active), false, false, false, false),
+        )
     }
 
     @Test
@@ -218,6 +244,7 @@ class LivestockFieldNoticePolicyTest {
         id: String,
         agriculture: Boolean,
         livestock: Boolean,
+        boundary: FieldBoundary? = null,
     ): Field =
         Field.create(
             id = requireNotNull(FieldId.parse(id)),
@@ -228,6 +255,7 @@ class LivestockFieldNoticePolicyTest {
                     activities = requireNotNull(FieldActivities.of(agriculture, livestock)),
                 ),
             at = at,
+            boundary = boundary,
         )
 
     private fun sector(
