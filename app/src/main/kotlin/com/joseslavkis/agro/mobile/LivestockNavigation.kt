@@ -73,6 +73,11 @@ internal fun livestockOperationRoute(
         TARGET_ARG to target?.value,
     )
 
+internal fun livestockHistoryRoute(
+    fieldId: FieldId? = null,
+    sectorId: SectorId? = null,
+): String = livestockRoute(AgroDestination.LivestockHistory, fieldId, sectorId)
+
 private fun livestockRoute(
     destination: AgroDestination,
     fieldId: FieldId?,

@@ -59,6 +59,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.sectorDistribution
 import com.joseslavkis.agro.mobile.core.domain.livestock.LivestockRepository
+import com.joseslavkis.agro.mobile.core.domain.livestock.SectorLivestockStock
 import com.joseslavkis.agro.mobile.displayText
 import com.joseslavkis.agro.mobile.livestock.LivestockFieldNotice
 import com.joseslavkis.agro.mobile.livestock.LivestockNoticeDismissal
@@ -270,6 +271,12 @@ class FieldDetailViewModel(
             .archivedSectors(fieldId)
             .catch { emit(emptyList()) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), emptyList())
+
+    private val stockFlow: Flow<Map<SectorId, SectorLivestockStock>> =
+        livestockRepository?.sectorStock()?.catch { emit(emptyMap()) } ?: flowOf(emptyMap())
+
+    val sectorStock: StateFlow<Map<SectorId, SectorLivestockStock>> =
+        stockFlow.stateIn(viewModelScope, SharingStarted.WhileSubscribed(FLOW_STOP_TIMEOUT_MS), emptyMap())
 
     val sectorHistoryFactory: ((SectorId) -> LivestockHistoryViewModel)? =
         livestockRepository?.let { repository ->

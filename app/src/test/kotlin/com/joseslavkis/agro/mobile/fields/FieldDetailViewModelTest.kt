@@ -17,6 +17,9 @@ import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 import com.joseslavkis.agro.mobile.core.domain.fields.sectorDistribution
+import com.joseslavkis.agro.mobile.core.domain.livestock.CattleCategory
+import com.joseslavkis.agro.mobile.livestock.operation.FakeLivestockRepository
+import com.joseslavkis.agro.mobile.livestock.summary.summaryStock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.collect
@@ -299,5 +302,78 @@ class FieldDetailViewModelTest {
             assertEquals(SectorSelection.Sector(sector.id), viewModel.selection.value)
             viewModel.onMapTap(GeoPoint(-37.7, -58.2))
             assertEquals(SectorSelection.Field, viewModel.selection.value)
+        }
+
+    @Test
+    @Suppress("LongMethod")
+    fun sectorStockIsReactiveAndKeepsSelectionAndViewport() =
+        runTest(dispatcher) {
+            val boundary =
+                requireNotNull(
+                    FieldBoundary.create(
+                        listOf(
+                            GeoPoint(-37.82, -58.28),
+                            GeoPoint(-37.82, -58.27),
+                            GeoPoint(-37.81, -58.27),
+                            GeoPoint(-37.81, -58.28),
+                        ),
+                    ),
+                )
+            val field =
+                Field.create(
+                    id = requireNotNull(FieldId.parse("field-1")),
+                    values =
+                        FieldValues(
+                            name = requireNotNull(FieldName.parse("La Esperanza")),
+                            area = requireNotNull(Hectares.parse("90")),
+                            activities = requireNotNull(FieldActivities.of(false, true)),
+                        ),
+                    at = Instant.parse("2026-12-26T12:00:00Z"),
+                    boundary = boundary,
+                )
+            val sector =
+                FieldSector(
+                    id = requireNotNull(SectorId.parse("s-1")),
+                    fieldId = field.id,
+                    classification = SectorClassification.LIVESTOCK,
+                    name = null,
+                    geometry =
+                        requireNotNull(
+                            SectorGeometry.create(
+                                listOf(
+                                    SectorPolygon(
+                                        listOf(
+                                            GeoPoint(-37.82, -58.28),
+                                            GeoPoint(-37.82, -58.275),
+                                            GeoPoint(-37.81, -58.275),
+                                            GeoPoint(-37.81, -58.28),
+                                        ),
+                                    ),
+                                ),
+                            ),
+                        ),
+                    createdAt = Instant.parse("2026-12-26T12:00:00Z"),
+                    modifiedAt = Instant.parse("2026-12-26T12:00:00Z"),
+                )
+            val livestock = FakeLivestockRepository(mapOf(sector.id to summaryStock(sector, CattleCategory.COW to 3L)))
+            val viewModel =
+                FieldDetailViewModel(
+                    FakeFieldRepository(listOf(field)),
+                    field.id,
+                    FakeSectorRepository(listOf(sector)),
+                    dispatcher,
+                    livestockRepository = livestock,
+                )
+            runCurrent()
+            viewModel.select(SectorSelection.Sector(sector.id))
+            val camera = BoundaryEditorCamera(-37.815, -58.275, 15.0)
+            viewModel.mapViewport.camera = camera
+            val initialStock = viewModel.sectorStock.first { it.containsKey(sector.id) }
+            assertEquals(3L, initialStock.getValue(sector.id).totalHead)
+            livestock.stockFlow.value = mapOf(sector.id to summaryStock(sector, CattleCategory.COW to 7L))
+            val updatedStock = viewModel.sectorStock.first { it[sector.id]?.totalHead == 7L }
+            assertEquals(7L, updatedStock.getValue(sector.id).totalHead)
+            assertEquals(SectorSelection.Sector(sector.id), viewModel.selection.value)
+            assertEquals(camera, viewModel.mapViewport.camera)
         }
 }
