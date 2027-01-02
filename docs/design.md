@@ -315,6 +315,21 @@ inelegible automáticamente aunque la delimitación sea parcial; si luego se eli
 elegible salvo que exista un descarte permanente previo. El aviso pertenece al contenido del campo, no al slot global,
 y la acción permanente `Dibujar sector` sigue disponible tras descartarlo.
 
+En campos exclusivamente ganaderos con perímetro válido y sin sectores activos, el aviso contextual de sectores no se
+muestra; en su lugar se presenta el aviso contextual de registro ganadero. Su acción principal `Registrar ganado` abre
+el flujo de campo completo del campo en lugar de `Delimitar sectores`, y el cuerpo indica que puede usarse todo el campo
+como superficie ganadera sin delimitar sectores. Los campos mixtos y agrícolas conservan el aviso de sectores y sus
+rutas; un campo ganadero sin perímetro mantiene la invitación a delimitar el campo, y con sectores activos retoma las
+reglas existentes. El aviso ganadero conserva `Más tarde` durante la visita y `No mostrar más` persistente por campo en
+las preferencias `feature_discovery` con las claves existentes (`sector_notice_dismissed_fields` y
+`livestock_notice_dismissed_fields`), sin alterar ni volver a mostrar la bienvenida bovina `livestock_bovine_v1`.
+
+Se evaluó un aviso de novedades global para 1.1.0 reutilizando los mecanismos de descubrimiento: no aporta sobre los
+avisos contextuales actuales y las notas de la release en `Actualizaciones`, sumaría otro aviso a `Inicio` y exigiría
+ampliar la infraestructura de avisos globales. Por eso 1.1.0 no agrega un aviso de novedades ni una pantalla de
+bienvenida nueva; el aviso global de sectores sigue ligado a `SECTOR_FEATURE_RELEASE_VERSION_CODE = 14` y no reaparece
+en una release posterior como 1.1.0 (`versionCode 17`).
+
 Los editores de sectores reencuadran el perímetro del campo después de que el estilo del mapa termina de cargar,
 evitando abrir con un zoom fijo donde el perímetro quede fuera de pantalla. En la edición de frontera compartida,
 con un segmento seleccionado se ofrece `Agregar vértice` para insertar un punto medio incluso cuando el segmento es

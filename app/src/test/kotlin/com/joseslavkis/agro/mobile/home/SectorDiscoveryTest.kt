@@ -6,6 +6,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -39,5 +40,12 @@ class SectorDiscoveryTest {
         val release = SECTOR_FEATURE_RELEASE_VERSION_CODE
         assertTrue(sectorDiscoveryEligible(installedVersionCode = release, hasPendingFields = true))
         assertFalse(sectorDiscoveryEligible(installedVersionCode = release + 1, hasPendingFields = true))
+    }
+
+    @Test
+    fun sectorDiscoveryStaysPinnedToItsReleaseAndExpiresOnLaterReleases() {
+        assertEquals(14L, SECTOR_FEATURE_RELEASE_VERSION_CODE)
+        assertFalse(sectorDiscoveryEligible(installedVersionCode = 17L, hasPendingFields = true))
+        assertFalse(sectorDiscoveryEligible(installedVersionCode = 16L, hasPendingFields = true))
     }
 }

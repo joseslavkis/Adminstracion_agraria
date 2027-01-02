@@ -20,6 +20,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.Field
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldId
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.livestock.canUseWholeFieldForLivestock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -77,6 +78,7 @@ internal fun resolveFieldSectorNotice(
     when {
         field == null -> null
         field.boundary == null -> FieldSectorNotice.NeedsPerimeter
+        field.canUseWholeFieldForLivestock(sectors) -> null
         sectors.isNotEmpty() -> null
         dismissed != false || postponed -> null
         else -> FieldSectorNotice.OfferSectors(field.activities.classification)

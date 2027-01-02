@@ -75,6 +75,28 @@ class FieldSectorNoticeTest {
     }
 
     @Test
+    fun suppressesOfferForExclusiveLivestockFieldWithoutActiveSectors() {
+        val livestock = field("livestock", agriculture = false, livestock = true)
+        assertNull(resolveFieldSectorNotice(livestock, emptyList(), false, false))
+        assertEquals(
+            FieldSectorNotice.NeedsPerimeter,
+            resolveFieldSectorNotice(
+                field("livestock-no-boundary", boundaryValue = null, agriculture = false, livestock = true),
+                emptyList(),
+                false,
+                false,
+            ),
+        )
+        assertEquals(
+            FieldSectorNotice.OfferSectors(FieldClassification.MIXED),
+            resolveFieldSectorNotice(field("mixed", agriculture = true, livestock = true), emptyList(), false, false),
+        )
+        assertNull(
+            resolveFieldSectorNotice(livestock, listOf(sector("s1", livestock.id)), false, false),
+        )
+    }
+
+    @Test
     fun postponesForTheVisitAndPersistsPermanentDismissalPerField() =
         runTest(dispatcher) {
             val field = field("field-1")
@@ -171,6 +193,8 @@ class FieldSectorNoticeTest {
     private fun field(
         id: String,
         boundaryValue: FieldBoundary? = boundary,
+        agriculture: Boolean = true,
+        livestock: Boolean = false,
     ): Field =
         Field.create(
             id = requireNotNull(FieldId.parse(id)),
@@ -178,7 +202,7 @@ class FieldSectorNoticeTest {
                 FieldValues(
                     name = requireNotNull(FieldName.parse("La Esperanza")),
                     area = requireNotNull(Hectares.parse("90")),
-                    activities = requireNotNull(FieldActivities.of(true, false)),
+                    activities = requireNotNull(FieldActivities.of(agriculture, livestock)),
                 ),
             at = at,
             boundary = boundaryValue,

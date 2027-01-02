@@ -635,4 +635,40 @@ assert "Desplazamiento automático del mapa" in notes
 assert "Edición de perímetros abiertos" not in notes
 PY
 VERSION_NAME=1.0.0 GITHUB_EVENT_NAME=push python3 -c 'import importlib.util, sys; spec = importlib.util.spec_from_file_location("release_metadata", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); notes = m.generated_notes(); expected = ["Nueva sección Ganadería", "siete categorías bovinas", "Traslados atómicos", "compensaciones enlazadas", "Sectores archivados", "Cabezas/ha", "semanales, mensuales y anuales", "Bienvenida mostrada una sola vez"]; assert all(e in notes for e in expected), notes; assert "Sin cambios visibles" not in notes and len(notes) <= m.MAX_RELEASE_NOTES; low = notes.lower(); assert all(f not in low for f in ("compraventa", "caravana", "equivalente vaca", "precio"))' "$root/scripts/release-metadata.py"
+VERSION_NAME=1.1.0 GITHUB_EVENT_NAME=push python3 - "$root/scripts/release-metadata.py" <<'PY' >/dev/null
+import importlib.util
+import sys
+
+spec = importlib.util.spec_from_file_location("release_metadata", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+notes = module.generated_notes()
+low = notes.lower()
+expected = (
+    "campo completo",
+    "superficie restante",
+    "recorte asistido",
+    "mapa ampliado",
+    "avisos contextuales",
+    "sin conexión",
+)
+assert all(term in low for term in expected), notes
+assert "Sin cambios visibles" not in notes
+assert len(notes) <= module.MAX_RELEASE_NOTES
+assert 1 <= len(notes.splitlines()) <= 8
+assert all(term not in low for term in ("compraventa", "caravana", "equivalente vaca", "precio"))
+expected_paths = {
+    "core/domain/src/main/kotlin/com/joseslavkis/agro/mobile/core/domain/livestock/WholeFieldLivestockLocation.kt":
+        "Ganadería de campo completo y traslados sin delimitar sectores",
+    "app/src/main/kotlin/com/joseslavkis/agro/mobile/livestock/operation/LivestockOperationViewModel.kt":
+        "Registro ganadero de campo completo",
+    "app/src/main/kotlin/com/joseslavkis/agro/mobile/fields/SectorMapLivestockPanel.kt":
+        "Ganadería en el mapa y selección del campo completo",
+    "app/src/main/kotlin/com/joseslavkis/agro/mobile/fields/SectorClipping.kt":
+        "Sectores automáticos y recorte asistido",
+}
+for path, expected_note in expected_paths.items():
+    phrase = next((label for pattern, label in module.NOTE_MAP if pattern.search(path)), None)
+    assert phrase == expected_note, (path, phrase)
+PY
 echo 'Release management checks passed'

@@ -65,6 +65,21 @@ class LivestockDiscoveryPreferencesTest {
         }
 
     @Test
+    @SuppressLint("ApplySharedPref")
+    fun acknowledgedWelcomeSurvivesNoticeDismissalKeys() =
+        runTest {
+            val preferences = app.getSharedPreferences("feature_discovery", Context.MODE_PRIVATE)
+            preferences
+                .edit()
+                .putBoolean("livestock_bovine_v1", true)
+                .putStringSet("livestock_notice_dismissed_fields", setOf("field-1"))
+                .commit()
+            assertTrue(SharedPreferencesLivestockWelcomeStore(app).isAcknowledged())
+            assertFalse(shouldShowLivestockWelcome(true, isHomeRoute = true, priorityNoticeVisible = false))
+            assertTrue(preferences.contains("livestock_notice_dismissed_fields"))
+        }
+
+    @Test
     fun welcomeIsHiddenWhileLoadingOrBlocked() {
         assertFalse(shouldShowLivestockWelcome(null, isHomeRoute = true, priorityNoticeVisible = false))
         assertFalse(shouldShowLivestockWelcome(false, isHomeRoute = true, priorityNoticeVisible = true))
