@@ -46,6 +46,8 @@ import com.joseslavkis.agro.mobile.core.designsystem.rememberAgroReduceMotion
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSectorDistribution
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.livestock.SectorLivestockStock
 
 @Suppress("LongParameterList") // Explicit routes for the expanded map's editing actions.
 @Composable
@@ -56,9 +58,11 @@ fun SectorMapViewerScreen(
     modifier: Modifier = Modifier,
     onAddSector: () -> Unit = {},
     onEditSector: (FieldSector) -> Unit = {},
+    livestockActions: MapLivestockActions? = null,
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val selection by viewModel.selection.collectAsStateWithLifecycle()
+    val sectorStock by viewModel.sectorStock.collectAsStateWithLifecycle()
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         AgroScreenHeader(
             title = stringResource(R.string.sector_viewer_title),
@@ -108,6 +112,9 @@ fun SectorMapViewerScreen(
                     onEditBoundary = onEditBoundary,
                     onAddSector = onAddSector,
                     onEditSector = onEditSector,
+                    onSelect = viewModel::select,
+                    sectorStock = sectorStock,
+                    livestockActions = livestockActions,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -126,6 +133,9 @@ private fun ViewerMapContent(
     onEditBoundary: () -> Unit,
     onAddSector: () -> Unit,
     onEditSector: (FieldSector) -> Unit,
+    onSelect: (SectorSelection) -> Unit,
+    sectorStock: Map<SectorId, SectorLivestockStock>,
+    livestockActions: MapLivestockActions?,
     modifier: Modifier = Modifier,
 ) {
     val boundary = item.boundary
@@ -178,43 +188,17 @@ private fun ViewerMapContent(
                         .padding(horizontal = AgroSpacing.screenPadding, vertical = AgroSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
             ) {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
-                    verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
-                ) {
-                    AgroTonalButton(
-                        text = stringResource(R.string.sector_viewer_layer, stringResource(layer.labelRes)),
-                        onClick = { layerName = nextSectorMapLayer(layer).name },
-                        icon = AgroIcons.Map,
-                    )
-                    AgroTonalButton(
-                        text =
-                            stringResource(
-                                if (showSectors) {
-                                    R.string.sector_viewer_hide_sectors
-                                } else {
-                                    R.string.sector_viewer_show_sectors
-                                },
-                            ),
-                        onClick = { showSectors = !showSectors },
-                        icon = AgroIcons.LandPlot,
-                    )
-                    AgroTonalButton(
-                        text = stringResource(R.string.sector_viewer_center),
-                        onClick = { fitRevision++ },
-                        icon = AgroIcons.Locate,
-                    )
-                    AgroTextButton(
-                        text = stringResource(R.string.sector_viewer_edit_boundary),
-                        onClick = onEditBoundary,
-                        icon = AgroIcons.Edit,
-                    )
-                    AgroTextButton(
-                        text = stringResource(R.string.field_sector_add),
-                        onClick = onAddSector,
-                        icon = AgroIcons.Add,
-                    )
-                }
+                SectorViewerControls(
+                    layer = layer,
+                    showSectors = showSectors,
+                    fieldSelected = selection == SectorSelection.Field,
+                    onCycleLayer = { layerName = nextSectorMapLayer(layer).name },
+                    onToggleSectors = { showSectors = !showSectors },
+                    onCenter = { fitRevision++ },
+                    onSelectField = { onSelect(SectorSelection.Field) },
+                    onEditBoundary = onEditBoundary,
+                    onAddSector = onAddSector,
+                )
                 when {
                     !online && layer.usesRaster -> {
                         Text(
@@ -250,11 +234,69 @@ private fun ViewerMapContent(
                         measured,
                         selection,
                         onEditSector = selected?.let { sector -> { onEditSector(sector) } },
+                        stockBySector = sectorStock,
+                        livestockActions = livestockActions,
+                        onSelect = onSelect,
                     )
                 }
                 MapAttribution(layer = effectiveLayer)
             }
         }
+    }
+}
+
+@Suppress("LongParameterList") // Explicit controls for the expanded map toolbar.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SectorViewerControls(
+    layer: BoundaryBaseLayer,
+    showSectors: Boolean,
+    fieldSelected: Boolean,
+    onCycleLayer: () -> Unit,
+    onToggleSectors: () -> Unit,
+    onCenter: () -> Unit,
+    onSelectField: () -> Unit,
+    onEditBoundary: () -> Unit,
+    onAddSector: () -> Unit,
+) {
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(AgroSpacing.xs),
+    ) {
+        AgroTonalButton(
+            text = stringResource(R.string.sector_viewer_layer, stringResource(layer.labelRes)),
+            onClick = onCycleLayer,
+            icon = AgroIcons.Map,
+        )
+        AgroTonalButton(
+            text =
+                stringResource(
+                    if (showSectors) R.string.sector_viewer_hide_sectors else R.string.sector_viewer_show_sectors,
+                ),
+            onClick = onToggleSectors,
+            icon = AgroIcons.LandPlot,
+        )
+        AgroTonalButton(
+            text = stringResource(R.string.sector_viewer_center),
+            onClick = onCenter,
+            icon = AgroIcons.Locate,
+        )
+        AgroTonalButton(
+            text = stringResource(R.string.sector_viewer_select_field),
+            onClick = onSelectField,
+            enabled = !fieldSelected,
+            icon = AgroIcons.LandPlot,
+        )
+        AgroTextButton(
+            text = stringResource(R.string.sector_viewer_edit_boundary),
+            onClick = onEditBoundary,
+            icon = AgroIcons.Edit,
+        )
+        AgroTextButton(
+            text = stringResource(R.string.field_sector_add),
+            onClick = onAddSector,
+            icon = AgroIcons.Add,
+        )
     }
 }
 
