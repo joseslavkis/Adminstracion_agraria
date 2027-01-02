@@ -30,8 +30,10 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -134,6 +136,107 @@ class RoomSectorRepositoryTest {
             assertEquals(second, restarted.sector(field.id, second.id).first())
             assertNull(restarted.sector(fieldId("other"), second.id).first())
             assertEquals(field, RoomFieldRepository(reopened, clock).field(field.id).first())
+        }
+
+    @Test
+    @Suppress("LongMethod")
+    fun wholeFieldFlagPersistsSurvivesEditReplaceAndArchiveAndStaysUniqueAmongActiveSectors() =
+        runBlocking {
+            val field =
+                assertIs<FieldSaveResult.Saved>(
+                    fields.create(
+                        fieldId("field-1"),
+                        values("Campo Ganadero", "90", agriculture = true, livestock = true),
+                        fieldBoundary,
+                    ),
+                ).field
+            val whole =
+                createSector(
+                    field.id,
+                    sector(
+                        "s-whole",
+                        field.id,
+                        classification = SectorClassification.LIVESTOCK,
+                        name = "Campo completo",
+                        geometry = geometry(-58.28, -58.27),
+                        wholeField = true,
+                    ),
+                )
+            assertTrue(whole.wholeField)
+            assertEquals(whole, sectors.sector(field.id, whole.id).first())
+            val second =
+                sector(
+                    "s-manual",
+                    field.id,
+                    classification = SectorClassification.LIVESTOCK,
+                    name = "Manual",
+                    geometry = geometry(-58.28, -58.27),
+                    wholeField = true,
+                )
+            val rejected = assertIs<SectorSaveResult.Rejected>(sectors.create(field.id, second))
+            assertEquals(
+                setOf(
+                    SectorPartitionIssue.Invalid(whole.id, SectorProblem.DUPLICATE_WHOLE_FIELD),
+                    SectorPartitionIssue.Invalid(second.id, SectorProblem.DUPLICATE_WHOLE_FIELD),
+                ),
+                rejected.issues.toSet(),
+            )
+            assertEquals(listOf(whole), sectors.sectors(field.id).first())
+
+            clock.now = createdAt.plusSeconds(60)
+            val renamed =
+                saved(
+                    sectors.edit(
+                        field.id,
+                        whole.copy(
+                            name = requireNotNull(SectorName.parse("Renombrado")),
+                            wholeField = false,
+                        ),
+                    ),
+                ).single()
+            assertEquals(whole.id, renamed.id)
+            assertEquals(whole.createdAt, renamed.createdAt)
+            assertEquals(createdAt.plusSeconds(60), renamed.modifiedAt)
+            assertEquals("Renombrado", renamed.name?.value)
+            assertTrue(renamed.wholeField)
+
+            clock.now = createdAt.plusSeconds(120)
+            val replaced =
+                saved(
+                    sectors.replace(
+                        field.id,
+                        listOf(renamed),
+                        listOf(
+                            renamed.copy(
+                                name = requireNotNull(SectorName.parse("Reemplazado")),
+                                wholeField = false,
+                            ),
+                        ),
+                    ),
+                ).single()
+            assertEquals(renamed.id, replaced.id)
+            assertEquals(renamed.createdAt, replaced.createdAt)
+            assertEquals("Reemplazado", replaced.name?.value)
+            assertTrue(replaced.wholeField)
+
+            clock.now = createdAt.plusSeconds(180)
+            assertIs<SectorSaveResult.Saved>(sectors.archive(field.id, replaced.id))
+            val archived = sectors.archivedSectors(field.id).first().single()
+            assertEquals(replaced.id, archived.id)
+            assertTrue(archived.archived)
+            assertTrue(archived.wholeField)
+            assertTrue(sectors.sectors(field.id).first().isEmpty())
+            val manual =
+                createSector(
+                    field.id,
+                    sector(
+                        "s-after",
+                        field.id,
+                        classification = SectorClassification.AGRICULTURAL,
+                        geometry = inset,
+                    ),
+                )
+            assertFalse(manual.wholeField)
         }
 
     @Test
@@ -475,12 +578,14 @@ class RoomSectorRepositoryTest {
 
     private fun saved(result: SectorSaveResult): List<FieldSector> = assertIs<SectorSaveResult.Saved>(result).sectors
 
+    @Suppress("LongParameterList")
     private fun sector(
         id: String,
         owner: FieldId,
         classification: SectorClassification = SectorClassification.AGRICULTURAL,
         name: String? = null,
         geometry: SectorGeometry = westHalf,
+        wholeField: Boolean = false,
     ): FieldSector =
         FieldSector(
             id = sectorId(id),
@@ -490,6 +595,7 @@ class RoomSectorRepositoryTest {
             geometry = geometry,
             createdAt = Instant.EPOCH,
             modifiedAt = Instant.EPOCH,
+            wholeField = wholeField,
         )
 
     private fun sectorId(raw: String): SectorId = requireNotNull(SectorId.parse(raw))

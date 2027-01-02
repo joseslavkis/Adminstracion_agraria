@@ -249,7 +249,10 @@ ganaderos elegibles para elegir uno. En campos mixtos no muestra acciones para s
 Al ir a Ganadería y volver se conservan cámara, zoom, selección, capa, estado de pantalla completa y visibilidad de
 sectores; las existencias y geometrías se actualizan por los flujos reactivos sin recentrar el mapa.
 
-`Dibujar sector` abre un editor dedicado con el perímetro y los sectores existentes como contexto de solo lectura. La
+`Agregar sector` abre el editor con el perímetro y los sectores existentes como contexto de solo lectura. Si existe
+una superficie calculable, el panel permite usar `Todo el campo` (sin sectores activos) o `Superficie restante`, o
+bien `Dibujar sector`. La opción automática carga un borrador editable con todos sus anillos, sin guardar cambios.
+Si no hay superficie disponible para cargar, se abre directamente el dibujo. La
 mira central agrega vértices a la polilínea abierta; tocar un vértice o lado permite arrastrarlo y `Eliminar vértice`
 aparece solo con un vértice seleccionado. La validación en segundo plano colorea el contorno de rojo mientras la
 geometría es inválida o está pendiente y de blanco cuando es válida, acompañada de un mensaje textual con el problema
@@ -267,8 +270,11 @@ modificar los datos guardados.
 Si un borrador de sector queda completamente dentro de un único sector existente y deja un remanente válido,
 el editor ofrece una reasignación explícita: muestra el sector afectado, su superficie antes y después, y la del
 sector nuevo. Al confirmar, el sector existente conserva identidad y nombre pero pierde la superficie cedida, y el
-sector nuevo se crea en la misma transacción (`replace`). Un solapamiento parcial, total o con varios sectores
-sigue rechazándose como solapamiento accidental; nunca se recorta un sector guardado sin confirmación.
+sector nuevo se crea en la misma transacción (`replace`). Un solapamiento parcial, total o con varios sectores se
+rechaza al guardar. Si el trazado excede el perímetro o invade sectores existentes, `Ajustar a los límites` conserva
+únicamente la parte disponible como borrador editable. No toca el perímetro ni los sectores vecinos y no equivale a
+reasignar superficie. La vista previa puede ajustarse o deshacerse antes de guardar; si no queda una geometría válida,
+se conserva el trazado para que el usuario pueda corregirlo.
 
 En el detalle, un sector seleccionado ofrece `Dividir sector` y una superficie sin clasificar seleccionada ofrece
 `Dividir superficie`. El divisor traza una línea abierta con la mira sobre el mapa; los extremos se ajustan al borde de
@@ -318,7 +324,7 @@ reaparece al salir y volver a ingresar; `No volver a mostrar` persiste el descar
 descubrimiento a través de reinicios y releases, sin afectar otros campos. Guardar uno o más sectores vuelve el aviso
 inelegible automáticamente aunque la delimitación sea parcial; si luego se eliminan todos los sectores vuelve a ser
 elegible salvo que exista un descarte permanente previo. El aviso pertenece al contenido del campo, no al slot global,
-y la acción permanente `Dibujar sector` sigue disponible tras descartarlo.
+y la acción permanente `Agregar sector` sigue disponible tras descartarlo.
 
 En campos exclusivamente ganaderos con perímetro válido y sin sectores activos, el aviso contextual de sectores no se
 muestra; en su lugar se presenta el aviso contextual de registro ganadero. Su acción principal `Registrar ganado` abre

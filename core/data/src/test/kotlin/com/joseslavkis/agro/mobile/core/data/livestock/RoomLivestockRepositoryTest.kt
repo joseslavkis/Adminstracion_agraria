@@ -603,10 +603,10 @@ class RoomLivestockRepositoryTest {
         }
 
     private fun exportedIdentityHash(): String {
-        val relative = "schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/6.json"
+        val relative = "schemas/com.joseslavkis.agro.mobile.core.data.AgroDatabase/7.json"
         val file =
             listOf(File(relative), File("core/data/$relative")).firstOrNull { it.isFile }
-                ?: fail("schema 6.json not found from ${File("").absolutePath}")
+                ?: fail("schema 7.json not found from ${File("").absolutePath}")
         return JSONObject(file.readText()).getJSONObject("database").getString("identityHash")
     }
 }

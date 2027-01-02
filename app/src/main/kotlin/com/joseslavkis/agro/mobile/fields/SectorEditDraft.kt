@@ -6,10 +6,10 @@ import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 
 internal class SectorEditDraft(
-    val original: FieldSector,
+    val original: FieldSector?,
+    private val originalPolygons: List<SectorPolygon>,
     private val savedState: SavedStateHandle,
 ) {
-    private val originalPolygons = original.geometry.polygons
     private val originalRings = originalPolygons.flatMap { listOf(it.shell) + it.holes }
 
     val ringCount: Int get() = originalRings.size
@@ -17,16 +17,18 @@ internal class SectorEditDraft(
 
     // Compare the exact edited record on restoration, including same-timestamp changes.
     private val revision =
-        listOf(
-            original.id.value,
-            original.createdAt,
-            original.modifiedAt,
-            original.classification,
-            original.name?.value.orEmpty(),
-            originalPolygons,
-        ).joinToString("\n")
+        original?.let {
+            listOf(
+                it.id.value,
+                it.createdAt,
+                it.modifiedAt,
+                it.classification,
+                it.name?.value.orEmpty(),
+                it.geometry.polygons,
+            ).joinToString("\n")
+        }
 
-    val isRestored: Boolean get() = savedState.get<String>(BASE) != null
+    val isRestored: Boolean get() = original == null || savedState.get<String>(BASE) != null
     val matchesBase: Boolean get() = !isRestored || savedState.get<String>(BASE) == revision
 
     fun vertices(index: Int): List<GeoPoint> = decodePoints(savedState.get<DoubleArray>("sectorEditor.ring.$index")) ?: originalRings[index]
@@ -36,6 +38,11 @@ internal class SectorEditDraft(
         savedState[ACTIVE_RING] = state.editRingIndex
         savedState["sectorEditor.ring.${state.editRingIndex}"] =
             state.vertices.takeUnless { it == originalRings[state.editRingIndex] }?.let(::encodePoints)
+    }
+
+    fun clearRingEdits() {
+        for (index in originalRings.indices) savedState.remove<DoubleArray>("sectorEditor.ring.$index")
+        savedState.remove<Int>(ACTIVE_RING)
     }
 
     fun polygons(
@@ -53,9 +60,9 @@ internal class SectorEditDraft(
     }
 
     fun hasChanges(state: SectorEditorUiState): Boolean =
-        state.drawing || state.classification != original.classification ||
+        original == null || state.drawing || state.classification != original.classification ||
             state.sectorName != original.name?.value.orEmpty() ||
-            polygons(state.editRingIndex, state.vertices) != originalPolygons
+            polygons(state.editRingIndex, state.vertices) != original.geometry.polygons
 
     private companion object {
         const val BASE = "sectorEditor.editBase"

@@ -19,6 +19,7 @@ import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorProblem
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorSaveResult
+import com.joseslavkis.agro.mobile.core.domain.fields.clipSectorDraft
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -34,6 +35,8 @@ import java.time.Clock
 import java.time.Instant
 
 enum class SectorEditorLoadStatus { LOADING, READY, NOT_FOUND, NO_PERIMETER, STALE, ERROR }
+
+enum class SectorClipStatus { IDLE, CALCULATING, APPLIED, UNAVAILABLE }
 
 data class SectorEditorUiState(
     val loadStatus: SectorEditorLoadStatus = SectorEditorLoadStatus.LOADING,
@@ -63,8 +66,13 @@ data class SectorEditorUiState(
     val editRingIndex: Int = 0,
     val editRingCount: Int = 0,
     val editChanged: Boolean = false,
+    val automaticDraft: Boolean = false,
+    val creationModesPending: Boolean = false,
+    val creationModes: List<SectorCreationMode> = emptyList(),
+    val automaticGeometryUnavailable: Boolean = false,
+    val clipStatus: SectorClipStatus = SectorClipStatus.IDLE,
 ) {
-    val editing: Boolean get() = editRingCount > 0
+    val editing: Boolean get() = editRingCount > 0 && !automaticDraft
 
     val topology: BoundaryTopology
         get() = if (drawing) BoundaryTopology.OPEN else BoundaryTopology.CLOSED
@@ -82,18 +90,26 @@ data class SectorEditorUiState(
 
     val canAddVertex: Boolean
         get() =
-            loadStatus == SectorEditorLoadStatus.READY && drawing && drag == null &&
-                vertices.size < FieldBoundary.MAX_VERTICES
+            loadStatus == SectorEditorLoadStatus.READY && drawing && drag == null && !creationModesPending &&
+                clipStatus != SectorClipStatus.CALCULATING && vertices.size < FieldBoundary.MAX_VERTICES
 
     val canClose: Boolean
         get() =
             loadStatus == SectorEditorLoadStatus.READY && drawing && drag == null &&
-                !validating && openPathValid == true && vertices.size >= MIN_SECTOR_VERTICES
+                !validating && clipStatus != SectorClipStatus.CALCULATING && openPathValid == true &&
+                vertices.size >= MIN_SECTOR_VERTICES
 
     val canConfirm: Boolean
         get() =
             loadStatus == SectorEditorLoadStatus.READY && !drawing && !saving && drag == null &&
-                !validating && closedValid && problem == null && classification != null
+                !validating && closedValid && problem == null && classification != null &&
+                clipStatus != SectorClipStatus.CALCULATING
+
+    val canClip: Boolean
+        get() =
+            loadStatus == SectorEditorLoadStatus.READY && vertices.size >= MIN_SECTOR_VERTICES &&
+                !saving && !validating && drag == null && clipStatus != SectorClipStatus.CALCULATING &&
+                (problem == SectorDraftProblem.OUTSIDE_PERIMETER || problem == SectorDraftProblem.OVERLAP)
 
     val isDirty: Boolean
         get() =
@@ -118,10 +134,13 @@ class SectorEditorViewModel(
     private var existingSectors: List<FieldSector> = emptyList()
     private var previousBoundary: FieldBoundary? = null
     private var validationJob: Job? = null
+    private var clippingJob: Job? = null
     private var validationVersion = 0L
     private var dragSequence = 0L
     private var dragSession: DragSession? = null
     private var editDraft: SectorEditDraft? = null
+    private var creationChoices = SectorCreationChoices()
+    private var creationStarted = savedStateHandle.get<Boolean>(KEY_CREATION_STARTED) == true
     private val undoStack = ArrayDeque<SectorDraftSnapshot>()
 
     private val _uiState = MutableStateFlow(restoredState())
@@ -131,20 +150,98 @@ class SectorEditorViewModel(
         observeRepository()
     }
 
+    fun chooseCreationMode(mode: SectorCreationMode) {
+        val current = _uiState.value
+        if (!canEdit(current) || mode !in current.creationModes) return
+        val started = current.copy(creationModes = emptyList())
+        val automatic = creationChoices.automatic
+        if (mode == SectorCreationMode.DRAW) {
+            applyDraft(started)
+        } else if (automatic?.mode == mode) {
+            val polygons = automatic.geometry.polygons
+            savedStateHandle.storeDraftPolygons(polygons)
+            val prepared = seedEdit(started.copy(drawing = false), SectorEditDraft(null, polygons, savedStateHandle))
+            if (prepared != null) applyDraft(prepared)
+        }
+    }
+
+    internal fun displayPolygons(state: SectorEditorUiState): List<SectorPolygon>? =
+        editDraft?.polygons(state.editRingIndex, state.displayVertices)
+
+    fun adjustToAvailableLand() {
+        val current = _uiState.value
+        val snapshotField = field ?: return
+        if (!current.canClip) return
+        val snapshotSectors = existingSectors
+        val before = displayPolygons(current)
+        val sketch = before ?: listOf(SectorPolygon(current.vertices))
+        _uiState.value = current.copy(clipStatus = SectorClipStatus.CALCULATING)
+        clippingJob =
+            viewModelScope.launch {
+                val clipped =
+                    withContext(calculationDispatcher) {
+                        snapshotField.clipSectorDraft(sketch, snapshotSectors, sectorId)
+                    }
+                if (_uiState.value.clipStatus == SectorClipStatus.CALCULATING) {
+                    if (clipped == null) {
+                        _uiState.value = _uiState.value.copy(clipStatus = SectorClipStatus.UNAVAILABLE)
+                    } else {
+                        applyClippedGeometry(current, before, clipped)
+                    }
+                }
+            }
+    }
+
+    private fun applyClippedGeometry(
+        previous: SectorEditorUiState,
+        originalPolygons: List<SectorPolygon>?,
+        clipped: SectorGeometry,
+    ) {
+        pushUndo(previous, GeometryBeforeClipping(originalPolygons))
+        val draft = replaceDraftPolygons(clipped.polygons)
+        applyDraft(
+            _uiState.value.copy(
+                vertices = clipped.polygons.first().shell,
+                drawing = false,
+                editRingIndex = 0,
+                editRingCount = draft?.ringCount ?: 0,
+                automaticDraft = draft?.original == null,
+                selectedVertex = null,
+                selectedEdges = emptyList(),
+                canUndo = true,
+                notice = null,
+                saveFailed = false,
+            ),
+            clipStatus = SectorClipStatus.APPLIED,
+        )
+    }
+
+    private fun replaceDraftPolygons(polygons: List<SectorPolygon>?): SectorEditDraft? {
+        val original = editDraft?.original
+        editDraft?.clearRingEdits()
+        val draft =
+            polygons?.let {
+                savedStateHandle.storeDraftPolygons(it)
+                SectorEditDraft(original, it, savedStateHandle)
+            }
+        if (draft == null) savedStateHandle.clearDraftPolygons()
+        editDraft = draft
+        return draft
+    }
+
     fun selectRing(index: Int) {
         val current = _uiState.value
         val draft = editDraft ?: return
         val idle = dragSession == null && !current.drawing
         val validRing = index in 0 until draft.ringCount && index != current.editRingIndex
         if (!canEdit(current) || !idle || !validRing) return
-        undoStack.clear()
         applyDraft(
             current.copy(
                 vertices = draft.vertices(index),
                 editRingIndex = index,
                 selectedVertex = null,
                 selectedEdges = emptyList(),
-                canUndo = false,
+                canUndo = undoStack.isNotEmpty(),
                 notice = null,
             ),
         )
@@ -152,8 +249,7 @@ class SectorEditorViewModel(
 
     fun addVertex(point: GeoPoint) {
         val current = _uiState.value
-        val ready =
-            current.loadStatus == SectorEditorLoadStatus.READY && current.drawing && current.drag == null
+        val ready = canEdit(current) && current.drawing
         if (!ready || !point.isValidCoordinate() || current.vertices.lastOrNull() == point) return
         if (current.vertices.size >= FieldBoundary.MAX_VERTICES) {
             _uiState.value = current.copy(notice = BoundaryNotice.MAX_VERTICES)
@@ -206,12 +302,16 @@ class SectorEditorViewModel(
         val current = _uiState.value
         if (!canEdit(current)) return
         val previous = undoStack.removeLastOrNull() ?: return
+        previous.geometryBeforeClipping?.let { replaceDraftPolygons(it.polygons) }
         validationJob?.cancel()
         validationVersion++
         applyDraft(
             current.copy(
                 vertices = previous.vertices,
                 drawing = previous.drawing,
+                editRingIndex = previous.ringIndex,
+                editRingCount = editDraft?.ringCount ?: 0,
+                automaticDraft = editDraft?.let { it.original == null } == true,
                 drag = null,
                 dragProblem = null,
                 selectedVertex = null,
@@ -403,6 +503,7 @@ class SectorEditorViewModel(
         val classification = current.classification
         if (!current.canConfirm || classification == null) return
         val draft = editDraft
+        val original = draft?.original
         val polygons =
             draft?.polygons(current.editRingIndex, current.vertices) ?: listOf(SectorPolygon(current.vertices))
         val geometry = SectorGeometry.create(polygons) ?: return failSave(SectorDraftProblem.INVALID_GEOMETRY)
@@ -413,7 +514,7 @@ class SectorEditorViewModel(
                 ?.let { SectorName.parse(it) }
         val now = clock.instant()
         val sector =
-            draft?.original?.edited(classification, name, geometry, now) ?: FieldSector(
+            original?.edited(classification, name, geometry, now) ?: FieldSector(
                 id = SectorId.generate(),
                 fieldId = fieldId,
                 classification = classification,
@@ -423,9 +524,9 @@ class SectorEditorViewModel(
                 modifiedAt = now,
             )
         val replacement =
-            if (draft != null) {
+            if (original != null) {
                 val neighbors = existingSectors.filterNot { it.id == sector.id }
-                (neighbors + draft.original) to (neighbors + sector)
+                (neighbors + original) to (neighbors + sector)
             } else {
                 current.exclusion?.let { exclusionReplacement(it, sector, now) }
             }
@@ -443,7 +544,7 @@ class SectorEditorViewModel(
                 } catch (_: Exception) {
                     null
                 }
-            showSaveResult(result, sector.id, draft?.original)
+            showSaveResult(result, sector.id, original)
         }
     }
 
@@ -487,23 +588,35 @@ class SectorEditorViewModel(
 
     private fun observeRepository() {
         viewModelScope.launch {
-            combine(
-                fieldRepository.field(fieldId),
-                sectorRepository.sectors(fieldId),
-            ) { field, sectors -> field to sectors }
-                .catch {
-                    _uiState.value = _uiState.value.copy(loadStatus = SectorEditorLoadStatus.ERROR)
-                }.collect { (field, sectors) -> onRepositoryData(field, sectors) }
+            try {
+                combine(
+                    fieldRepository.field(fieldId),
+                    sectorRepository.sectors(fieldId),
+                ) { field, sectors -> field to sectors }
+                    .collectLatest { (field, sectors) -> onRepositoryData(field, sectors) }
+            } catch (cancel: CancellationException) {
+                throw cancel
+            } catch (_: Exception) {
+                validationJob?.cancel()
+                clippingJob?.cancel()
+                _uiState.value =
+                    _uiState.value.copy(
+                        loadStatus = SectorEditorLoadStatus.ERROR,
+                        creationModes = emptyList(),
+                        creationModesPending = false,
+                    )
+            }
         }
     }
 
-    private fun onRepositoryData(
+    private suspend fun onRepositoryData(
         newField: Field?,
         newSectors: List<FieldSector>,
     ) {
         val current = _uiState.value
         if (current.savedSectorId != null || current.loadStatus == SectorEditorLoadStatus.STALE) return
         val boundaryChanged = previousBoundary != newField?.boundary || existingSectors != newSectors
+        if (boundaryChanged) clippingJob?.cancel()
         field = newField
         existingSectors = newSectors
         previousBoundary = newField?.boundary
@@ -516,6 +629,8 @@ class SectorEditorViewModel(
                         fieldBoundary = null,
                         contextSectors = emptyList(),
                         allowedClassifications = emptyList(),
+                        creationModes = emptyList(),
+                        creationModesPending = false,
                         validating = false,
                         exclusion = null,
                         drag = null,
@@ -531,6 +646,8 @@ class SectorEditorViewModel(
                         fieldBoundary = null,
                         contextSectors = emptyList(),
                         allowedClassifications = emptyList(),
+                        creationModes = emptyList(),
+                        creationModesPending = false,
                         validating = false,
                         exclusion = null,
                         drag = null,
@@ -539,26 +656,60 @@ class SectorEditorViewModel(
             }
 
             else -> {
-                val initial = prepareEdit(current, newSectors) ?: return
-                val allowed = SectorClassification.allowedFor(newField.activities)
-                val ready =
-                    initial.copy(
-                        loadStatus = SectorEditorLoadStatus.READY,
-                        fieldBoundary = newField.boundary,
-                        contextSectors = newSectors.filterNot { it.id == sectorId },
-                        allowedClassifications = allowed,
-                        classification = initial.classification?.takeIf { it in allowed },
-                        drag = if (boundaryChanged) null else current.drag,
-                        dragProblem = if (boundaryChanged) null else current.dragProblem,
-                    )
-                if (boundaryChanged && current.drag != null) {
-                    dragSession = null
-                    validationJob?.cancel()
-                    validationVersion++
-                }
-                _uiState.value = ready
-                if (boundaryChanged) scheduleValidation(ready.vertices, ready.drawing)
+                publishReadyState(newField, newSectors, boundaryChanged)
             }
+        }
+    }
+
+    private suspend fun publishReadyState(
+        field: Field,
+        sectors: List<FieldSector>,
+        boundaryChanged: Boolean,
+    ) {
+        refreshCreationModes(field, sectors, boundaryChanged)
+        val latest = _uiState.value
+        val initial = prepareEdit(latest, sectors) ?: return
+        val allowed = SectorClassification.allowedFor(field.activities)
+        val showCreationModes = isNewDraft(initial)
+        val ready =
+            initial.copy(
+                loadStatus = SectorEditorLoadStatus.READY,
+                fieldBoundary = field.boundary,
+                contextSectors = sectors.filterNot { it.id == sectorId },
+                allowedClassifications = allowed,
+                classification = initial.classification?.takeIf { it in allowed },
+                drag = if (boundaryChanged) null else latest.drag,
+                dragProblem = if (boundaryChanged) null else latest.dragProblem,
+                creationModes = if (showCreationModes) creationChoices.modes else emptyList(),
+                creationModesPending = false,
+                automaticGeometryUnavailable = showCreationModes && creationChoices.unavailable,
+                clipStatus = if (boundaryChanged) SectorClipStatus.IDLE else initial.clipStatus,
+            )
+        if (boundaryChanged && latest.drag != null) {
+            dragSession = null
+            validationJob?.cancel()
+            validationVersion++
+        }
+        _uiState.value = ready
+        if (boundaryChanged) scheduleValidation(ready.vertices, ready.drawing)
+    }
+
+    private fun isNewDraft(state: SectorEditorUiState): Boolean = sectorId == null && !creationStarted && !state.isDirty
+
+    private suspend fun refreshCreationModes(
+        field: Field,
+        sectors: List<FieldSector>,
+        boundaryChanged: Boolean,
+    ) {
+        val current = _uiState.value
+        if (isNewDraft(current) && (boundaryChanged || current.creationModesPending)) {
+            _uiState.value =
+                current.copy(
+                    creationModesPending = true,
+                    creationModes = emptyList(),
+                    automaticGeometryUnavailable = false,
+                )
+            creationChoices = withContext(calculationDispatcher) { field.creationChoices(sectors) }
         }
     }
 
@@ -566,15 +717,31 @@ class SectorEditorViewModel(
         state: SectorEditorUiState,
         sectors: List<FieldSector>,
     ): SectorEditorUiState? {
-        val id = sectorId ?: return state
+        val id = sectorId
+        if (id == null) {
+            val polygons = if (editDraft == null) savedStateHandle.storedDraftPolygons() else null
+            return if (polygons == null) {
+                state
+            } else {
+                seedEdit(state, SectorEditDraft(null, polygons, savedStateHandle))
+            }
+        }
         val target = sectors.firstOrNull { it.id == id }
         val previous = editDraft
         val changed = previous != null && target != previous.original && !state.saving
         return when {
             target == null || changed -> staleEdit(state)
             previous != null -> state
-            else -> seedEdit(state, SectorEditDraft(target, savedStateHandle))
+            else -> seedStoredEdit(state, target)
         }
+    }
+
+    private fun seedStoredEdit(
+        state: SectorEditorUiState,
+        target: FieldSector,
+    ): SectorEditorUiState? {
+        val polygons = savedStateHandle.storedDraftPolygons() ?: target.geometry.polygons
+        return seedEdit(state, SectorEditDraft(target, polygons, savedStateHandle))
     }
 
     private fun staleEdit(state: SectorEditorUiState): SectorEditorUiState? {
@@ -593,27 +760,41 @@ class SectorEditorViewModel(
             .copy(
                 vertices = draft.vertices(draft.activeRing),
                 drawing = draft.isRestored && state.drawing,
-                classification = if (draft.isRestored) state.classification else draft.original.classification,
+                classification = if (draft.isRestored) state.classification else draft.original?.classification,
                 sectorName =
                     if (draft.isRestored) {
                         state.sectorName
                     } else {
-                        draft.original.name
+                        draft.original
+                            ?.name
                             ?.value
                             .orEmpty()
                     },
                 editRingIndex = draft.activeRing,
                 editRingCount = draft.ringCount,
+                automaticDraft = draft.original == null,
             ).let { it.copy(editChanged = draft.hasChanges(it)) }
     }
 
-    private fun applyDraft(state: SectorEditorUiState) {
-        updateDraft(state)
+    private fun applyDraft(
+        state: SectorEditorUiState,
+        clipStatus: SectorClipStatus = SectorClipStatus.IDLE,
+    ) {
+        updateDraft(state.copy(clipStatus = clipStatus))
         scheduleValidation(state.vertices, state.drawing)
     }
 
     private fun updateDraft(state: SectorEditorUiState) {
-        _uiState.value = state.copy(editChanged = editDraft?.hasChanges(state) == true)
+        if (sectorId == null) {
+            creationStarted = true
+            savedStateHandle[KEY_CREATION_STARTED] = true
+        }
+        _uiState.value =
+            state.copy(
+                editChanged = editDraft?.hasChanges(state) == true,
+                creationModes = emptyList(),
+                automaticGeometryUnavailable = false,
+            )
         persistDraft(state)
     }
 
@@ -731,13 +912,18 @@ class SectorEditorViewModel(
             }
     }
 
-    private fun pushUndo(state: SectorEditorUiState) {
-        undoStack.addLast(SectorDraftSnapshot(state.vertices, state.drawing))
+    private fun pushUndo(
+        state: SectorEditorUiState,
+        geometryBeforeClipping: GeometryBeforeClipping? = null,
+    ) {
+        val snapshot = SectorDraftSnapshot(state.vertices, state.drawing, state.editRingIndex, geometryBeforeClipping)
+        undoStack.addLast(snapshot)
         while (undoStack.size > MAX_UNDO_STEPS) undoStack.removeFirst()
     }
 
     private fun canEdit(state: SectorEditorUiState): Boolean =
-        state.loadStatus == SectorEditorLoadStatus.READY && state.drag == null && !state.saving
+        state.loadStatus == SectorEditorLoadStatus.READY && state.drag == null &&
+            !state.saving && !state.creationModesPending && state.clipStatus != SectorClipStatus.CALCULATING
 
     private data class DragSession(
         val original: List<GeoPoint>,
@@ -748,9 +934,16 @@ class SectorEditorViewModel(
     private data class SectorDraftSnapshot(
         val vertices: List<GeoPoint>,
         val drawing: Boolean,
+        val ringIndex: Int,
+        val geometryBeforeClipping: GeometryBeforeClipping?,
+    )
+
+    private data class GeometryBeforeClipping(
+        val polygons: List<SectorPolygon>?,
     )
 
     private companion object {
+        const val KEY_CREATION_STARTED = "sectorEditor.creationStarted"
         const val KEY_VERTICES = "sectorEditor.vertices"
         const val KEY_DRAWING = "sectorEditor.drawing"
         const val KEY_CLASSIFICATION = "sectorEditor.classification"

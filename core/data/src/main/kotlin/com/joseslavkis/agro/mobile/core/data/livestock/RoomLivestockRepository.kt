@@ -260,6 +260,7 @@ private suspend fun AgroDatabase.proposeWholeField(
                     geometry,
                     now,
                     now,
+                    wholeField = true,
                 )
             proposed.takeIf { validateFieldSectors(field, listOf(it)).isEmpty() }
         }
