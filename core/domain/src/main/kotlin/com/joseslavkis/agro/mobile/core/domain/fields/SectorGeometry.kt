@@ -202,7 +202,7 @@ private val factory = GeometryFactory()
 private const val MAX_LONGITUDE = 180.0
 private const val MAX_TAP_LATITUDE = 90.0
 
-private fun relate(
+internal fun relate(
     first: List<SectorPolygon>,
     second: List<SectorPolygon>,
 ): IntersectionMatrix {

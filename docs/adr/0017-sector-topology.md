@@ -7,6 +7,9 @@
   [ADR 0014](0014-field-boundary-editor.md), sin proyección métrica, redondeo ni grilla de ajuste. No se usan para
   calcular distancias, superficies o tolerancias de captura. Se agregan nodos existentes con incidencia decimal exacta
   solo a las copias de comparación, para que dos aristas oblicuas compartidas coincidan sin mover sus coordenadas.
+  Cuando la intersección cae entre dos números representables, también se admite la coordenada cuya celda de
+  representación contiene exactamente la intersección sobre el eje dominante. No se aplica una tolerancia espacial
+  ni se cambian coordenadas almacenadas; el resultado del recorte se vuelve a validar contra el perímetro y sus vecinos.
   Se usa `RelateOp`: la alternativa `RelateNG` de esta versión falla bajo ART. Se admite el alias `+180°` de
   `−180°`, pero no se amplía el soporte a cruces del antimeridiano.
 - **Medición:** GeographicLib evalúa cada anillo por separado. Se suman las áreas de los contornos y se restan las de
