@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.joseslavkis.agro.mobile.core.designsystem.AgroMapColors
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 import org.maplibre.android.MapLibre
 import org.maplibre.android.RenderingEngine
 import org.maplibre.android.WellKnownTileServer
@@ -110,6 +111,7 @@ internal fun FieldBoundaryMap(
     modifier: Modifier = Modifier,
     fieldContext: FieldMapContext? = null,
     sectorDraft: Boolean = false,
+    draftPolygons: List<SectorPolygon>? = null,
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -117,6 +119,7 @@ internal fun FieldBoundaryMap(
     val edgeAutoPan = remember(density) { BoundaryEdgeAutoPan(density = density) }
     val effectiveLayer = BoundaryMapLayers.effectiveLayer(baseLayer, online)
     val currentState = rememberUpdatedState(state)
+    val currentDraftPolygons = rememberUpdatedState(draftPolygons)
     val currentFieldContext = rememberUpdatedState(fieldContext)
     val currentEffectiveLayer = rememberUpdatedState(effectiveLayer)
     val currentOnMapReady = rememberUpdatedState(onMapReady)
@@ -312,7 +315,8 @@ internal fun FieldBoundaryMap(
                 style = loaded
                 configureDraftLayers(loaded, currentFieldContext.value, sectorDraft)
                 renderContextLayers(loaded, currentFieldContext.value)
-                renderAll(loaded, activeMap, density, currentState.value, sectorDraft)
+                renderDraftGeometry(loaded, currentState.value, sectorDraft, currentDraftPolygons.value)
+                renderEditingControls(loaded, activeMap, density, currentState.value)
             }
         }
     }
@@ -330,8 +334,8 @@ internal fun FieldBoundaryMap(
         renderContextLayers(activeStyle, fieldContext)
     }
 
-    LaunchedEffect(style, state.displayVertices, state.topology, state.invalidShape, sectorDraft) {
-        renderDraftGeometry(style ?: return@LaunchedEffect, currentState.value, sectorDraft)
+    LaunchedEffect(style, state.displayVertices, state.topology, state.invalidShape, sectorDraft, draftPolygons) {
+        renderDraftGeometry(style ?: return@LaunchedEffect, currentState.value, sectorDraft, draftPolygons)
     }
 
     LaunchedEffect(style, state.displayVertices, state.topology, state.selectedEdges) {
@@ -636,14 +640,12 @@ private fun addPointLayers(
     )
 }
 
-private fun renderAll(
+private fun renderEditingControls(
     style: Style,
     map: MapLibreMap,
     density: Float,
     state: BoundaryEditorUiState,
-    sectorDraft: Boolean,
 ) {
-    renderDraftGeometry(style, state, sectorDraft)
     renderSelectedEdges(style, state)
     renderHandles(style, map, density, state)
     renderSelectedVertex(style, state)
@@ -654,6 +656,7 @@ private fun renderDraftGeometry(
     style: Style,
     state: BoundaryEditorUiState,
     sectorDraft: Boolean,
+    draftPolygons: List<SectorPolygon>?,
 ) {
     val geometry =
         boundaryRenderGeometry(
@@ -664,7 +667,7 @@ private fun renderDraftGeometry(
         )
     val fill =
         geometry.fillRing?.let { ring ->
-            Polygon.fromLngLats(listOf(ring.map(GeoPoint::toMapLibrePoint)))
+            draftPolygons?.toMapLibreMultiPolygon() ?: Polygon.fromLngLats(listOf(ring.map(GeoPoint::toMapLibrePoint)))
         }
     style
         .getSourceAs<GeoJsonSource>(SOURCE_DRAFT_FILL)

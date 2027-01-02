@@ -344,13 +344,13 @@ class LivestockSummaryScreenTest {
         val withCallback = summaryHarness(emptyFieldState, onAddSector = { addedFields += it })
         assertTrue(withCallback.hasText("No hay sectores ganaderos definidos todavía"))
         assertTrue(withCallback.hasText("Podés delimitar sectores ganaderos desde Mis campos."))
-        assertTrue(withCallback.hasText("Dibujar sector"))
-        withCallback.click("Dibujar sector")
+        assertTrue(withCallback.hasText("Agregar sector"))
+        withCallback.click("Agregar sector")
         assertEquals(listOf(fieldA.id), addedFields)
 
         val withoutCallback = summaryHarness(emptyFieldState)
         assertTrue(withoutCallback.hasText("Podés delimitar sectores ganaderos desde Mis campos."))
-        assertFalse(withoutCallback.hasText("Dibujar sector"))
+        assertFalse(withoutCallback.hasText("Agregar sector"))
 
         val globalEmpty =
             stateFor(

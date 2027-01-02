@@ -241,7 +241,10 @@ la selección actual en un panel inferior que reutiliza el resumen contextual. N
 guardado; la edición del perímetro es una acción explícita separada y, sin conexión, conserva el fondo neutro con un
 aviso. Los avisos generales y la advertencia de medición orientativa siguen las mismas reglas que el detalle.
 
-`Dibujar sector` abre un editor dedicado con el perímetro y los sectores existentes como contexto de solo lectura. La
+`Agregar sector` abre el editor con el perímetro y los sectores existentes como contexto de solo lectura. Si existe
+una superficie calculable, el panel permite usar `Todo el campo` (sin sectores activos) o `Superficie restante`, o
+bien `Dibujar sector`. La opción automática carga un borrador editable con todos sus anillos, sin guardar cambios.
+Si no hay superficie disponible para cargar, se abre directamente el dibujo. La
 mira central agrega vértices a la polilínea abierta; tocar un vértice o lado permite arrastrarlo y `Eliminar vértice`
 aparece solo con un vértice seleccionado. La validación en segundo plano colorea el contorno de rojo mientras la
 geometría es inválida o está pendiente y de blanco cuando es válida, acompañada de un mensaje textual con el problema
@@ -305,7 +308,7 @@ reaparece al salir y volver a ingresar; `No volver a mostrar` persiste el descar
 descubrimiento a través de reinicios y releases, sin afectar otros campos. Guardar uno o más sectores vuelve el aviso
 inelegible automáticamente aunque la delimitación sea parcial; si luego se eliminan todos los sectores vuelve a ser
 elegible salvo que exista un descarte permanente previo. El aviso pertenece al contenido del campo, no al slot global,
-y la acción permanente `Dibujar sector` sigue disponible tras descartarlo.
+y la acción permanente `Agregar sector` sigue disponible tras descartarlo.
 
 Los editores de sectores reencuadran el perímetro del campo después de que el estilo del mapa termina de cargar,
 evitando abrir con un zoom fijo donde el perímetro quede fuera de pantalla. En la edición de frontera compartida,

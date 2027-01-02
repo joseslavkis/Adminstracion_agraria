@@ -73,7 +73,7 @@ internal fun selectedFeatures(
     )
 }
 
-private fun List<SectorPolygon>.toMapLibreMultiPolygon(): MultiPolygon =
+internal fun List<SectorPolygon>.toMapLibreMultiPolygon(): MultiPolygon =
     MultiPolygon.fromPolygons(
         map { polygon ->
             Polygon.fromLngLats(
