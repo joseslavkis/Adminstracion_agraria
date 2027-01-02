@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="whole_field_adjust_title">¿Ajustar también el sector al nuevo perímetro?</string>
+    <string name="whole_field_adjust_body">El sector ganadero de campo completo se ajustará al nuevo perímetro y conservará su historial y existencias. Si no lo ajustás, el perímetro no se guarda.</string>
+    <string name="whole_field_adjust_confirm">Ajustar sector</string>
+</resources>

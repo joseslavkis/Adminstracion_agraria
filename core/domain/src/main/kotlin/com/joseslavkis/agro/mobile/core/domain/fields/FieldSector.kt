@@ -12,6 +12,11 @@ data class FieldSector(
     val modifiedAt: Instant,
     /** Archived sectors are closed historical records excluded from active operations and geometry checks. */
     val archived: Boolean = false,
+    /**
+     * Explicit user intent to use the whole establishment as this livestock location. It is distinct from a
+     * manual sector that merely coincides with the perimeter.
+     */
+    val wholeField: Boolean = false,
 ) {
     init {
         require(!modifiedAt.isBefore(createdAt)) {
@@ -38,6 +43,7 @@ data class FieldSector(
 enum class SectorProblem {
     DUPLICATE_ID,
     WRONG_FIELD,
+    DUPLICATE_WHOLE_FIELD,
     INCOMPATIBLE_CLASSIFICATION,
     MISSING_PERIMETER,
     OUTSIDE_PERIMETER,
@@ -87,12 +93,14 @@ private fun sectorProblems(
     sectors: List<FieldSector>,
 ): List<SectorPartitionIssue.Invalid> {
     val counts = sectors.groupingBy { it.id }.eachCount()
+    val wholeFieldCount = sectors.count { it.wholeField }
     return sectors
         .mapNotNull { sector ->
             val problem =
                 when {
                     counts.getValue(sector.id) > 1 -> SectorProblem.DUPLICATE_ID
                     sector.fieldId != field.id -> SectorProblem.WRONG_FIELD
+                    sector.wholeField && wholeFieldCount > 1 -> SectorProblem.DUPLICATE_WHOLE_FIELD
                     !sector.classification.isAllowedFor(field.activities) -> SectorProblem.INCOMPATIBLE_CLASSIFICATION
                     field.boundary == null -> SectorProblem.MISSING_PERIMETER
                     !sector.geometry.isWithin(field.boundary) -> SectorProblem.OUTSIDE_PERIMETER

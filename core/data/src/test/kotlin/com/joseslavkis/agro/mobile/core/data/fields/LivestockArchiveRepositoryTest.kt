@@ -76,53 +76,53 @@ class LivestockArchiveRepositoryTest {
     }
 
     @Test
-    fun `fresh version six schema matches exported six json and keeps version five intact`() {
+    fun `fresh version seven schema matches exported seven json and keeps version six intact`() {
         val database = memory()
         val sqlite = database.openHelper.readableDatabase
-        assertEquals(6, userVersion(sqlite))
+        assertEquals(7, userVersion(sqlite))
+        val schemaSeven = exportedSchema(7).getJSONObject("database")
+        assertEquals(7, schemaSeven.getInt("version"))
         val schemaSix = exportedSchema(6).getJSONObject("database")
         assertEquals(6, schemaSix.getInt("version"))
-        val schemaFive = exportedSchema(5).getJSONObject("database")
-        assertEquals(5, schemaFive.getInt("version"))
-        val fiveSectors = entity(schemaFive, "field_sectors")
-        assertFalse(fiveSectors.getString("createSql").contains("archived"))
         val sixSectors = entity(schemaSix, "field_sectors")
+        assertFalse(sixSectors.getString("createSql").contains("wholeField"))
+        val sevenSectors = entity(schemaSeven, "field_sectors")
         val exportedColumns =
-            sixSectors.getJSONArray("fields").objects().associate { field ->
+            sevenSectors.getJSONArray("fields").objects().associate { field ->
                 field.getString("columnName") to (field.getString("affinity") to field.optBoolean("notNull", false))
             }
         val actualDefs = columnDefs(sqlite, "field_sectors")
         assertEquals(exportedColumns, actualDefs.mapValues { it.value.type to it.value.notNull })
-        val archived = actualDefs.getValue("archived")
-        assertEquals(ColumnDef("INTEGER", notNull = true, primaryKey = false, defaultValue = "0"), archived)
-        val exportedArchived =
-            sixSectors
+        val defaultZeroInt = ColumnDef("INTEGER", notNull = true, primaryKey = false, defaultValue = "0")
+        assertEquals(defaultZeroInt, actualDefs.getValue("archived"))
+        assertEquals(defaultZeroInt, actualDefs.getValue("wholeField"))
+        val exportedWholeField =
+            sevenSectors
                 .getJSONArray("fields")
                 .objects()
-                .single { it.getString("columnName") == "archived" }
-        assertEquals("INTEGER", exportedArchived.getString("affinity"))
-        assertTrue(exportedArchived.getBoolean("notNull"))
-        assertEquals("0", exportedArchived.getString("defaultValue"))
-        assertEquals(schemaSix.getString("identityHash"), identityHash(sqlite))
-        assertTrue(schemaFive.getString("identityHash") != schemaSix.getString("identityHash"))
+                .single { it.getString("columnName") == "wholeField" }
+        assertEquals("INTEGER", exportedWholeField.getString("affinity"))
+        assertTrue(exportedWholeField.getBoolean("notNull"))
+        assertEquals("0", exportedWholeField.getString("defaultValue"))
+        assertEquals(schemaSeven.getString("identityHash"), identityHash(sqlite))
+        assertTrue(schemaSix.getString("identityHash") != schemaSeven.getString("identityHash"))
     }
 
     @Test
-    fun `migrates every legacy version to six preserving fields and defaulting archived to active`() =
+    fun `migrates every legacy version to seven preserving fields and defaulting archived and wholeField to false`() =
         runBlocking {
-            for (version in 1..5) {
+            for (version in 1..6) {
                 val name = "archive-migration-v$version.db"
                 val file = legacyFile(name)
                 createLegacyDatabase(file, version, withLivestockEntry = false)
                 val database = migrated(name)
                 try {
                     val sqlite = database.openHelper.readableDatabase
-                    assertEquals(6, userVersion(sqlite), "version $version")
-                    assertEquals(
-                        ColumnDef("INTEGER", notNull = true, primaryKey = false, defaultValue = "0"),
-                        columnDefs(sqlite, "field_sectors").getValue("archived"),
-                        "version $version",
-                    )
+                    assertEquals(7, userVersion(sqlite), "version $version")
+                    val defaults = columnDefs(sqlite, "field_sectors")
+                    val defaultZeroInt = ColumnDef("INTEGER", notNull = true, primaryKey = false, defaultValue = "0")
+                    assertEquals(defaultZeroInt, defaults.getValue("archived"), "version $version")
+                    assertEquals(defaultZeroInt, defaults.getValue("wholeField"), "version $version")
                     assertEquals("Campo legado", assertNotNull(database.fieldDao().find("legacy")).name)
                     val sectors = database.fieldSectorDao().findForField("legacy")
                     if (version >= 4) {
@@ -130,9 +130,14 @@ class LivestockArchiveRepositoryTest {
                         assertEquals("sector-legacy", sector.id)
                         assertEquals("LIVESTOCK", sector.classification)
                         assertFalse(sector.archived)
+                        assertFalse(sector.wholeField)
                         assertEquals(
                             0L,
                             rawLong(sqlite, "SELECT archived FROM field_sectors WHERE id = 'sector-legacy'"),
+                        )
+                        assertEquals(
+                            0L,
+                            rawLong(sqlite, "SELECT wholeField FROM field_sectors WHERE id = 'sector-legacy'"),
                         )
                     } else {
                         assertTrue(sectors.isEmpty())
@@ -145,7 +150,7 @@ class LivestockArchiveRepositoryTest {
         }
 
     @Test
-    fun `migrates version five to six preserving sectors entries and live head sums`() =
+    fun `migrates version five to seven preserving sectors entries and live head sums`() =
         runBlocking {
             val name = "archive-migration-v5-full.db"
             val file = legacyFile(name)
@@ -153,7 +158,7 @@ class LivestockArchiveRepositoryTest {
             val database = migrated(name)
             try {
                 val sqlite = database.openHelper.readableDatabase
-                assertEquals(6, userVersion(sqlite))
+                assertEquals(7, userVersion(sqlite))
                 assertEquals(
                     columnDefs(sqlite, "field_sectors").mapValues { it.value.type to it.value.notNull },
                     columnDefs(memory().openHelper.readableDatabase, "field_sectors")
@@ -168,6 +173,7 @@ class LivestockArchiveRepositoryTest {
                 assertEquals(geometry(-58.28, -58.27), sector.geometry)
                 assertEquals(Instant.ofEpochSecond(1_700_000_000, 123), sector.createdAt)
                 assertFalse(sector.archived)
+                assertFalse(sector.wholeField)
                 assertTrue(repository.archivedSectors(fieldId("legacy")).first().isEmpty())
                 assertEquals(sector, repository.sector(fieldId("legacy"), sector.id).first())
                 val entry = database.livestockDao().entriesForOperation("op-legacy").single()
@@ -708,6 +714,7 @@ class LivestockArchiveRepositoryTest {
                 AgroDatabase.MIGRATION_3_4,
                 AgroDatabase.MIGRATION_4_5,
                 AgroDatabase.MIGRATION_5_6,
+                AgroDatabase.MIGRATION_6_7,
             ).build()
             .also(open::add)
 

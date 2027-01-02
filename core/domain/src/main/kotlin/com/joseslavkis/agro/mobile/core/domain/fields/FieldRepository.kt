@@ -154,3 +154,61 @@ interface FieldEditWithBoundary {
         boundary: FieldBoundary?,
     ): FieldSaveResult
 }
+
+/** Consented perimeter change for the single explicit whole-field livestock sector of a field. */
+data class WholeFieldPerimeterAdjustment(
+    val sectorId: SectorId,
+    val expectedBoundary: FieldBoundary,
+    val boundary: FieldBoundary,
+    val geometry: SectorGeometry,
+)
+
+/**
+ * Returns the active explicit whole-field livestock sector eligible to follow [proposed]'s perimeter, or null.
+ *
+ * The user must have explicitly chosen the sector for the whole field, it must be the only active whole-field
+ * sector, classified `LIVESTOCK` and geometrically equal to [current]'s perimeter, and replacing only its geometry
+ * must leave the complete active sector set valid against [proposed]. A manual sector that merely coincides with
+ * the perimeter, an archived sector, a reclassified sector or any other remaining conflict never qualifies.
+ */
+@Suppress("ReturnCount") // Each precondition rejects the offer immediately.
+fun wholeFieldPerimeterAdjustment(
+    current: Field,
+    proposed: Field,
+    sectors: List<FieldSector>,
+): WholeFieldPerimeterAdjustment? {
+    val oldBoundary = current.boundary ?: return null
+    val newBoundary = proposed.boundary ?: return null
+    if (oldBoundary == newBoundary) return null
+    val active = sectors.filterNot { it.archived }
+    val wholeField = active.singleOrNull { it.wholeField } ?: return null
+    if (wholeField.classification != SectorClassification.LIVESTOCK) return null
+    if (!oldBoundary.matchesGeometry(wholeField.geometry)) return null
+    val geometry = SectorGeometry.create(listOf(SectorPolygon(newBoundary.vertices))) ?: return null
+    val adjusted = active.map { if (it.id == wholeField.id) wholeField.copy(geometry = geometry) else it }
+    if (validateFieldSectors(proposed, adjusted).isNotEmpty()) return null
+    if (validateFieldSectors(proposed, active).isEmpty()) return null
+    return WholeFieldPerimeterAdjustment(wholeField.id, oldBoundary, newBoundary, geometry)
+}
+
+/**
+ * Optional capability for atomically moving a field perimeter with the single explicit whole-field livestock
+ * sector that coincides with the previous perimeter.
+ *
+ * Implementations must reject a stale consent premise with [FieldSaveRejection.CONFLICT] and an incompatible
+ * sector set with [FieldSaveRejection.INCOMPATIBLE_SECTORS], writing nothing in both cases. Retrying an already
+ * committed request returns the stored field unchanged. The adjusted sector preserves its identity, name,
+ * classification, whole-field flag and creation time, and its livestock history and stock are untouched.
+ */
+interface FieldWholeFieldPerimeterRepository {
+    suspend fun setBoundaryWithWholeField(
+        id: FieldId,
+        adjustment: WholeFieldPerimeterAdjustment,
+    ): FieldSaveResult
+
+    suspend fun editWithBoundaryAndWholeField(
+        id: FieldId,
+        values: FieldValues,
+        adjustment: WholeFieldPerimeterAdjustment,
+    ): FieldSaveResult
+}

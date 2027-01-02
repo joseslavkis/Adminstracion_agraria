@@ -32,7 +32,7 @@ class AgroDatabaseTest {
     }
 
     @Test
-    fun createsVersionSixSchemaWithoutChangingFieldColumns() {
+    fun createsVersionSevenSchemaWithoutChangingFieldColumns() {
         val database = databases.memory()
         val sqlite = database.openHelper.readableDatabase
         val columns = mutableMapOf<String, ColumnInfo>()
@@ -71,7 +71,7 @@ class AgroDatabaseTest {
                 check(cursor.moveToFirst())
                 cursor.getInt(0)
             }
-        assertEquals(6, version)
+        assertEquals(7, version)
         val tables = mutableListOf<String>()
         sqlite.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { cursor ->
             while (cursor.moveToNext()) {
@@ -133,6 +133,7 @@ class AgroDatabaseTest {
         }
 
     @Test
+    @Suppress("LongMethod")
     fun createsSectorTableWithRestrictFieldForeignKeyAndFieldIndex() {
         val database = databases.memory()
         val sqlite = database.openHelper.readableDatabase
@@ -155,6 +156,9 @@ class AgroDatabaseTest {
             var archivedType: String? = null
             var archivedNotNull = false
             var archivedDefault: String? = null
+            var wholeFieldType: String? = null
+            var wholeFieldNotNull = false
+            var wholeFieldDefault: String? = null
             while (cursor.moveToNext()) {
                 val name = cursor.getString(cursor.getColumnIndexOrThrow("name"))
                 names.add(name)
@@ -162,6 +166,11 @@ class AgroDatabaseTest {
                     archivedType = cursor.getString(cursor.getColumnIndexOrThrow("type"))
                     archivedNotNull = cursor.getInt(cursor.getColumnIndexOrThrow("notnull")) != 0
                     archivedDefault = cursor.getString(cursor.getColumnIndexOrThrow("dflt_value"))
+                }
+                if (name == "wholeField") {
+                    wholeFieldType = cursor.getString(cursor.getColumnIndexOrThrow("type"))
+                    wholeFieldNotNull = cursor.getInt(cursor.getColumnIndexOrThrow("notnull")) != 0
+                    wholeFieldDefault = cursor.getString(cursor.getColumnIndexOrThrow("dflt_value"))
                 }
             }
             assertEquals(
@@ -176,12 +185,16 @@ class AgroDatabaseTest {
                     "modifiedAtSeconds",
                     "modifiedAtNanos",
                     "archived",
+                    "wholeField",
                 ),
                 names,
             )
             assertEquals("INTEGER", archivedType)
             assertTrue(archivedNotNull)
             assertEquals("0", archivedDefault)
+            assertEquals("INTEGER", wholeFieldType)
+            assertTrue(wholeFieldNotNull)
+            assertEquals("0", wholeFieldDefault)
         }
     }
 

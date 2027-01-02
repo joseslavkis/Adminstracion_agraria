@@ -92,6 +92,8 @@ class RoomWholeFieldLivestockTest {
             val stored = sectors.sectors(location.fieldId).first().single()
             assertEquals(winner.sectorId, stored.id)
             assertEquals(location.name, stored.name)
+            assertTrue(stored.wholeField)
+            assertFalse(stored.archived)
             val ring = stored.geometry.polygons.single()
             assertEquals(boundary.vertices, ring.shell)
             val history = livestock.history().first()

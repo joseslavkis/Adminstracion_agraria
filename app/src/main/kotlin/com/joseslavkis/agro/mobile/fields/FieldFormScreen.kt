@@ -299,7 +299,12 @@ fun FieldFormScreen(
             onDismiss = { showDiscardDialog = false },
         )
     }
-    if (state.blockedSectors.isNotEmpty()) {
+    if (state.wholeFieldAdjustment != null) {
+        WholeFieldAdjustmentDialog(
+            onConfirm = viewModel::confirmWholeFieldAdjustment,
+            onDismiss = viewModel::cancelWholeFieldAdjustment,
+        )
+    } else if (state.blockedSectors.isNotEmpty()) {
         SectorConflictDialog(
             title = stringResource(R.string.field_sector_conflict_title),
             body = stringResource(R.string.field_sector_conflict_body),

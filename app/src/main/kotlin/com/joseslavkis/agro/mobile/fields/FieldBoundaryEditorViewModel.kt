@@ -10,9 +10,12 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldWholeFieldPerimeterRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.WholeFieldPerimeterAdjustment
+import com.joseslavkis.agro.mobile.core.domain.fields.wholeFieldPerimeterAdjustment
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -72,6 +75,7 @@ data class BoundaryEditorUiState(
     val saving: Boolean = false,
     val saveFailed: Boolean = false,
     val blockedSectors: List<FieldSector> = emptyList(),
+    val wholeFieldAdjustment: WholeFieldPerimeterAdjustment? = null,
     val saved: Boolean = false,
     val notice: BoundaryNotice? = null,
     val importPreview: BoundaryImportPreview? = null,
@@ -212,6 +216,7 @@ class FieldBoundaryEditorViewModel(
                 isDirty = previous.vertices != currentOriginalVertices,
                 saveFailed = false,
                 saved = false,
+                wholeFieldAdjustment = null,
                 notice = null,
                 importPreview = null,
                 importError = null,
@@ -431,7 +436,7 @@ class FieldBoundaryEditorViewModel(
         val current = _uiState.value
         if (id == null || current.loadStatus != BoundaryEditorLoadStatus.READY || !current.canConfirm) return
         val boundary = current.boundary ?: return
-        updateState(current.copy(saving = true, saveFailed = false, saved = false, blockedSectors = emptyList()))
+        updateState(current.savingState())
         viewModelScope.launch {
             val result = persistBoundaryResult { repository.setBoundary(id, boundary) }
             val latest = _uiState.value
@@ -451,7 +456,7 @@ class FieldBoundaryEditorViewModel(
 
                 result is FieldSaveResult.Rejected && result.reason == FieldSaveRejection.INCOMPATIBLE_SECTORS -> {
                     val blocked = blockedSectorsFor(boundary)
-                    updateState(latest.copy(saving = false, saveFailed = blocked.isEmpty(), blockedSectors = blocked))
+                    updateState(latest.failedState(blocked, wholeFieldAdjustmentFor(boundary)))
                 }
 
                 else -> {
@@ -463,9 +468,71 @@ class FieldBoundaryEditorViewModel(
 
     fun dismissBlockedSectors() {
         if (_uiState.value.blockedSectors.isNotEmpty()) {
-            updateState(_uiState.value.copy(blockedSectors = emptyList()))
+            updateState(_uiState.value.copy(blockedSectors = emptyList(), wholeFieldAdjustment = null))
         }
     }
+
+    fun cancelWholeFieldAdjustment() {
+        val current = _uiState.value
+        if (current.saving || current.wholeFieldAdjustment == null) return
+        updateState(current.copy(wholeFieldAdjustment = null))
+    }
+
+    fun confirmWholeFieldAdjustment() {
+        val current = _uiState.value
+        val adjustment = current.wholeFieldAdjustment
+        if (current.saving || adjustment == null) return
+        val capability = repository as? FieldWholeFieldPerimeterRepository
+        val id = fieldId
+        if (capability == null || id == null) return
+        updateState(current.savingState())
+        viewModelScope.launch {
+            val result = persistBoundaryResult { capability.setBoundaryWithWholeField(id, adjustment) }
+            val latest = _uiState.value
+            when {
+                result is FieldSaveResult.Saved -> {
+                    currentOriginalVertices = adjustment.boundary.vertices
+                    updateState(
+                        latest.copy(
+                            saving = false,
+                            saved = true,
+                            isDirty = false,
+                            hasStoredBoundary = true,
+                            blockedSectors = emptyList(),
+                        ),
+                    )
+                }
+
+                result is FieldSaveResult.Rejected && result.reason == FieldSaveRejection.INCOMPATIBLE_SECTORS -> {
+                    updateState(latest.failedState(blockedSectorsFor(adjustment.boundary)))
+                }
+
+                else -> {
+                    updateState(latest.failedState())
+                }
+            }
+        }
+    }
+
+    private fun BoundaryEditorUiState.savingState(): BoundaryEditorUiState =
+        copy(
+            saving = true,
+            saveFailed = false,
+            saved = false,
+            blockedSectors = emptyList(),
+            wholeFieldAdjustment = null,
+        )
+
+    private fun BoundaryEditorUiState.failedState(
+        blocked: List<FieldSector> = emptyList(),
+        adjustment: WholeFieldPerimeterAdjustment? = null,
+    ): BoundaryEditorUiState =
+        copy(
+            saving = false,
+            saveFailed = blocked.isEmpty(),
+            blockedSectors = blocked,
+            wholeFieldAdjustment = adjustment,
+        )
 
     private suspend fun blockedSectorsFor(proposed: FieldBoundary?): List<FieldSector> {
         val repository = sectorRepository
@@ -482,6 +549,25 @@ class FieldBoundaryEditorViewModel(
         return if (proposed == null) sectors else sectors.filter { !it.geometry.isWithin(proposed) }
     }
 
+    private suspend fun wholeFieldAdjustmentFor(proposed: FieldBoundary): WholeFieldPerimeterAdjustment? {
+        val id = fieldId
+        val sectorStore = sectorRepository
+        if (id == null || sectorStore == null || repository !is FieldWholeFieldPerimeterRepository) return null
+        return try {
+            val sectors = sectorStore.sectors(id).first()
+            val current = repository.field(id).first()
+            if (current == null) {
+                null
+            } else {
+                wholeFieldPerimeterAdjustment(current, current.copy(boundary = proposed), sectors)
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun clearExisting() {
         val id = fieldId ?: return
         val current = _uiState.value
@@ -489,7 +575,7 @@ class FieldBoundaryEditorViewModel(
             current.loadStatus == BoundaryEditorLoadStatus.READY && !current.saving && current.drag == null &&
                 current.hasStoredBoundary
         if (!allowed) return
-        updateState(current.copy(saving = true, saveFailed = false, saved = false, blockedSectors = emptyList()))
+        updateState(current.savingState())
         viewModelScope.launch {
             val result = persistBoundaryResult { repository.clearBoundary(id) }
             val latest = _uiState.value
@@ -660,6 +746,7 @@ class FieldBoundaryEditorViewModel(
                 isDirty = vertices != currentOriginalVertices,
                 fitRevision = if (vertices.isNotEmpty()) 1 else 0,
                 hasStoredBoundary = field.boundary != null,
+                wholeFieldAdjustment = null,
                 notice = null,
                 importPreview = null,
                 importError = null,
@@ -698,6 +785,7 @@ class FieldBoundaryEditorViewModel(
                 fitRevision = current.fitRevision + change.fitIncrement,
                 saveFailed = false,
                 blockedSectors = emptyList(),
+                wholeFieldAdjustment = null,
                 saved = false,
                 notice = null,
                 importPreview = null,

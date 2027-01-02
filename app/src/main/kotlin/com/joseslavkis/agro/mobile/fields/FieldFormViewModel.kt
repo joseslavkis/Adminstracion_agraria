@@ -14,9 +14,12 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldWholeFieldPerimeterRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
 import com.joseslavkis.agro.mobile.core.domain.fields.SectorRepository
+import com.joseslavkis.agro.mobile.core.domain.fields.WholeFieldPerimeterAdjustment
+import com.joseslavkis.agro.mobile.core.domain.fields.wholeFieldPerimeterAdjustment
 import com.joseslavkis.agro.mobile.displayText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +48,7 @@ data class FieldFormUiState(
     val boundary: FieldBoundary? = null,
     val baseBoundary: FieldBoundary? = null,
     val blockedSectors: List<FieldSector> = emptyList(),
+    val wholeFieldAdjustment: WholeFieldPerimeterAdjustment? = null,
 ) {
     val canEdit: Boolean
         get() =
@@ -163,7 +167,13 @@ class FieldFormViewModel(
             if (boundary != null && current.area.isBlank()) boundary.area.displayText() else current.area
         val saveStatus =
             if (current.saveStatus == FieldSaveStatus.FAILED) FieldSaveStatus.IDLE else current.saveStatus
-        val next = current.copy(area = prefilledArea, boundary = boundary, saveStatus = saveStatus)
+        val next =
+            current.copy(
+                area = prefilledArea,
+                boundary = boundary,
+                saveStatus = saveStatus,
+                wholeFieldAdjustment = null,
+            )
         setState(if (validationAttempted) validate(next).first else next)
     }
 
@@ -183,21 +193,55 @@ class FieldFormViewModel(
             setState(validated.copy(saveStatus = FieldSaveStatus.IDLE))
             return
         }
-        setState(validated.copy(saveStatus = FieldSaveStatus.SAVING))
+        setState(validated.copy(saveStatus = FieldSaveStatus.SAVING, wholeFieldAdjustment = null))
         val targetId = editFieldId
         val boundary = validated.boundary
         val createOperation = if (targetId == null) resolveCreateOperation(values, boundary) else null
         viewModelScope.launch {
             val outcome = persistField(targetId, values, boundary, validated.baseBoundary, createOperation)
             val blocked = blockedSectorsFor(outcome, targetId, values, boundary, validated.baseBoundary)
+            val adjustment = wholeFieldAdjustmentFor(outcome.reason, targetId, values, boundary, validated.baseBoundary)
             finishSave(outcome.status, targetId, values, boundary, blocked)
+            if (adjustment != null) setState(_uiState.value.copy(wholeFieldAdjustment = adjustment))
         }
     }
 
     fun dismissBlockedSectors() {
         val current = _uiState.value
-        if (current.blockedSectors.isEmpty()) return
-        _uiState.value = current.copy(blockedSectors = emptyList(), saveStatus = FieldSaveStatus.IDLE)
+        if (current.blockedSectors.isEmpty() && current.wholeFieldAdjustment == null) return
+        _uiState.value =
+            current.copy(
+                blockedSectors = emptyList(),
+                wholeFieldAdjustment = null,
+                saveStatus = FieldSaveStatus.IDLE,
+            )
+    }
+
+    fun cancelWholeFieldAdjustment() {
+        val current = _uiState.value
+        if (current.wholeFieldAdjustment != null) _uiState.value = current.copy(wholeFieldAdjustment = null)
+    }
+
+    fun confirmWholeFieldAdjustment() {
+        val current = _uiState.value
+        val adjustment = current.wholeFieldAdjustment
+        if (!current.canEdit || adjustment == null) return
+        val targetId = editFieldId
+        val values = current.parsedValues
+        val capability = fieldRepository as? FieldWholeFieldPerimeterRepository
+        if (targetId == null || values == null || capability == null) return
+        setState(
+            current.copy(
+                saveStatus = FieldSaveStatus.SAVING,
+                wholeFieldAdjustment = null,
+                blockedSectors = emptyList(),
+            ),
+        )
+        viewModelScope.launch {
+            val outcome = persistWholeFieldAdjustment(capability, targetId, values, adjustment)
+            val blocked = blockedSectorsFor(outcome, targetId, values, adjustment.boundary, current.baseBoundary)
+            finishSave(outcome.status, targetId, values, adjustment.boundary, blocked)
+        }
     }
 
     private suspend fun blockedSectorsFor(
@@ -224,6 +268,55 @@ class FieldFormViewModel(
             emptyList()
         }
     }
+
+    @Suppress("ReturnCount", "ComplexCondition")
+    private suspend fun wholeFieldAdjustmentFor(
+        reason: FieldSaveRejection?,
+        targetId: FieldId?,
+        values: FieldValues,
+        boundary: FieldBoundary?,
+        baseBoundary: FieldBoundary?,
+    ): WholeFieldPerimeterAdjustment? {
+        val repository = sectorRepository
+        val id = targetId
+        val selected = boundary
+        if (reason != FieldSaveRejection.INCOMPATIBLE_SECTORS || id == null || selected == null || repository == null ||
+            selected == baseBoundary || fieldRepository !is FieldWholeFieldPerimeterRepository
+        ) {
+            return null
+        }
+        return try {
+            val current = fieldRepository.field(id).first()
+            val sectors = repository.sectors(id).first()
+            if (current == null) {
+                null
+            } else {
+                val proposed = current.edited(values, current.modifiedAt).withBoundary(selected, current.modifiedAt)
+                wholeFieldPerimeterAdjustment(current, proposed, sectors)
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private suspend fun persistWholeFieldAdjustment(
+        capability: FieldWholeFieldPerimeterRepository,
+        targetId: FieldId,
+        values: FieldValues,
+        adjustment: WholeFieldPerimeterAdjustment,
+    ): SaveOutcome =
+        try {
+            when (val result = capability.editWithBoundaryAndWholeField(targetId, values, adjustment)) {
+                is FieldSaveResult.Saved -> SaveOutcome(FieldSaveStatus.SAVED, null)
+                is FieldSaveResult.Rejected -> SaveOutcome(FieldSaveStatus.FAILED, result.reason)
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            SaveOutcome(FieldSaveStatus.FAILED, null)
+        }
 
     private fun resolveCreateOperation(
         values: FieldValues,
@@ -302,12 +395,13 @@ class FieldFormViewModel(
         val current = _uiState.value
         if (!current.canEdit) return
         val transformed = transform(current)
-        val next =
+        val status =
             if (transformed.saveStatus == FieldSaveStatus.FAILED) {
-                transformed.copy(saveStatus = FieldSaveStatus.IDLE, blockedSectors = emptyList())
+                FieldSaveStatus.IDLE
             } else {
-                transformed.copy(blockedSectors = emptyList())
+                transformed.saveStatus
             }
+        val next = transformed.copy(saveStatus = status, blockedSectors = emptyList(), wholeFieldAdjustment = null)
         setState(if (validationAttempted) validate(next).first else next)
     }
 
