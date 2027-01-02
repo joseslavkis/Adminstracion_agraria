@@ -41,6 +41,7 @@ internal data class FieldSectorEntity(
     val modifiedAtSeconds: Long,
     val modifiedAtNanos: Int,
     @ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+    @ColumnInfo(defaultValue = "0") val wholeField: Boolean = false,
 )
 
 @Dao
@@ -93,6 +94,7 @@ internal fun FieldSectorEntity.toSector(): FieldSector =
         createdAt = storedInstant(createdAtSeconds, createdAtNanos),
         modifiedAt = storedInstant(modifiedAtSeconds, modifiedAtNanos),
         archived = archived,
+        wholeField = wholeField,
     )
 
 internal fun FieldSector.toEntity(): FieldSectorEntity =
@@ -107,4 +109,5 @@ internal fun FieldSector.toEntity(): FieldSectorEntity =
         modifiedAtSeconds = modifiedAt.epochSecond,
         modifiedAtNanos = modifiedAt.nano,
         archived = archived,
+        wholeField = wholeField,
     )

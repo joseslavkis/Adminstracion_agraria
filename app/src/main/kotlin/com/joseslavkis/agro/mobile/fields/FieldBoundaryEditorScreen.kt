@@ -158,7 +158,12 @@ fun FieldBoundaryEditorScreen(
             onDismiss = { showDiscardDialog = false },
         )
     }
-    if (state.blockedSectors.isNotEmpty()) {
+    if (state.wholeFieldAdjustment != null) {
+        WholeFieldAdjustmentDialog(
+            onConfirm = viewModel::confirmWholeFieldAdjustment,
+            onDismiss = viewModel::cancelWholeFieldAdjustment,
+        )
+    } else if (state.blockedSectors.isNotEmpty()) {
         SectorConflictDialog(
             title = stringResource(R.string.boundary_sector_conflict_title),
             body = stringResource(R.string.boundary_sector_conflict_body),
@@ -960,7 +965,7 @@ internal fun BoundaryMapOverlay(
         verticalArrangement = Arrangement.spacedBy(AgroSpacing.xxs),
     ) {
         state.notice?.let { notice -> MapStatusNotice(text = boundaryNoticeText(notice)) }
-        if (state.blockedSectors.isNotEmpty()) {
+        if (state.blockedSectors.isNotEmpty() && state.wholeFieldAdjustment == null) {
             MapStatusNotice(text = stringResource(R.string.boundary_sector_conflict_notice), error = true)
         } else if (state.saveFailed) {
             MapStatusNotice(text = stringResource(R.string.boundary_save_error), error = true)

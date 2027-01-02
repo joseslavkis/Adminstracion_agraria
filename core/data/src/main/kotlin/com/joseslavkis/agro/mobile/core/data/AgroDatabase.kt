@@ -19,6 +19,7 @@ private const val RAINFALL_SCHEMA_VERSION = 3
 private const val SECTOR_SCHEMA_VERSION = 4
 private const val LIVESTOCK_SCHEMA_VERSION = 5
 private const val ARCHIVED_SECTOR_SCHEMA_VERSION = 6
+private const val WHOLE_FIELD_SECTOR_SCHEMA_VERSION = 7
 
 @Database(
     entities = [
@@ -29,7 +30,7 @@ private const val ARCHIVED_SECTOR_SCHEMA_VERSION = 6
         LivestockOperationEntity::class,
         LivestockEntryEntity::class,
     ],
-    version = ARCHIVED_SECTOR_SCHEMA_VERSION,
+    version = WHOLE_FIELD_SECTOR_SCHEMA_VERSION,
     exportSchema = true,
 )
 abstract class AgroDatabase : RoomDatabase() {
@@ -151,6 +152,15 @@ abstract class AgroDatabase : RoomDatabase() {
                 override fun migrate(db: SupportSQLiteDatabase) {
                     db.execSQL(
                         "ALTER TABLE `field_sectors` ADD COLUMN `archived` INTEGER NOT NULL DEFAULT 0",
+                    )
+                }
+            }
+
+        val MIGRATION_6_7 =
+            object : Migration(ARCHIVED_SECTOR_SCHEMA_VERSION, WHOLE_FIELD_SECTOR_SCHEMA_VERSION) {
+                override fun migrate(db: SupportSQLiteDatabase) {
+                    db.execSQL(
+                        "ALTER TABLE `field_sectors` ADD COLUMN `wholeField` INTEGER NOT NULL DEFAULT 0",
                     )
                 }
             }

@@ -69,6 +69,20 @@ internal fun BoundaryConfirmationDialog(
 }
 
 @Composable
+internal fun WholeFieldAdjustmentDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.whole_field_adjust_title)) },
+        text = { Text(stringResource(R.string.whole_field_adjust_body)) },
+        confirmButton = { AgroTextButton(stringResource(R.string.whole_field_adjust_confirm), onConfirm) },
+        dismissButton = { AgroTextButton(stringResource(R.string.boundary_cancel), onDismiss) },
+    )
+}
+
+@Composable
 internal fun CoordinateDialog(
     title: String,
     confirmLabel: String,

@@ -11,14 +11,21 @@ import com.joseslavkis.agro.mobile.core.domain.fields.FieldName
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveRejection
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldSector
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldValues
+import com.joseslavkis.agro.mobile.core.domain.fields.FieldWholeFieldPerimeterRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.Hectares
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorId
+import com.joseslavkis.agro.mobile.core.domain.fields.WholeFieldPerimeterAdjustment
 import com.joseslavkis.agro.mobile.core.domain.fields.clearFieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.createField
 import com.joseslavkis.agro.mobile.core.domain.fields.editField
 import com.joseslavkis.agro.mobile.core.domain.fields.editFieldWithBoundary
+import com.joseslavkis.agro.mobile.core.domain.fields.matchesGeometry
 import com.joseslavkis.agro.mobile.core.domain.fields.setFieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.validateFieldSectors
+import com.joseslavkis.agro.mobile.core.domain.fields.wholeFieldPerimeterAdjustment
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -33,7 +40,8 @@ class RoomFieldRepository(
     private val database: AgroDatabase,
     private val clock: Clock = Clock.systemUTC(),
 ) : FieldRepository,
-    FieldEditWithBoundary {
+    FieldEditWithBoundary,
+    FieldWholeFieldPerimeterRepository {
     private val dao = database.fieldDao()
     private val sectorDao = database.fieldSectorDao()
 
@@ -111,6 +119,102 @@ class RoomFieldRepository(
             val result = clearFieldBoundary(existing, id, clock.instant())
             if (result is FieldSaveResult.Saved) saveChanged(existing, result) else result
         }
+
+    override suspend fun setBoundaryWithWholeField(
+        id: FieldId,
+        adjustment: WholeFieldPerimeterAdjustment,
+    ): FieldSaveResult = adjustBoundaryWithWholeField(id, null, adjustment)
+
+    override suspend fun editWithBoundaryAndWholeField(
+        id: FieldId,
+        values: FieldValues,
+        adjustment: WholeFieldPerimeterAdjustment,
+    ): FieldSaveResult = adjustBoundaryWithWholeField(id, values, adjustment)
+
+    @Suppress("LongMethod", "NestedBlockDepth", "CyclomaticComplexMethod")
+    private suspend fun adjustBoundaryWithWholeField(
+        id: FieldId,
+        values: FieldValues?,
+        adjustment: WholeFieldPerimeterAdjustment,
+    ): FieldSaveResult =
+        database.withTransaction {
+            val existing =
+                dao.find(id.value)?.toField()
+                    ?: return@withTransaction FieldSaveResult.Rejected(FieldSaveRejection.NOT_FOUND)
+            val active =
+                sectorDao
+                    .findForField(id.value)
+                    .map(FieldSectorEntity::toSector)
+                    .filterNot { it.archived }
+            val storedWholeField = active.singleOrNull { it.wholeField }
+            val committed =
+                existing.boundary == adjustment.boundary &&
+                    (values == null || existing.hasValues(values)) &&
+                    storedWholeField?.matchesPremise(adjustment.sectorId, adjustment.boundary) == true &&
+                    validateFieldSectors(existing, active).isEmpty()
+            if (committed) return@withTransaction FieldSaveResult.Saved(existing)
+            if (existing.boundary != adjustment.expectedBoundary) {
+                return@withTransaction FieldSaveResult.Rejected(FieldSaveRejection.CONFLICT)
+            }
+            val now = clock.instant()
+            val targetField =
+                when (val result = fieldResult(existing, id, values, adjustment.boundary, now)) {
+                    is FieldSaveResult.Saved -> {
+                        result.field
+                    }
+
+                    is FieldSaveResult.Rejected -> {
+                        return@withTransaction result
+                    }
+                }
+            val verified = wholeFieldPerimeterAdjustment(existing, targetField, active)
+            if (verified == null || verified.sectorId != adjustment.sectorId) {
+                val premiseHolds =
+                    storedWholeField?.matchesPremise(adjustment.sectorId, adjustment.expectedBoundary) == true
+                val reason =
+                    if (premiseHolds && validateFieldSectors(targetField, active).isNotEmpty()) {
+                        FieldSaveRejection.INCOMPATIBLE_SECTORS
+                    } else {
+                        FieldSaveRejection.CONFLICT
+                    }
+                return@withTransaction FieldSaveResult.Rejected(reason)
+            }
+            val stored = active.single { it.id == verified.sectorId }
+            val adjusted = stored.edited(stored.classification, stored.name, verified.geometry, now)
+            val proposedActive = active.map { if (it.id == adjusted.id) adjusted else it }
+            if (validateFieldSectors(targetField, proposedActive).isNotEmpty()) {
+                return@withTransaction FieldSaveResult.Rejected(FieldSaveRejection.INCOMPATIBLE_SECTORS)
+            }
+            check(dao.update(targetField.toEntity()) == 1) { "Stored field disappeared during a transaction" }
+            check(sectorDao.update(adjusted.toEntity()) == 1) {
+                "Stored whole-field sector disappeared during a transaction"
+            }
+            FieldSaveResult.Saved(targetField)
+        }
+
+    private fun fieldResult(
+        existing: Field,
+        id: FieldId,
+        values: FieldValues?,
+        boundary: FieldBoundary,
+        at: Instant,
+    ): FieldSaveResult =
+        if (values == null) {
+            setFieldBoundary(existing, id, boundary, at)
+        } else {
+            editFieldWithBoundary(existing, id, values, boundary, at)
+        }
+
+    private fun Field.hasValues(values: FieldValues): Boolean =
+        name == values.name && area == values.area && activities == values.activities
+
+    private fun FieldSector.matchesPremise(
+        sectorId: SectorId,
+        boundary: FieldBoundary,
+    ): Boolean =
+        id == sectorId &&
+            classification == SectorClassification.LIVESTOCK &&
+            boundary.matchesGeometry(geometry)
 
     private suspend fun saveChanged(
         existing: Field?,

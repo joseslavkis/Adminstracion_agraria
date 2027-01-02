@@ -44,9 +44,9 @@ class LivestockMigrationTest {
     }
 
     @Test
-    fun migratesVersionsOneThroughFivePreservingRowsAndLivestockBehavior() =
+    fun migratesVersionsOneThroughSixPreservingRowsAndLivestockBehavior() =
         runBlocking {
-            for (version in 1..5) {
+            for (version in 1..6) {
                 verifyMigration(version)
             }
         }
@@ -58,7 +58,7 @@ class LivestockMigrationTest {
         createLegacyDatabase(file, version)
         val database = openMigrated(name)
         try {
-            assertVersionSix(database)
+            assertVersionSeven(database)
             assertForeignKeyCheckClean(database)
             assertLegacyRowsPreserved(database, version)
             ensureLegacySector(database, version)
@@ -169,6 +169,7 @@ class LivestockMigrationTest {
                 AgroDatabase.MIGRATION_3_4,
                 AgroDatabase.MIGRATION_4_5,
                 AgroDatabase.MIGRATION_5_6,
+                AgroDatabase.MIGRATION_6_7,
             ).build()
 
     private suspend fun assertLegacyRowsPreserved(
@@ -284,7 +285,7 @@ class LivestockMigrationTest {
     private suspend fun assertFreshDatabaseMatches(expected: LivestockSnapshot) {
         val fresh = Room.inMemoryDatabaseBuilder(context, AgroDatabase::class.java).build()
         try {
-            assertVersionSix(fresh)
+            assertVersionSeven(fresh)
             fresh.fieldDao().insert(legacyField())
             fresh.fieldSectorDao().insert(legacySector())
             assertEquals(expected, seedLivestockAndSnapshot(fresh))
@@ -293,10 +294,10 @@ class LivestockMigrationTest {
         }
     }
 
-    private fun assertVersionSix(database: AgroDatabase) {
+    private fun assertVersionSeven(database: AgroDatabase) {
         database.openHelper.readableDatabase.query("PRAGMA user_version").use { cursor ->
             check(cursor.moveToFirst())
-            assertEquals(6, cursor.getInt(0))
+            assertEquals(7, cursor.getInt(0))
         }
     }
 

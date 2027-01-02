@@ -42,12 +42,13 @@ class LivestockMigrationReopenAndFkUpdateTest {
                 AgroDatabase.MIGRATION_3_4,
                 AgroDatabase.MIGRATION_4_5,
                 AgroDatabase.MIGRATION_5_6,
+                AgroDatabase.MIGRATION_6_7,
             ).build()
 
     @Test
     fun livestockSurvivesMigrationCloseAndReopenFromAllLegacyVersions() =
         runBlocking {
-            for (version in 1..5) {
+            for (version in 1..6) {
                 val name = "reopen-v$version.db"
                 names.add(name)
                 context.deleteDatabase(name)

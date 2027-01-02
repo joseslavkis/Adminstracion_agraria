@@ -335,7 +335,8 @@ private fun FieldSector.sameContentAs(other: FieldSector): Boolean =
     fieldId == other.fieldId &&
         classification == other.classification &&
         name == other.name &&
-        geometry == other.geometry
+        geometry == other.geometry &&
+        wholeField == other.wholeField
 
 private fun FieldSector.canonicalForNew(at: Instant): FieldSector =
     FieldSector(
@@ -347,6 +348,7 @@ private fun FieldSector.canonicalForNew(at: Instant): FieldSector =
         createdAt = at,
         modifiedAt = at,
         archived = false,
+        wholeField = wholeField,
     )
 
 private fun List<FieldSector>.matches(other: List<FieldSector>) = size == other.size && toSet() == other.toSet()
@@ -365,7 +367,8 @@ private fun List<FieldSector>.canonicalFor(
 
             candidate.classification == before.classification &&
                 candidate.name == before.name &&
-                candidate.geometry == before.geometry -> before
+                candidate.geometry == before.geometry &&
+                candidate.wholeField == before.wholeField -> before
 
             else -> before.edited(candidate.classification, candidate.name, candidate.geometry, at)
         }

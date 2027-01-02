@@ -184,6 +184,11 @@ internal fun segmentParameter(
             .coerceIn(0.0, 1.0)
     }
 
+/** True when [geometry] is exactly the single simple ring of this perimeter. */
+fun FieldBoundary.matchesGeometry(geometry: SectorGeometry): Boolean = geometry == ringGeometry(vertices)
+
+private fun ringGeometry(ring: List<GeoPoint>): SectorGeometry? = SectorGeometry.create(listOf(SectorPolygon(ring)))
+
 /** True for interior and boundary points of the simple exterior ring. */
 fun FieldBoundary.contains(point: GeoPoint): Boolean =
     point.isTapCandidate() &&

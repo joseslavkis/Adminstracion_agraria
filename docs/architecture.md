@@ -34,10 +34,10 @@ Valida la topología del anillo y mide superficie y perímetro sobre el elipsoid
 medida se redondea una sola vez a metros cuadrados enteros para respetar `Hectares`; no es una mensura catastral.
 Se admiten hasta 2.048 vértices por anillo, sin cruces del antimeridiano ni vértices en los polos.
 
-Room usa una única base SQLite (`agro.db`) y exporta el esquema v6 en `core/data/schemas`, con migraciones explícitas
+Room usa una única base SQLite (`agro.db`) y exporta el esquema v7 en `core/data/schemas`, con migraciones explícitas
 no destructivas. `1 → 2` agrega `boundaryGeoJson` nullable; `2 → 3` agrega las tablas de lluvia sin modificar Campos;
-`3 → 4` agrega `field_sectors` sin modificar Campos ni Lluvia; `4 → 5` agrega el libro mayor ganadero y `5 → 6` agrega
-`field_sectors.archived` con valor por defecto 0.
+`3 → 4` agrega `field_sectors` sin modificar Campos ni Lluvia; `4 → 5` agrega el libro mayor ganadero; `5 → 6` agrega
+`field_sectors.archived` con valor por defecto 0; `6 → 7` agrega `field_sectors.wholeField` con valor por defecto 0.
 La superficie se guarda como entero exacto de metros
 cuadrados (escala de 4 decimales en hectáreas) y los timestamps como segundos y nanosegundos. El perímetro opcional se
 persiste cohesivo con el campo como un único GeoJSON `Polygon` WGS84 en orden longitud/latitud, cerrado en el
@@ -58,15 +58,25 @@ la superficie medida y el perímetro, compara con la declarada y solo la reempla
 
 ## Sectores
 
-`field_sectors` guarda identidad estable, campo con clave foránea `ON DELETE RESTRICT`, clasificación, nombre opcional
-y geometría WGS84 `MultiPolygon` validada al leer. `SectorRepository` valida el conjunto completo contra el campo
-dentro de una única transacción, conserva dueño, identidad y fecha de creación en reintentos y no modifica
-`modifiedAt` en operaciones sin cambios. Las ediciones del campo que invalidarían sectores guardados se rechazan con
-`INCOMPATIBLE_SECTORS`; el perímetro exterior y los datos existentes permanecen intactos. `archived` retira un sector
-de la operación sin borrar su fila: conserva identidad, nombre, clasificación, geometría e historial, queda fuera de
-los sectores activos, destinos de traslado, superficies activas y `Cabezas/ha`, y ningún movimiento nuevo puede
-tocarlo. Eliminar, archivar o reclasificar un sector con animales vivos se rechaza; un sector con historial y sin
-cabezas se archiva en lugar de eliminarse. Ver [ADR 0017](adr/0017-sector-topology.md).
+`field_sectors` guarda identidad estable, campo con clave foránea `ON DELETE RESTRICT`, clasificación, nombre opcional,
+geometría WGS84 `MultiPolygon` validada al leer y las marcas `archived` y `wholeField`. `wholeField` expresa la
+intención explícita de usar el establecimiento completo como ubicación ganadera; no se deduce de una coincidencia
+geométrica y no puede haber más de un sector activo de campo completo por campo. `SectorRepository` valida el conjunto
+completo contra el campo dentro de una única transacción, conserva dueño, identidad, marca de campo completo y fecha
+de creación en reintentos y no modifica `modifiedAt` en operaciones sin cambios. Las ediciones del campo que
+invalidarían sectores guardados se rechazan con `INCOMPATIBLE_SECTORS`; el perímetro exterior y los datos existentes
+permanecen intactos. Cuando un cambio de perímetro desde el editor de perímetro o desde el formulario del campo
+encontraría incompatibilidad y existe exactamente un sector ganadero `wholeField` cuya geometría coincide con el
+perímetro anterior, se ofrece una confirmación contextual para ajustarlo al nuevo perímetro. Solo con consentimiento
+explícito se actualizan el perímetro (y los valores del formulario, si corresponde) y la geometría del sector en una
+única transacción, conservando identidad, nombre, clasificación, marca, existencias e historial; cancelar o cualquier
+otro conflicto mantiene el rechazo `INCOMPATIBLE_SECTORS` sin escribir. La capacidad de repositorio exige como
+precondición el perímetro anterior y la identidad del sector, por lo que un cambio concurrente se rechaza y un
+reintento idéntico es idempotente. `archived` retira un sector de la operación sin borrar su fila: conserva identidad,
+nombre, clasificación, geometría, marca de campo completo e historial, queda fuera de los sectores activos, destinos
+de traslado, superficies activas y `Cabezas/ha`, y ningún movimiento nuevo puede tocarlo. Eliminar, archivar o
+reclasificar un sector con animales vivos se rechaza; un sector con historial y sin cabezas se archiva en lugar de
+eliminarse. Ver [ADR 0017](adr/0017-sector-topology.md) y [ADR 0019](adr/0019-whole-field-livestock-intent.md).
 
 ## Precipitaciones
 
@@ -269,5 +279,5 @@ solo aplica en sectores sin historial previo; un traslado recibido antes deja co
 concilia por recuento, sin duplicar animales. La validación de secuencia rechaza saldos negativos históricos o
 actuales y fechas futuras; la densidad `Cabezas/ha` es reactiva y usa solo superficies geodésicas vigentes de sectores
 ganaderos. En un campo exclusivamente ganadero, con perímetro confirmado y sin sectores activos, la carga inicial o el
-traslado crean «Campo completo» y sus asientos en una sola transacción, con el mismo recibo de operación. Una
-confirmación desactualizada no crea el sector. Ver [ADR 0018](adr/0018-livestock-ledger-model.md).
+traslado crean «Campo completo» marcado con `wholeField` y sus asientos en una sola transacción, con el mismo recibo
+de operación. Una confirmación desactualizada no crea el sector. Ver [ADR 0018](adr/0018-livestock-ledger-model.md).

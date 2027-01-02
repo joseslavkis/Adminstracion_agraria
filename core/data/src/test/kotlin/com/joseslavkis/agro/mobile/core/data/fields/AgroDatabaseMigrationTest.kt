@@ -8,6 +8,9 @@ import com.joseslavkis.agro.mobile.core.data.rainfall.RoomRainfallRepository
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldBoundary
 import com.joseslavkis.agro.mobile.core.domain.fields.FieldSaveResult
 import com.joseslavkis.agro.mobile.core.domain.fields.GeoPoint
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorClassification
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorGeometry
+import com.joseslavkis.agro.mobile.core.domain.fields.SectorPolygon
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallAmount
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallId
 import com.joseslavkis.agro.mobile.core.domain.rainfall.RainfallRange
@@ -25,6 +28,7 @@ import java.time.Instant
 import java.time.LocalDate
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -45,7 +49,7 @@ class AgroDatabaseMigrationTest {
             createDistributedDatabase(file, 2, geoJson)
             val database = openDatabase(context, name)
             try {
-                assertVersionSix(database)
+                assertVersionSeven(database)
                 val existing = requireNotNull(RoomFieldRepository(database).field(fieldId("legacy")).first())
                 assertEquals(fieldId("legacy"), existing.id)
                 assertEquals("Campo legado", existing.name.value)
@@ -82,6 +86,82 @@ class AgroDatabaseMigrationTest {
             }
         }
 
+    @Test
+    fun migratesDistributedVersionSixPreservingRowsAndDefaultingWholeFieldToFalse() =
+        runBlocking {
+            val context = RuntimeEnvironment.getApplication()
+            val name = "agro-v6-migration.db"
+            context.deleteDatabase(name)
+            val file = context.getDatabasePath(name).also { it.parentFile?.mkdirs() }
+            createVersionSixDatabase(file)
+            val database = openDatabase(context, name)
+            try {
+                assertVersionSeven(database)
+                val existing = requireNotNull(RoomFieldRepository(database).field(fieldId("legacy")).first())
+                assertEquals("Campo legado", existing.name.value)
+                assertEquals(hectares("90"), existing.area)
+                assertEquals(activities(true, true), existing.activities)
+                assertEquals(Instant.ofEpochSecond(1700000000, 123), existing.createdAt)
+                val points = listOf(GeoPoint(-37.82, -58.28), GeoPoint(-37.82, -58.27), GeoPoint(-37.81, -58.27))
+                assertEquals(FieldBoundary.create(points), existing.boundary)
+                val sector = requireNotNull(database.fieldSectorDao().find("sector-legacy")).toSector()
+                assertEquals("Lote legado", sector.name?.value)
+                assertEquals(SectorClassification.LIVESTOCK, sector.classification)
+                assertEquals(Instant.ofEpochSecond(1700000001, 7), sector.createdAt)
+                assertEquals(Instant.ofEpochSecond(1700000002, 8), sector.modifiedAt)
+                assertFalse(sector.archived)
+                assertFalse(sector.wholeField)
+                val sqlite = database.openHelper.readableDatabase
+                assertEquals(
+                    0L,
+                    sqlite.query("SELECT wholeField FROM field_sectors WHERE id = 'sector-legacy'").use { cursor ->
+                        check(cursor.moveToFirst())
+                        cursor.getLong(0)
+                    },
+                )
+                sqlite.query("PRAGMA table_info(`field_sectors`)").use { cursor ->
+                    val defaults = mutableMapOf<String, String>()
+                    while (cursor.moveToNext()) {
+                        val column = cursor.getString(cursor.getColumnIndexOrThrow("name"))
+                        if (column == "archived" || column == "wholeField") {
+                            defaults[column] = cursor.getString(cursor.getColumnIndexOrThrow("dflt_value"))
+                        }
+                    }
+                    assertEquals(mapOf("archived" to "0", "wholeField" to "0"), defaults)
+                }
+            } finally {
+                database.close()
+                context.deleteDatabase(name)
+            }
+        }
+
+    private fun createVersionSixDatabase(file: File) {
+        val databaseJson = exportedSchema(6).getJSONObject("database")
+        val points = listOf(GeoPoint(-37.82, -58.28), GeoPoint(-37.82, -58.27), GeoPoint(-37.81, -58.27))
+        val sectorGeometry = requireNotNull(SectorGeometry.create(listOf(SectorPolygon(points))))
+        val fieldGeometry = FieldBoundaryGeoJson.encode(requireNotNull(FieldBoundary.create(points)))
+        SQLiteDatabase.openOrCreateDatabase(file, null).use { db ->
+            db.createVersionThreeEntities(databaseJson.getJSONArray("entities"))
+            db.execSQL("CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)")
+            db.execSQL(
+                "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES (42, ?)",
+                arrayOf(databaseJson.getString("identityHash")),
+            )
+            db.execSQL(
+                "INSERT INTO `fields` VALUES (" +
+                    "'legacy', 'Campo legado', 900000, 1, 1, 1700000000, 123, 1700000000, 123, ?)",
+                arrayOf(fieldGeometry),
+            )
+            db.execSQL(
+                "INSERT INTO `field_sectors` (`id`, `fieldId`, `classification`, `name`, `geometryGeoJson`, " +
+                    "`createdAtSeconds`, `createdAtNanos`, `modifiedAtSeconds`, `modifiedAtNanos`) " +
+                    "VALUES ('sector-legacy', 'legacy', 'LIVESTOCK', 'Lote legado', ?, 1700000001, 7, 1700000002, 8)",
+                arrayOf(SectorGeometryGeoJson.encode(sectorGeometry)),
+            )
+            db.version = 6
+        }
+    }
+
     private fun openDatabase(
         context: Context,
         name: String,
@@ -94,6 +174,7 @@ class AgroDatabaseMigrationTest {
                 AgroDatabase.MIGRATION_3_4,
                 AgroDatabase.MIGRATION_4_5,
                 AgroDatabase.MIGRATION_5_6,
+                AgroDatabase.MIGRATION_6_7,
             ).build()
 
     private fun createDistributedDatabase(
@@ -134,7 +215,7 @@ class AgroDatabaseMigrationTest {
         assertEquals(90, legacy.area.squareMeters / 10_000)
         assertNull(legacy.boundary)
         val sqlite = database.openHelper.readableDatabase
-        assertVersionSix(database)
+        assertVersionSeven(database)
         sqlite.query("PRAGMA table_info(`fields`)").use { cursor ->
             val names = mutableListOf<String>()
             while (cursor.moveToNext()) names.add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
@@ -171,7 +252,7 @@ class AgroDatabaseMigrationTest {
             createVersionThreeDatabase(file, geoJson)
             val database = openDatabase(context, name)
             try {
-                assertVersionSix(database)
+                assertVersionSeven(database)
                 val existing = requireNotNull(RoomFieldRepository(database).field(fieldId("legacy")).first())
                 assertEquals("Campo legado", existing.name.value)
                 assertEquals(hectares("90"), existing.area)
@@ -261,10 +342,10 @@ class AgroDatabaseMigrationTest {
         }
     }
 
-    private fun assertVersionSix(database: AgroDatabase) {
+    private fun assertVersionSeven(database: AgroDatabase) {
         database.openHelper.readableDatabase.query("PRAGMA user_version").use { cursor ->
             check(cursor.moveToFirst())
-            assertEquals(6, cursor.getInt(0))
+            assertEquals(7, cursor.getInt(0))
         }
     }
 
